@@ -5599,11 +5599,11 @@ function pqEstimateDrive(distKm) {
   } else if (distKm < 40) {
     tortuosity = 1.35; speedKmh = 50;   // suburban / mixed surface roads
   } else if (distKm < 150) {
-    tortuosity = 1.28; speedKmh = 72;   // regional with highway sections
+    tortuosity = 1.20; speedKmh = 104;  // regional highway (US ~65 mph)
   } else if (distKm < 400) {
-    tortuosity = 1.22; speedKmh = 95;   // mostly highway
+    tortuosity = 1.12; speedKmh = 114;  // mostly highway (US ~70 mph)
   } else {
-    tortuosity = 1.18; speedKmh = 100;  // long-haul highway
+    tortuosity = 1.10; speedKmh = 110;  // long-haul highway
   }
   const roadKm     = distKm * tortuosity;
   const totalHours = roadKm / speedKmh;
