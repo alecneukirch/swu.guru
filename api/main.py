@@ -138,30 +138,15 @@ def _tnames(format: str, ban: bool = False) -> dict:
     }
 
 # ── World-aware base group helpers ─────────────────────────────────────────────
-# HMW world-specific bases have group_key like 'vigilance__naboo'.
-# Only fall back to the generic aspect (e.g. "Vigilance") when we have CONFIRMED
-# that a deck was scanned for indicator cards but none were found.  Old/unscanned
-# decks keep their base_reference label ("Vigilance Endor") so they don't pollute
-# the generic aspect bucket.
-#
-# Detection relies on standing_world_tag (SWT_JOIN):
-#   {sid} IS NOT NULL  →  deck was scanned (row exists; world may be NULL or a name)
-#   {w}   IS NOT NULL  →  deck has a confirmed world indicator
-#   {sid} IS NULL      →  deck never scanned (old data) → keep original label
-#
-# __plain bases always collapse to the aspect key so they merge with scanned
-# non-world decks into one "Vigilance" bucket.
-_BG  = ("CASE"
-        " WHEN br.group_key ~ '^[a-z]+__(naboo|endor|kashyyyk|tatooine)$'"
-        "   AND {sid} IS NOT NULL AND {w} IS NULL"
-        "   THEN COALESCE(br.aspect, {b})"
-        " ELSE COALESCE(br.label, br.group_key, {b}) END")
+# World-specific bases (group_key like 'vigilance__naboo') always use their world
+# classification — the base itself determines the world, so indicator cards are not
+# required. __plain bases always collapse to the plain aspect bucket.
+# The {w}/{sid} parameters are accepted for call-site compatibility but unused.
+_BG  = "COALESCE(br.label, br.group_key, {b})"
 _BK  = ("CASE"
-        " WHEN br.group_key ~ '^[a-z]+__(naboo|endor|kashyyyk|tatooine)$' AND {w} IS NOT NULL"
+        " WHEN br.group_key ~ '^[a-z]+__(naboo|endor|kashyyyk|tatooine)$'"
         "   THEN br.group_key"
-        " WHEN (br.group_key ~ '^[a-z]+__(naboo|endor|kashyyyk|tatooine)$'"
-        "       AND {sid} IS NOT NULL AND {w} IS NULL)"
-        "    OR br.group_key ~ '__plain$'"
+        " WHEN br.group_key ~ '__plain$'"
         "   THEN COALESCE(br.aspect, {b})"
         " ELSE COALESCE(br.group_key, {b}) END")
 
