@@ -229,18 +229,21 @@ def health():
 # =============================================================================
 
 @app.get("/api/summary")
-def summary(format: str = Query("standard"), meta_id: Optional[str] = Query(None), days: Optional[int] = Query(None), ban: bool = Query(False)):
+def summary(format: str = Query("standard"), meta_id: Optional[str] = Query(None), days: Optional[int] = Query(None), ban: bool = Query(False), min_players: int = Query(0)):
     t = _tnames(format, ban)
     date_sql, date_params = meta_date_filter(meta_id, days)
     ban_s, ban_m = ban_snippets(ban)
     ban_m_alias = ban_m.replace("p1_leader", "m.p1_leader").replace("p2_leader", "m.p2_leader") if ban else ""
+    mp_sql    = f"AND (e.player_count IS NULL OR e.player_count > %s)"  if min_players > 0 else ""
+    mp_sql_ev = f"AND (ev.player_count IS NULL OR ev.player_count > %s)" if min_players > 0 else ""
+    mp_p = [min_players] if min_players > 0 else []
 
     if date_sql:
         date_sql_ev = date_sql.replace("e.date", "ev.date").replace("e.event_level", "ev.event_level")
         row = db.fetchone(f"""
             SELECT
                 (SELECT COUNT(*) FROM {t['events']} ev
-                 WHERE 1=1 {date_sql_ev})                              AS total_events,
+                 WHERE 1=1 {date_sql_ev} {mp_sql_ev})                 AS total_events,
                 COUNT(DISTINCT s.id)                                    AS total_standings,
                 COUNT(DISTINCT s.leader) FILTER (WHERE s.leader IS NOT NULL)
                                                                         AS unique_leaders,
@@ -248,11 +251,11 @@ def summary(format: str = Query("standard"), meta_id: Optional[str] = Query(None
                 MAX(e.date)                                             AS last_event_date,
                 (SELECT COUNT(*) FROM {t['matches']} m
                  JOIN {t['events']} e ON e.id = m.event_id
-                 WHERE 1=1 {date_sql} {ban_m_alias})                   AS total_matches
+                 WHERE 1=1 {date_sql} {mp_sql} {ban_m_alias})         AS total_matches
             FROM {t['events']} e
             LEFT JOIN {t['standings']} s ON s.event_id = e.id
-            WHERE 1=1 {date_sql} AND e.date <= CURRENT_DATE {ban_s}
-        """, date_params + date_params + date_params)
+            WHERE 1=1 {date_sql} AND e.date <= CURRENT_DATE {ban_s} {mp_sql}
+        """, date_params + mp_p + date_params + mp_p + date_params + mp_p)
     else:
         ban_m_raw = f"AND m.p1_leader != '{_BL}' AND m.p2_leader != '{_BL}'" if ban else ""
         row = db.fetchone(f"""
@@ -614,12 +617,13 @@ def leaders_by_base(
     decay:       bool           = Query(True),
     ban:         bool           = Query(False),
     event_level: Optional[str]  = Query(None),
+    min_players: int             = Query(0),
 ):
     """
     Returns stats for each leader+base-group combo.
     Base groups use aspect/ability classification: plain, splash, force, or rare.
     """
-    _ck = (meta_id, min_decks, or_has_t8, format, days, decay, ban, event_level)
+    _ck = (meta_id, min_decks, or_has_t8, format, days, decay, ban, event_level, min_players)
     _ce = _by_base_cache.get(_ck)
     if _ce and _time.time() < _ce["ts"] + _LEADERS_TTL:
         return _ce["data"]
@@ -628,6 +632,8 @@ def leaders_by_base(
     date_sql, date_params = meta_date_filter(meta_id, days, event_level)
     tier_sql, tier_params = tier_filter_sql(event_level)
     ban_s, ban_m = ban_snippets(ban)
+    mp_sql = f"AND (e.player_count IS NULL OR e.player_count > %s)" if min_players > 0 else ""
+    mp_p   = [min_players] if min_players > 0 else []
 
     t8_having_raw = (
         "OR COUNT(DISTINCT s.id) FILTER "
@@ -676,10 +682,10 @@ def leaders_by_base(
             ) ms ON ms.leader = s.leader AND ms.base = s.base
             WHERE s.leader IS NOT NULL AND s.base IS NOT NULL
               AND s.placement IS NOT NULL
-              {date_sql} {ban_s}
+              {date_sql} {ban_s} {mp_sql}
             GROUP BY s.leader, s.base, br.label, br.group_key, br.aspect, swt.world, swt.standing_id
             HAVING COUNT(DISTINCT s.id) >= %s {t8_having_raw}
-        """, date_params + [min_decks])
+        """, date_params + mp_p + [min_decks])
     elif decay or ban:
         # Full dataset with exponential time-decay (half-life 30 days).
         # Also used when ban=True: MV has stale pre-computed top8_count, so bypass it.
