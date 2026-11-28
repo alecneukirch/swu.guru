@@ -1,34 +1,133 @@
 # swu.guru — Claude Instructions
 
-This is the swu.guru codebase: a Star Wars Unlimited competitive stats and tools site.
+Star Wars Unlimited competitive stats and tools site. Single-server, self-hosted.
 
-## Project structure
+---
 
-- `api/main.py` — FastAPI backend, all endpoints
-- `frontend/index.html` — single-file frontend (HTML/CSS/JS, no build step)
-- `db.py` — database helper (use `db.fetchall()`, `db.fetchone()`, `db.execute()`)
-- `scraper/` — data scrapers (events, cards, standings)
-- `docker-compose.yml` — full stack; app container is `swuguru`
-- Postgres runs externally; connection configured via `.env`
-
-## After every change
+## Workflow (do this automatically after every change)
 
 1. `git add <files> && git commit -m "..." && git push`
 2. `docker compose up -d --build app`
 
-Do both steps automatically after every set of changes — don't wait to be asked.
+Both steps every time — don't wait to be asked. `frontend/index.html` and `api/main.py` are baked into the Docker image, so edits don't take effect until rebuilt.
 
-## Screenshots
+---
 
-When the user says "new screenshot", they SFTPd an image to `/home/administrator/apps/`. Check there for `*.png` / `*.jpg` files rather than asking them to share it again.
+## Architecture
 
-## UI sizing conventions (leader detail page and new stat components)
+| Layer | File(s) | Notes |
+|---|---|---|
+| Frontend | `frontend/index.html` | Single-file SPA — all HTML, CSS, and JS in one file. No build step, no framework. |
+| API | `api/main.py` | FastAPI. Also serves `index.html` as a catch-all. ~6200 lines. |
+| DB helper | `db.py` | Use `db.fetchall(sql)`, `db.fetchone(sql)`, `db.execute(sql)` — no raw psycopg2. |
+| Scrapers | `scraper/` | Run as cron jobs inside the `swuguru-scheduler` container. |
+| Cron schedule | `cron/crontab` | Mounted into the scheduler container. |
+| Infra | `docker-compose.yml` | App (`swuguru`), scheduler (`swuguru-scheduler`), Traefik, Prometheus, Grafana, Falco. |
 
-- Stat values: `text-2xl`
-- Stat labels: `text-sm`
-- Funnel values: `text-xl`
-- Funnel labels: `text-xs`
+Postgres runs **externally** — connection via `.env` (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`).
+
+---
+
+## Key files
+
+- `api/main.py` — all API endpoints, organized into named sections with `# ===` banners
+- `frontend/index.html` — SPA with JS section starting around line 3900 (`// ── Config`)
+- `scraper/melee.py` — scrapes melee.gg tournament data (standings, matches, decklists)
+- `scraper/swuapi.py` — syncs card/set/meta reference data from api.swuapi.com
+- `scraper/hri.py` — syncs HRI (Holocron Rating Index) player ratings from hri.gg
+- `scraper/validate.py` — Monday 2am job: re-scrapes stale events, fixes placements, flags drift
+- `migrate_swustats.sql` — schema migrations
+
+---
+
+## Pages (frontend)
+
+Navigation pages (shown in nav bar): **Leaders** (`home`), **Meta Call** (`picks`), **Cards** (`cards`), **Matrix** (`matrix`), **Find PQs** (`pqfinder`), **Events** (`events`), **Players** (`players`)
+
+Detail pages (opened programmatically): `leader`, `event`
+
+Hidden/admin pages (not in nav): `decklists`, `leagueLAW`, `leagueHMW`, `confirm`, `correct`, `karabast`
+
+---
+
+## API sections (`api/main.py`)
+
+| Section | Key endpoints |
+|---|---|
+| Summary | `/api/summary` — home page stats bar |
+| Leaders | `/api/leaders`, `/api/leaders/by-base` — grid + tier view |
+| Leader detail | `/api/leader/{leader}/stats`, `/bases`, `/cards`, `/matchups`, `/synergy`, `/weaknesses`, `/mirror-breakers`, `/elo-breakdown`, `/base-groups` |
+| Card detail | `/api/card/{name}/by-leader`, `/copy-matrix` |
+| Cards | `/api/cards`, `/api/cards/stats` — global cards page |
+| Events | `/api/events`, `/api/events/{id}/top8`, `/api/events/{id}/leader-stats` |
+| Meta Call | `/api/meta-call` — field EV (expected win rate vs field, weighted by opponent meta share) |
+| Matrix | `/api/matrix` — full head-to-head matchup matrix |
+| Matchups | `/api/matchups`, `/api/leader/{leader}/matchup-cards` |
+| Players | `/api/players`, `/api/players/{id}` |
+| Generate Deck | `/api/deck/analyze` — builds a decklist from top-cut reference decklists |
+| Sealed League | `/api/sealed-league/*` — local sealed league tracker |
+| HMW League | `/api/hmw-league/*` — Homeworlds weekly league tracker |
+| PQ Finder | `/api/pq-finder` — merges SWU calendar HTML + official event-search API |
+| Meta Overview | `/api/meta-counter` |
+| Admin | `/api/admin/player-merges/*` |
+
+---
+
+## Data sources
+
+- **melee.gg** — tournament standings, match results, decklists (scraped)
+- **swu-competitivehub.com** — hub of Premier events (used as event list source)
+- **admin.starwarsunlimited.com/api/event-search** — official PQ/event list (preferred source)
+- **api.swuapi.com** — card data, set info, meta/ban records
+- **hri.gg/api** — player HRI ratings
+
+---
+
+## Database tables (key ones)
+
+`events`, `standings`, `matches`, `decklist_cards`, `cards`, `sets`, `metas`, `archetypes`, `player_identities`, `player_id_map`, `player_aliases`, `hri_snapshot`, `hri_history`, `swustats_card_stats`, `swustats_matchup_stats` (materialized view), `sealed_league_*`, `hmw_league_*`
+
+---
+
+## Key statistical concepts
+
+- **Conversion** — a leader's T8 rate divided by the meta-average T8 rate. `1.0` = average, `>1.0` = overperforming. Used for tier assignment.
+- **Tier thresholds** — computed dynamically via percentiles of non-zero conversion values. S/A/B/C/D tiers; F = zero-conversion only.
+- **Time decay** — exponential decay with 30-day half-life (`_DECAY_LAMBDA`) applied to "Full" (unfiltered) stats. Filtered/meta views use raw counts.
+- **Field EV** — Meta Call metric: expected win rate against the current field, weighted by each opponent's meta share. `> 0.5` = positive EV.
+- **Cad Bane ban** — `BAN_LEADER = "Cad Bane, Still Faster than You"`. The `ban=true` query param excludes him from calculations. Toggle in UI.
+- **Event tiers** — PQ, Regional, Major etc. Most stat endpoints default to PQ+ events only.
+
+---
+
+## Caching
+
+In-process dict caches on most hot endpoints (5-min TTL = `_LEADERS_TTL = 300`). Cache keys are param tuples. PQ Finder has 4-hour cache. Leader images are warmed at startup.
+
+---
+
+## Scraper cron schedule
+
+| When | Job |
+|---|---|
+| Fri noon – Mon noon, hourly | `scraper.melee --cards` (tournament weekend window) |
+| Mon 2:17am | `scraper.validate` (fix placements, fill decklists, flag drift) |
+| Tue–Thu 2am | `scraper.melee --days 90` (keep upcoming events fresh) |
+| Mon 1pm | `scraper.hri --weekly` (after weekend window closes) |
+
+---
+
+## UI sizing conventions (stat components)
+
+- Stat values: `text-2xl`, stat labels: `text-sm`
+- Funnel values: `text-xl`, funnel labels: `text-xs`
 - Portrait/thumbnail: `w-36 h-36`
 - Gap between stats: `gap-6`
 
-Default to these sizes for any new stat rows or info sections — not compact variants.
+Default to these for any new stat rows or info sections — not compact variants.
+
+---
+
+## Screenshots
+
+When the user says "new screenshot", they SFTPd an image to `/home/administrator/apps/`. Check there for `*.png` / `*.jpg` files.
