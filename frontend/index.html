@@ -4493,8 +4493,16 @@ function renderLeaderGrid() {
   if (rogueBtn) rogueBtn.style.display = rogueGems.length ? '' : 'none';
   const maxD = Math.max(...rows.map(r => r.total_decks), 1);
 
-  // Compute dynamic percentile thresholds from main rows' conversion values
-  _tierThr = computeTierThresholds(mainRows.map(r => r.conversion));
+  // Pre-compute effective conversion for all main rows so thresholds and
+  // tier assignment use the same numbers (recalculated from main-only baseline)
+  const mainRowsScored = mainRows.map(r => {
+    const conv = (splitRogue && mainMetaT8Rate && r.total_decks)
+      ? Math.round((r.top8_count / r.total_decks / mainMetaT8Rate) * 1000) / 1000
+      : r.conversion;
+    return { ...r, _conv: conv };
+  });
+
+  _tierThr = computeTierThresholds(mainRowsScored.map(r => r._conv));
 
   const TIER_ORDER = ['S','A','B','C','D','F'];
   const TIER_LABEL   = { S:'S Tier', A:'A Tier', B:'B Tier', C:'C Tier', D:'D Tier', F:'F Tier' };
@@ -4505,13 +4513,9 @@ function renderLeaderGrid() {
     : { S:'≥ 1.7× expected', A:'≥ 1.4× expected', B:'≥ 1.1× expected', C:'≥ 0.8× expected', D:'≥ 0.6× expected', F:'No top 8 finishes' };
   const byTier = Object.fromEntries(TIER_ORDER.map(t => [t, []]));
 
-  // Assign tiers using recalculated conversion (excludes rogue from baseline)
-  mainRows.forEach(r => {
-    const conv = (splitRogue && mainMetaT8Rate && r.total_decks)
-      ? Math.round((r.top8_count / r.total_decks / mainMetaT8Rate) * 1000) / 1000
-      : r.conversion;
-    const g = tierGrade(conv).grade;
-    byTier[g in byTier ? g : 'C'].push({ ...r, _conv: conv });
+  mainRowsScored.forEach(r => {
+    const g = tierGrade(r._conv).grade;
+    byTier[g in byTier ? g : 'C'].push(r);
   });
 
   // Rogue decks below 1.0 conversion join F tier
