@@ -5370,7 +5370,9 @@ def generate_deck(
     #     restricted pool.
     #   • The PQ+ tier filter is enforced so Store Showdown results don't
     #     pollute top-cut card signals.
-    cutoff_filter = "AND s.placement <= %s" if placement_cutoff else ""
+    # placement_cutoff is treated as a percentage of the field (e.g. 8 = top 8%),
+    # consistent with the home-page T8 metric: GREATEST(CEIL(player_count * pct/100), 1).
+    cutoff_filter = "AND s.placement <= GREATEST(CEIL(e.player_count::numeric * %s / 100.0), 1)" if placement_cutoff else ""
     cutoff_params = [placement_cutoff] if placement_cutoff else []
     effective_limit = 10_000 if placement_cutoff else ref_decks
 

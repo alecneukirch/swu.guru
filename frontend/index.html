@@ -3886,9 +3886,9 @@ select.sl-input { cursor: pointer; }
       <label style="font-family:var(--mono);font-size:12px;color:var(--text3);white-space:nowrap">Reference pool:</label>
       <select id="gendeck-cutoff" onchange="openGenerateDeck()" style="font-family:var(--mono);font-size:12px;background:var(--surface);border:1px solid var(--border2);color:var(--text);border-radius:4px;padding:3px 8px;cursor:pointer">
         <option value="">All finishers</option>
-        <option value="32">Top 32</option>
-        <option value="16">Top 16</option>
-        <option value="8">Top 8</option>
+        <option value="32">Top 32%</option>
+        <option value="16">Top 16%</option>
+        <option value="8">Top 8%</option>
       </select>
       <div id="gendeck-meta" style="font-family:var(--mono);font-size:12px;color:var(--text3);flex:1"></div>
     </div>
@@ -4789,7 +4789,7 @@ async function openGenerateDeck() {
       .map(o => shortName(o.leader) + ' ' + (o.metaShare * 100).toFixed(1) + '%')
       .join(' · ');
 
-    const cutoffLabel = m.placementCutoff ? ` <span style="color:var(--conv-mid)">· top-${m.placementCutoff} only</span>` : '';
+    const cutoffLabel = m.placementCutoff ? ` <span style="color:var(--conv-mid)">· top-${m.placementCutoff}% only</span>` : '';
     const filteredLabel = (m.zeroCopyFiltered && m.zeroCopyFiltered.length)
       ? `<br><span style="color:#e74c3c">0-copy filtered: ${m.zeroCopyFiltered.join(', ')}</span>`
       : '';
