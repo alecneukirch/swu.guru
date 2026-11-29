@@ -4444,13 +4444,14 @@ function mkCard(r, i, conv, maxD, pfx = 'limg', eventMode = false, maxSkillDelta
     ? `<div class="lc-elo-badge" data-tooltip="Avg Glicko-2 Premier rating (hri.gg) of players who piloted this leader"><div class="lc-elo-label">Avg ELO</div><div style="color:${eloColor}">${r.avg_hri_rating}</div></div>`
     : '';
   let diffHtml = '';
-  if (!eventMode && maxSkillDelta > 0 && r.skill_delta != null) {
-    const rawPct = (r.skill_delta / maxSkillDelta) * 100;
+  if (!eventMode && maxSkillDelta > 0 && r.avg_hri_rating_t8 != null && r.avg_hri_rating != null) {
+    const delta  = r.avg_hri_rating_t8 - r.avg_hri_rating;
+    const rawPct = (delta / maxSkillDelta) * 100;
     const pct    = Math.round(Math.max(0, rawPct));
     const col    = difficultyColor(pct);
     const bord   = col.replace('rgb(', 'rgba(').replace(')', ',0.35)');
-    const sign   = r.skill_delta > 0 ? '+' : '';
-    const tip    = `Deck difficulty: T8 pilots avg ${r.avg_hri_rating_t8} vs ${r.avg_hri_rating} overall (${sign}${r.skill_delta}). ${pct}% relative skill intensity across current meta.`;
+    const sign   = delta >= 0 ? '+' : '';
+    const tip    = `Deck difficulty: T8 pilots avg ${r.avg_hri_rating_t8} vs ${r.avg_hri_rating} for this deck (${sign}${delta}). ${pct}% relative skill intensity across current meta.`;
     diffHtml = `<div class="lc-difficulty" data-tooltip="${tip}" style="color:${col};border-color:${bord}">DIFF ${pct}%</div>`;
   }
   const top8Badge = (eventMode && r.t8_label === 'Day2' && r.literal_top8_count > 0)
@@ -4525,7 +4526,9 @@ function renderLeaderGrid() {
   const rogueBtn = document.getElementById('btn-rogue-scroll');
   if (rogueBtn) rogueBtn.style.display = rogueGems.length ? '' : 'none';
   const maxD = Math.max(...rows.map(r => r.total_decks), 1);
-  const maxSkillDelta = Math.max(0, ...mainRows.filter(r => r.skill_delta != null).map(r => r.skill_delta));
+  const maxSkillDelta = Math.max(0, ...mainRows
+    .filter(r => r.avg_hri_rating_t8 != null && r.avg_hri_rating != null)
+    .map(r => r.avg_hri_rating_t8 - r.avg_hri_rating));
 
   // Pre-compute effective conversion for all main rows so thresholds and
   // tier assignment use the same numbers (recalculated from main-only baseline)
