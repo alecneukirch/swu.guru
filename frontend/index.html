@@ -936,8 +936,8 @@ select option { background: var(--surface2); }
 
 .lc-stats {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 2px;
 }
 .lc-elo-badge {
   position: absolute;
@@ -1414,7 +1414,7 @@ select option { background: var(--surface2); }
   .lc-name { font-size: 16px; line-height: 1.05; margin-bottom: 1px; }
   .lc-base { font-size: 11px; margin-bottom: 4px; }
   .lc-conversion { align-self: flex-start; font-size: 12px; padding: 2px 7px; margin-bottom: 5px; }
-  .lc-stats { grid-template-columns: repeat(5, 1fr); gap: 0 3px; }
+  .lc-stats { grid-template-columns: repeat(6, 1fr); gap: 0 2px; }
   .lc-stats .lc-stat:last-child { grid-column: auto; }
   .lc-stat-label { font-size: 8px; letter-spacing: 0.03em; color: rgba(255,255,255,0.8); text-shadow: 0 1px 4px rgba(0,0,0,0.95); }
   .lc-stat-val   { font-size: 14px; font-weight: 700; }
@@ -4471,10 +4471,12 @@ function mkCard(r, i, conv, maxD, pfx = 'limg', eventMode = false, maxSkillDelta
       <div class="lc-stat"><div class="lc-stat-label">MWR</div><div class="lc-stat-val" style="color:${mwrColor}">${mwrVal}</div></div>
     </div>`;
   } else {
+    const t8Color = r.t8_rate >= 0.2 ? 'var(--green)' : r.t8_rate >= 0.12 ? 'var(--gold)' : 'var(--text2)';
     statsHtml = `<div class="lc-stats">
-      <div class="lc-stat"><div class="lc-stat-label">Decks</div><div class="lc-stat-val">${Math.round(r.total_decks)}</div></div>
-      <div class="lc-stat"><div class="lc-stat-label">Meta</div><div class="lc-stat-val" style="color:var(--gold)">${mp}</div></div>
-      <div class="lc-stat"><div class="lc-stat-label">T8</div><div class="lc-stat-val" style="color:${r.t8_rate>=0.2?'var(--green)':r.t8_rate>=0.12?'var(--gold)':'var(--text2)'}">${t8p}</div></div>
+      <div class="lc-stat"><div class="lc-stat-label">#</div><div class="lc-stat-val">${Math.round(r.total_decks)}</div></div>
+      <div class="lc-stat"><div class="lc-stat-label">M%</div><div class="lc-stat-val" style="color:var(--gold)">${mp}</div></div>
+      <div class="lc-stat"><div class="lc-stat-label">T8#</div><div class="lc-stat-val" style="color:${t8Color}">${r.top8_count ?? 0}</div></div>
+      <div class="lc-stat"><div class="lc-stat-label">T8%</div><div class="lc-stat-val" style="color:${t8Color}">${t8p}</div></div>
       <div class="lc-stat"><div class="lc-stat-label">Wins</div><div class="lc-stat-val">${Math.round(r.wins)}</div></div>
       <div class="lc-stat"><div class="lc-stat-label">MWR</div><div class="lc-stat-val" style="color:${mwrColor}">${mwrVal}</div></div>
     </div>`;
