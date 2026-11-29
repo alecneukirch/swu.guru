@@ -903,7 +903,7 @@ select option { background: var(--surface2); }
   align-items: center;
   gap: 4px;
   font-family: var(--mono);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 700;
   padding: 2px 9px;
   border-radius: 3px;
@@ -920,11 +920,12 @@ select option { background: var(--surface2); }
 .lc-difficulty {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  justify-content: space-between;
+  min-width: 72px;
   font-family: var(--mono);
   font-size: 13px;
   font-weight: 700;
-  padding: 2px 9px;
+  padding: 2px 8px;
   border-radius: 3px;
   background: rgba(9,9,15,0.75);
   backdrop-filter: blur(4px);
@@ -4452,7 +4453,7 @@ function mkCard(r, i, conv, maxD, pfx = 'limg', eventMode = false, maxSkillDelta
     const bord   = col.replace('rgb(', 'rgba(').replace(')', ',0.35)');
     const sign   = delta >= 0 ? '+' : '';
     const tip    = `Deck difficulty: T8 pilots avg ${r.avg_hri_rating_t8} vs ${r.avg_hri_rating} for this deck (${sign}${delta}). ${pct}% relative skill intensity across current meta.`;
-    diffHtml = `<div class="lc-difficulty" data-tooltip="${tip}" style="color:${col};border-color:${bord}">DIFF ${pct}%</div>`;
+    diffHtml = `<div class="lc-difficulty" data-tooltip="${tip}" style="border-color:${bord}"><span style="color:var(--text3);font-weight:400;font-size:10px">DIFF</span><span style="color:${col}">${pct}%</span></div>`;
   }
   const top8Badge = (eventMode && r.t8_label === 'Day2' && r.literal_top8_count > 0)
     ? `<div class="lc-elo-badge lc-top8-badge" data-tooltip="Number of decks that finished in the literal Top 8"><div class="lc-elo-label">Top 8</div><div style="color:var(--gold)">${r.literal_top8_count}</div></div>`
