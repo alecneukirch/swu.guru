@@ -3188,7 +3188,7 @@ select.sl-input { cursor: pointer; }
     </select>
     <div class="sep"></div>
     <input type="text" id="home-search" placeholder="Search leader…" oninput="renderLeaderGrid()" style="width:160px">
-    <button class="btn" id="btn-small-events" onclick="toggleSmallEvents()" data-tooltip="Include PQs with ≤16 players" style="margin-left:6px">Small Events</button>
+    <button class="btn" id="btn-small-events" onclick="toggleSmallEvents()" data-tooltip="Include PQs with ≤16 players" style="margin-left:6px">Small Events: OFF</button>
     <div class="sep"></div>
     <button class="btn" id="btn-rogue-scroll" style="display:none" data-tooltip="Low meta share but conversion ≥ 1.0 — hidden gems" onclick="document.getElementById('rogue-anchor')?.scrollIntoView({behavior:'smooth'})"><svg width="22" height="14" viewBox="0 0 100 65" style="vertical-align:middle;margin-right:6px"><path fill="currentColor" fill-rule="evenodd" d="M2 20 C2 5 18 2 28 8 C34 12 40 15 50 15 C60 15 66 12 72 8 C82 2 98 5 98 20 C98 38 86 48 72 48 C63 48 56 43 52 36 L50 32 L48 36 C44 43 37 48 28 48 C14 48 2 38 2 20 Z M15 26 A13 10 0 1 0 41 26 A13 10 0 1 0 15 26 Z M59 26 A13 10 0 1 0 85 26 A13 10 0 1 0 59 26 Z"/></svg>Rogue ↓</button>
   </div>
@@ -4313,7 +4313,11 @@ function setHomeSort(col) {
 
 function toggleSmallEvents() {
   includeSmallEvents = !includeSmallEvents;
-  document.getElementById('btn-small-events')?.classList.toggle('active', includeSmallEvents);
+  const btn = document.getElementById('btn-small-events');
+  if (btn) {
+    btn.classList.toggle('active', includeSmallEvents);
+    btn.textContent = 'Small Events: ' + (includeSmallEvents ? 'ON' : 'OFF');
+  }
   loadHome();
 }
 
