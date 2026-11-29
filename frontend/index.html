@@ -930,7 +930,6 @@ select option { background: var(--surface2); }
   backdrop-filter: blur(4px);
   border: 1px solid rgba(255,255,255,0.08);
 }
-.lc-diff-label { font-size: 9px; font-weight: 400; color: var(--text3); text-transform: uppercase; letter-spacing: 0.08em; margin-right: 1px; }
 
 .lc-bar { height: 2px; background: var(--border); margin-bottom: 8px; border-radius: 1px; }
 .lc-bar-fill { height: 100%; border-radius: 1px; background: var(--gold); }
@@ -4452,7 +4451,7 @@ function mkCard(r, i, conv, maxD, pfx = 'limg', eventMode = false, maxSkillDelta
     const bord   = col.replace('rgb(', 'rgba(').replace(')', ',0.35)');
     const sign   = r.skill_delta > 0 ? '+' : '';
     const tip    = `Deck difficulty: T8 pilots avg ${r.avg_hri_rating_t8} vs ${r.avg_hri_rating} overall (${sign}${r.skill_delta}). ${pct}% relative skill intensity across current meta.`;
-    diffHtml = `<div class="lc-difficulty" data-tooltip="${tip}" style="color:${col};border-color:${bord}"><span class="lc-diff-label">DIFF</span>${pct}%</div>`;
+    diffHtml = `<div class="lc-difficulty" data-tooltip="${tip}" style="color:${col};border-color:${bord}">DIFF ${pct}%</div>`;
   }
   const top8Badge = (eventMode && r.t8_label === 'Day2' && r.literal_top8_count > 0)
     ? `<div class="lc-elo-badge lc-top8-badge" data-tooltip="Number of decks that finished in the literal Top 8"><div class="lc-elo-label">Top 8</div><div style="color:var(--gold)">${r.literal_top8_count}</div></div>`
@@ -4526,7 +4525,7 @@ function renderLeaderGrid() {
   const rogueBtn = document.getElementById('btn-rogue-scroll');
   if (rogueBtn) rogueBtn.style.display = rogueGems.length ? '' : 'none';
   const maxD = Math.max(...rows.map(r => r.total_decks), 1);
-  const maxSkillDelta = Math.max(0, ...rows.filter(r => r.skill_delta != null).map(r => r.skill_delta));
+  const maxSkillDelta = Math.max(0, ...mainRows.filter(r => r.skill_delta != null).map(r => r.skill_delta));
 
   // Pre-compute effective conversion for all main rows so thresholds and
   // tier assignment use the same numbers (recalculated from main-only baseline)
