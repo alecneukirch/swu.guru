@@ -299,7 +299,7 @@ def leaders(
 
     t8_having_raw = (
         "OR COUNT(DISTINCT s.id) FILTER "
-        "(WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)) >= 1"
+        "(WHERE s.placement <= 8) >= 1"
     ) if or_has_t8 else ""
     t8_having_mv = "OR SUM(top8_count) >= 1" if or_has_t8 else ""
 
@@ -311,7 +311,7 @@ def leaders(
                 s.leader                                                AS leader,
                 COUNT(DISTINCT s.id)::INT                               AS total_decks,
                 COUNT(DISTINCT s.id) FILTER (
-                    WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                    WHERE s.placement <= 8
                 )::INT                                                  AS top8_count,
                 COUNT(DISTINCT s.id) FILTER (
                     WHERE s.placement = 1
@@ -358,14 +358,14 @@ def leaders(
         w = decay_weight()
         t8_having_decay = (
             f"OR SUM({w}) FILTER "
-            f"(WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)) >= 0.5"
+            f"(WHERE s.placement <= 8) >= 0.5"
         ) if or_has_t8 else ""
         rows = db.fetchall(f"""
             SELECT
                 s.leader,
                 SUM({w})                                                    AS total_decks,
                 COALESCE(SUM({w}) FILTER (
-                    WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                    WHERE s.placement <= 8
                 ), 0)                                                       AS top8_count,
                 COALESCE(SUM({w}) FILTER (WHERE s.placement = 1), 0)       AS wins
             FROM {t['standings']} s
@@ -513,7 +513,7 @@ def leaders(
         WHERE s.leader IS NOT NULL
           AND s.placement IS NOT NULL
           AND pi.hri_rating IS NOT NULL
-          AND s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+          AND s.placement <= 8
           {date_sql}
         GROUP BY s.leader
     """, date_params)
@@ -622,7 +622,7 @@ def leaders_by_base(
 
     t8_having_raw = (
         "OR COUNT(DISTINCT s.id) FILTER "
-        "(WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)) >= 1"
+        "(WHERE s.placement <= 8) >= 1"
     ) if or_has_t8 else ""
     t8_having_mv = "OR SUM(top8_count) >= 1" if or_has_t8 else ""
 
@@ -634,7 +634,7 @@ def leaders_by_base(
                    br.aspect     AS base_aspect,
                    COUNT(DISTINCT s.id)::INT AS total_decks,
                    COUNT(DISTINCT s.id) FILTER (
-                       WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                       WHERE s.placement <= 8
                    )::INT AS top8_count,
                    COUNT(DISTINCT s.id) FILTER (WHERE s.placement = 1)::INT AS wins,
                    COALESCE(MAX(ms.match_wins),  0)::INT AS match_wins,
@@ -677,7 +677,7 @@ def leaders_by_base(
         w = decay_weight()
         t8_having_decay = (
             f"OR SUM({w}) FILTER "
-            f"(WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)) >= 0.5"
+            f"(WHERE s.placement <= 8) >= 0.5"
         ) if or_has_t8 else ""
         rows = db.fetchall(f"""
             SELECT
@@ -688,7 +688,7 @@ def leaders_by_base(
                 br.aspect     AS base_aspect,
                 SUM({w})                                                    AS total_decks,
                 COALESCE(SUM({w}) FILTER (
-                    WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                    WHERE s.placement <= 8
                 ), 0)                                                       AS top8_count,
                 COALESCE(SUM({w}) FILTER (WHERE s.placement = 1), 0)       AS wins
             FROM {t['standings']} s
@@ -824,7 +824,7 @@ def leaders_by_base(
         WHERE s.leader IS NOT NULL AND s.base IS NOT NULL
           AND s.placement IS NOT NULL
           AND pi.hri_rating IS NOT NULL
-          AND s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+          AND s.placement <= 8
           {date_sql} {ban_s}
         GROUP BY s.leader, s.base
     """, date_params)
@@ -1029,10 +1029,10 @@ def leader_stats(
                 s.leader,
                 COUNT(DISTINCT s.id)::INT AS total_decks,
                 COUNT(DISTINCT s.id) FILTER (
-                    WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                    WHERE s.placement <= 8
                 )::INT AS top8_count,
                 COUNT(DISTINCT s.id) FILTER (
-                    WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.16)::INT, 1)
+                    WHERE s.placement <= 16
                 )::INT AS top16_count,
                 COUNT(DISTINCT s.id) FILTER (WHERE s.placement = 1)::INT AS wins
             FROM {t['standings']} s
@@ -1045,7 +1045,7 @@ def leader_stats(
         meta = db.fetchone(f"""
             SELECT COUNT(DISTINCT s.id) AS all_decks,
                    COUNT(DISTINCT s.id) FILTER (
-                       WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                       WHERE s.placement <= 8
                    ) AS all_t8s
             FROM {t['standings']} s
             JOIN {t['events']} e ON e.id = s.event_id
@@ -1059,10 +1059,10 @@ def leader_stats(
                 s.leader,
                 SUM({w})                                                              AS total_decks,
                 COALESCE(SUM({w}) FILTER (
-                    WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                    WHERE s.placement <= 8
                 ), 0)                                                                 AS top8_count,
                 COALESCE(SUM({w}) FILTER (
-                    WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.16)::INT, 1)
+                    WHERE s.placement <= 16
                 ), 0)                                                                 AS top16_count,
                 COALESCE(SUM({w}) FILTER (WHERE s.placement = 1), 0)                 AS wins
             FROM {t['standings']} s
@@ -1075,7 +1075,7 @@ def leader_stats(
         meta = db.fetchone(f"""
             SELECT SUM({w}) AS all_decks,
                    COALESCE(SUM({w}) FILTER (
-                       WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                       WHERE s.placement <= 8
                    ), 0) AS all_t8s
             FROM {t['standings']} s
             JOIN {t['events']} e ON e.id = s.event_id
@@ -1172,7 +1172,7 @@ def leader_bases(
                    br.aspect    AS base_aspect,
                    COUNT(DISTINCT s.id)::INT AS decks,
                    COUNT(DISTINCT s.id) FILTER (
-                       WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                       WHERE s.placement <= 8
                    )::INT AS top8_count
             FROM {t['standings']} s
             JOIN {t['events']} e ON e.id = s.event_id
@@ -1259,7 +1259,7 @@ def leader_cards(
     sb_filter   = "" if is_sideboard is None else ("AND dc.is_sideboard = true" if is_sideboard else "AND dc.is_sideboard = false")
     base_filter = "AND s.base = ANY(%s::text[])" if base_names else ""
     base_params = [base_names] if base_names else []
-    t8_filter   = "AND s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)" if top8_only else ""
+    t8_filter   = "AND s.placement <= 8" if top8_only else ""
     elo_join    = ""
     elo_filter  = ""
     if elo_bucket is not None:
@@ -1274,7 +1274,7 @@ def leader_cards(
                 SELECT
                     COUNT(DISTINCT s.id)::INT                                       AS leader_total_decks,
                     COUNT(DISTINCT s.id) FILTER (
-                        WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                        WHERE s.placement <= 8
                     )::INT                                                           AS leader_total_t8s
                 FROM {t['standings']} s
                 JOIN {t['events']} e ON e.id = s.event_id
@@ -1292,7 +1292,7 @@ def leader_cards(
                     COUNT(DISTINCT s.id)::INT                                       AS deck_count,
                     ROUND(SUM(dc.quantity)::numeric / NULLIF(COUNT(DISTINCT s.id),0)::numeric, 2) AS avg_copies,
                     COUNT(DISTINCT s.id) FILTER (
-                        WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                        WHERE s.placement <= 8
                     )::INT                                                           AS t8_count
                 FROM {t['decklist_cards']} dc
                 JOIN {t['standings']} s ON s.id = dc.standing_id
@@ -1349,7 +1349,7 @@ def leader_cards(
                 SELECT
                     SUM({w})                                                              AS leader_total_decks,
                     COALESCE(SUM({w}) FILTER (
-                        WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                        WHERE s.placement <= 8
                     ), 0)                                                                 AS leader_total_t8s
                 FROM {t['standings']} s
                 JOIN {t['events']} e ON e.id = s.event_id
@@ -1367,7 +1367,7 @@ def leader_cards(
                     SUM({w})                                                              AS deck_count,
                     SUM(dc.quantity * {w}) / NULLIF(SUM({w}), 0)                         AS avg_copies,
                     COALESCE(SUM({w}) FILTER (
-                        WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                        WHERE s.placement <= 8
                     ), 0)                                                                 AS t8_count
                 FROM {t['decklist_cards']} dc
                 JOIN {t['standings']} s ON s.id = dc.standing_id
@@ -1565,7 +1565,7 @@ def card_by_leader(
                 COALESCE(br.label, s.base)     AS base_group,
                 COUNT(*)::INT AS leader_total_decks,
                 COUNT(*) FILTER (
-                    WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                    WHERE s.placement <= 8
                 )::INT AS leader_total_t8s
             FROM {t['standings']} s
             JOIN {t['events']} e ON e.id = s.event_id
@@ -1582,7 +1582,7 @@ def card_by_leader(
                 COALESCE(br.label, s.base)     AS base_group,
                 COUNT(DISTINCT s.id)::INT AS deck_count,
                 COUNT(DISTINCT s.id) FILTER (
-                    WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                    WHERE s.placement <= 8
                 )::INT AS t8_count
             FROM {t['decklist_cards']} dc
             JOIN {t['standings']} s ON s.id = dc.standing_id
@@ -1645,7 +1645,7 @@ def card_copy_matrix(
                 COALESCE(br.label, s.base)     AS base_group,
                 COUNT(*)::INT AS total_decks,
                 COUNT(*) FILTER (
-                    WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                    WHERE s.placement <= 8
                 )::INT AS total_t8s
             FROM {t['standings']} s
             JOIN {t['events']} e ON e.id = s.event_id
@@ -1681,14 +1681,14 @@ def card_copy_matrix(
             dc.sb_copies,
             COUNT(*)::INT AS deck_count,
             COUNT(*) FILTER (
-                WHERE dc.placement <= GREATEST(CEIL(dc.player_count::numeric * 0.08)::INT, 1)
+                WHERE dc.placement <= 8
             )::INT AS t8_count,
             ROUND(COUNT(*) FILTER (
-                WHERE dc.placement <= GREATEST(CEIL(dc.player_count::numeric * 0.08)::INT, 1)
+                WHERE dc.placement <= 8
             )::numeric / NULLIF(COUNT(*), 0), 4) AS t8_rate,
             ROUND(
                 COUNT(*) FILTER (
-                    WHERE dc.placement <= GREATEST(CEIL(dc.player_count::numeric * 0.08)::INT, 1)
+                    WHERE dc.placement <= 8
                 )::numeric / NULLIF(COUNT(*), 0)
                 / NULLIF(lb.total_t8s::numeric / NULLIF(lb.total_decks, 0), 0),
             4) AS conversion,
@@ -1858,7 +1858,7 @@ def cards_stats(
             SELECT
                 COUNT(DISTINCT s.id)::INT AS total_decks,
                 COUNT(DISTINCT s.id) FILTER (
-                    WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                    WHERE s.placement <= 8
                 )::INT AS total_t8s
             FROM {t['standings']} s
             JOIN {t['events']} e ON e.id = s.event_id
@@ -1872,7 +1872,7 @@ def cards_stats(
                 COUNT(DISTINCT s.id)::INT AS deck_count,
                 ROUND(SUM(dc.quantity)::numeric / NULLIF(COUNT(DISTINCT s.id),0)::numeric, 2) AS avg_copies,
                 COUNT(DISTINCT s.id) FILTER (
-                    WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                    WHERE s.placement <= 8
                 )::INT AS t8_count
             FROM {t['decklist_cards']} dc
             JOIN {t['standings']} s ON s.id = dc.standing_id
@@ -2129,9 +2129,9 @@ def leader_matchups(
             LEFT JOIN {t['standings']} s2t ON s2t.id = m.p2_standing_id"""
         top8_where = """
             AND (
-                s1t.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                s1t.placement <= 8
                 OR
-                s2t.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                s2t.placement <= 8
             )"""
 
     if decay and not date_sql:
@@ -2303,9 +2303,9 @@ def leader_matchup_cards(
             LEFT JOIN {t['standings']} s2t ON s2t.id = m.p2_standing_id"""
         top8_where = """
             AND (
-                s1t.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                s1t.placement <= 8
                 OR
-                s2t.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                s2t.placement <= 8
             )"""
 
     branch_params = [leader, opponent] + date_params + own_param + opp_param
@@ -2833,7 +2833,7 @@ def leader_elo_breakdown(
             (FLOOR(pi.hri_rating / %s::float) * %s)::INT AS elo_bucket,
             COUNT(DISTINCT s.id)::INT                     AS deck_count,
             COUNT(DISTINCT s.id) FILTER (
-                WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                WHERE s.placement <= 8
             )::INT                                        AS top8_count,
             SUM(s.match_wins)::INT                        AS match_wins,
             (SUM(s.match_wins) + SUM(s.match_losses))::INT AS match_games
@@ -2951,9 +2951,9 @@ def matchup_matrix_by_base(
             LEFT JOIN {t['events']}    et  ON et.id  = m.event_id"""
         extra_where = """
             AND (
-                s1t.placement <= GREATEST(CEIL(et.player_count::numeric * 0.08)::INT, 1)
+                s1t.placement <= 8
                 OR
-                s2t.placement <= GREATEST(CEIL(et.player_count::numeric * 0.08)::INT, 1)
+                s2t.placement <= 8
             )"""
     elif min_elo > 0 or opp_min_elo > 0:
         extra_join  = f"""
@@ -3315,9 +3315,7 @@ def event_top8(event_id: int):
             s.match_losses
         FROM standings s
         WHERE s.event_id = %s
-          AND s.placement <= GREATEST(CEIL(
-              (SELECT player_count FROM events WHERE id = %s)::numeric * 0.08
-          )::INT, 1)
+          AND s.placement <= 8
           AND s.placement IS NOT NULL
         ORDER BY s.placement
     """, [event_id, event_id])
@@ -3334,7 +3332,7 @@ def event_leader_stats(event_id: int, format: str = Query("standard")):
 
     combos = db.fetchall(f"""
         WITH ev AS (SELECT player_count FROM {t['events']} WHERE id = %s),
-        top_n  AS (SELECT GREATEST(CEIL((SELECT player_count FROM ev)::numeric * 0.08)::INT, 1) AS cutoff),
+        top_n  AS (SELECT 8 AS cutoff),
         standings AS (
             SELECT s.leader, s.base, s.placement, s.player_name, s.melee_player_id, s.points
             FROM {t['standings']} s
@@ -3514,7 +3512,7 @@ def players(
                 (ARRAY_AGG(display_name ORDER BY event_date DESC))[1] AS player_name,
                 COUNT(DISTINCT event_id)::INT                          AS events_played,
                 COUNT(*) FILTER (
-                    WHERE placement <= GREATEST(CEIL(player_count::numeric * 0.08)::INT, 1)
+                    WHERE placement <= 8
                 )::INT                                                 AS top8s,
                 COUNT(*) FILTER (WHERE placement = 1)::INT            AS wins,
                 (ARRAY_AGG(
@@ -3584,7 +3582,7 @@ def player_detail(
             s.decklist_url,
             s.match_wins,
             s.match_losses,
-            GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1) AS top8_threshold
+            8 AS top8_threshold
         FROM standings s
         JOIN events e ON e.id = s.event_id
         LEFT JOIN player_id_map m ON m.melee_player_id = s.melee_player_id
@@ -3788,7 +3786,7 @@ def analyze_deck(url: str = Query(...)):
                    COUNT(DISTINCT s.id)::INT   AS deck_count,
                    ROUND(AVG(dc.quantity), 2)  AS avg_copies,
                    COUNT(DISTINCT s.id) FILTER (
-                       WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                       WHERE s.placement <= 8
                    )::INT AS t8_count
             FROM decklist_cards dc
             JOIN standings s ON s.id = dc.standing_id
@@ -3801,7 +3799,7 @@ def analyze_deck(url: str = Query(...)):
             SELECT
                 COUNT(DISTINCT s.id)::INT AS total,
                 COUNT(DISTINCT s.id) FILTER (
-                    WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1)
+                    WHERE s.placement <= 8
                 )::INT AS total_t8s
             FROM standings s JOIN events e ON e.id = s.event_id
             WHERE s.leader = %s AND s.base = %s AND e.player_count IS NOT NULL
@@ -3964,8 +3962,7 @@ def _meta_counter_inner(weeks: int = 2, format: str = "standard"):
                 COALESCE(c.aspects[1], 'none') AS base_aspect,
                 COUNT(*)::INT                                          AS total_decks,
                 COUNT(*) FILTER (WHERE s.placement = 1)::INT           AS wins,
-                COUNT(*) FILTER (WHERE s.placement <=
-                    GREATEST(CEIL(e.player_count::numeric * 0.08)::INT, 1))::INT AS top8s,
+                COUNT(*) FILTER (WHERE s.placement <= 8)::INT AS top8s,
                 ROUND(COUNT(*)::numeric /
                     NULLIF(SUM(COUNT(*)) OVER (), 0), 4)               AS meta_share
             FROM {t['standings']} s
@@ -5370,9 +5367,7 @@ def generate_deck(
     #     restricted pool.
     #   • The PQ+ tier filter is enforced so Store Showdown results don't
     #     pollute top-cut card signals.
-    # placement_cutoff is treated as a percentage of the field (e.g. 8 = top 8%),
-    # consistent with the home-page T8 metric: GREATEST(CEIL(player_count * pct/100), 1).
-    cutoff_filter = "AND s.placement <= GREATEST(CEIL(e.player_count::numeric * %s / 100.0), 1)" if placement_cutoff else ""
+    cutoff_filter = "AND s.placement <= %s" if placement_cutoff else ""
     cutoff_params = [placement_cutoff] if placement_cutoff else []
     effective_limit = 10_000 if placement_cutoff else ref_decks
 
