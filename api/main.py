@@ -5359,7 +5359,7 @@ def generate_deck(
                 _expected_world = _m.group(1)
 
     swt_join     = SWT_JOIN if _expected_world else ""
-    world_filter = "AND (swt.standing_id IS NULL OR LOWER(swt.world) = %s)" if _expected_world else ""
+    world_filter = "AND (swt.standing_id IS NULL OR swt.world IS NULL OR LOWER(swt.world) = %s)" if _expected_world else ""
     world_params = [_expected_world] if _expected_world else []
 
     # ── Step 1: find top reference standings ─────────────────────────────────
