@@ -915,6 +915,22 @@ select option { background: var(--surface2); }
 .lc-conversion.good { background: rgba(9,9,15,0.75); color: var(--green); border-color: rgba(46,204,113,0.35); }
 .lc-conversion.mid  { background: rgba(9,9,15,0.75); color: var(--conv-mid);  border-color: rgba(240,180,41,0.35); }
 .lc-conversion.bad  { background: rgba(9,9,15,0.75); color: var(--red);   border-color: rgba(231,76,60,0.35); }
+.lc-stamps { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.lc-stamps .lc-conversion { margin-bottom: 0; }
+.lc-difficulty {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 3px;
+  background: rgba(9,9,15,0.75);
+  backdrop-filter: blur(4px);
+  border: 1px solid rgba(255,255,255,0.08);
+}
+.lc-diff-label { font-size: 9px; font-weight: 400; color: var(--text3); text-transform: uppercase; letter-spacing: 0.08em; margin-right: 1px; }
 
 .lc-bar { height: 2px; background: var(--border); margin-bottom: 8px; border-radius: 1px; }
 .lc-bar-fill { height: 100%; border-radius: 1px; background: var(--gold); }
@@ -4121,6 +4137,22 @@ function convArrow(v) {
   if (v >= 0.85) return '—';
   return '▼';
 }
+function difficultyColor(pct) {
+  const p = Math.max(0, Math.min(100, pct)) / 100;
+  let r, g, b;
+  if (p <= 0.5) {
+    const t = p * 2;
+    r = Math.round(46  + (240 - 46)  * t);
+    g = Math.round(204 + (180 - 204) * t);
+    b = Math.round(113 + (41  - 113) * t);
+  } else {
+    const t = (p - 0.5) * 2;
+    r = Math.round(240 + (231 - 240) * t);
+    g = Math.round(180 + (76  - 180) * t);
+    b = Math.round(41  + (60  - 41)  * t);
+  }
+  return `rgb(${r},${g},${b})`;
+}
 function shortName(n) {
   if (!n) return '';
   const c = n.indexOf(',');
@@ -4397,7 +4429,7 @@ async function fetchLeaderCard(leaderName) {
 }
 
 
-function mkCard(r, i, conv, maxD, pfx = 'limg', eventMode = false) {
+function mkCard(r, i, conv, maxD, pfx = 'limg', eventMode = false, maxSkillDelta = null) {
   const asp = aspect(r.leader);
   const t8p = fmtPct(r.t8_rate);
   const mp  = fmtPct(r.meta_share);
@@ -4412,13 +4444,15 @@ function mkCard(r, i, conv, maxD, pfx = 'limg', eventMode = false) {
   const eloBadge = r.avg_hri_rating
     ? `<div class="lc-elo-badge" data-tooltip="Avg Glicko-2 Premier rating (hri.gg) of players who piloted this leader"><div class="lc-elo-label">Avg ELO</div><div style="color:${eloColor}">${r.avg_hri_rating}</div></div>`
     : '';
-  let skillBadge = '';
-  if (r.skill_badge === 'high') {
-    const tip = `Top 8 pilots avg ${r.avg_hri_rating_t8} hri.gg rating (+${r.skill_delta} above field avg). This leader rewards mastery.`;
-    skillBadge = `<div class="lc-skill-badge" data-tooltip="${tip}" style="color:#ff7eb3">🧠</div>`;
-  } else if (r.skill_badge === 'low') {
-    const tip = `Top 8 pilots avg ${r.avg_hri_rating_t8} hri.gg rating (${r.skill_delta} vs field avg). Lower-rated players convert just as well.`;
-    skillBadge = `<div class="lc-skill-badge" data-tooltip="${tip}">🛞</div>`;
+  let diffHtml = '';
+  if (!eventMode && maxSkillDelta > 0 && r.skill_delta != null) {
+    const rawPct = (r.skill_delta / maxSkillDelta) * 100;
+    const pct    = Math.round(Math.max(0, rawPct));
+    const col    = difficultyColor(pct);
+    const bord   = col.replace('rgb(', 'rgba(').replace(')', ',0.35)');
+    const sign   = r.skill_delta > 0 ? '+' : '';
+    const tip    = `Deck difficulty: T8 pilots avg ${r.avg_hri_rating_t8} vs ${r.avg_hri_rating} overall (${sign}${r.skill_delta}). ${pct}% relative skill intensity across current meta.`;
+    diffHtml = `<div class="lc-difficulty" data-tooltip="${tip}" style="color:${col};border-color:${bord}"><span class="lc-diff-label">DIFF</span>${pct}%</div>`;
   }
   const top8Badge = (eventMode && r.t8_label === 'Day2' && r.literal_top8_count > 0)
     ? `<div class="lc-elo-badge lc-top8-badge" data-tooltip="Number of decks that finished in the literal Top 8"><div class="lc-elo-label">Top 8</div><div style="color:var(--gold)">${r.literal_top8_count}</div></div>`
@@ -4447,12 +4481,12 @@ function mkCard(r, i, conv, maxD, pfx = 'limg', eventMode = false) {
   }
   return `<div class="leader-card asp-${asp}" data-leader="${safe}" data-base-key="${safeKey}" data-bases="${safeBases}" data-base-aspect="${safeAspect}" data-base-group="${(r.base_group||'').replace(/"/g,'&quot;')}">
   <div class="lc-img-wrap" id="${pfx}-wrap-${i}"></div>
-  ${eloBadge}${top8Badge}${skillBadge}
+  ${eloBadge}${top8Badge}
   <div class="lc-body">
     <div class="lc-rank" id="${pfx}-rank-${i}"></div>
     <div class="lc-name">${shortName(r.leader)}</div>
     <div class="lc-base">${r.base_group || '—'}</div>
-    <div class="lc-conversion ${cc}" data-tooltip="${convTooltip(conv)}">${convArrow(conv)} ${cv}</div>
+    <div class="lc-stamps"><div class="lc-conversion ${cc}" data-tooltip="${convTooltip(conv)}">${convArrow(conv)} ${cv}</div>${diffHtml}</div>
     <div class="lc-bar"><div class="lc-bar-fill" style="width:${barW}%"></div></div>
     ${statsHtml}
   </div>
@@ -4492,6 +4526,7 @@ function renderLeaderGrid() {
   const rogueBtn = document.getElementById('btn-rogue-scroll');
   if (rogueBtn) rogueBtn.style.display = rogueGems.length ? '' : 'none';
   const maxD = Math.max(...rows.map(r => r.total_decks), 1);
+  const maxSkillDelta = Math.max(0, ...rows.filter(r => r.skill_delta != null).map(r => r.skill_delta));
 
   // Pre-compute effective conversion for all main rows so thresholds and
   // tier assignment use the same numbers (recalculated from main-only baseline)
@@ -4536,7 +4571,7 @@ function renderLeaderGrid() {
     b += `<div class="tier-section-grid">`;
     group.forEach(r => {
       const i = imgIdx++;
-      b += mkCard(r, i, r._conv, maxD);
+      b += mkCard(r, i, r._conv, maxD, 'limg', false, maxSkillDelta);
       allRows.push({ r, i });
     });
     b += `</div></div>`;
@@ -4582,7 +4617,7 @@ function renderLeaderGrid() {
     html += `<div class="tier-section-grid rogue-grid">`;
     rogueGems.forEach(r => {
       const i = imgIdx++;
-      html += mkCard(r, i, r.conversion, maxD);
+      html += mkCard(r, i, r.conversion, maxD, 'limg', false, maxSkillDelta);
       allRows.push({ r, i });
     });
     html += `</div></div>`;
