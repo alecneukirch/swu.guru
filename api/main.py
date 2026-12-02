@@ -5357,7 +5357,13 @@ def generate_deck(
                 _expected_world = _m.group(1)
 
     swt_join     = ""
-    world_filter = "AND LOWER(s.world) = %s" if _expected_world else ""
+    # World base group: require matching world indicator cards.
+    # Plain base group (base_names set, no world expected): exclude world decklists so
+    # world-base decklists (e.g. Great Grass Plains Naboo builds) don't bleed into a
+    # plain Vigilance pool now that both map to vigilance__plain.
+    # No base group at all: no world filter — use all decklists.
+    world_filter = ("AND LOWER(s.world) = %s" if _expected_world
+                    else ("AND s.world IS NULL"  if base_names else ""))
     world_params = [_expected_world] if _expected_world else []
 
     # ── Step 1: find top reference standings ─────────────────────────────────
