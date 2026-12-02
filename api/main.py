@@ -5343,9 +5343,8 @@ def generate_deck(
     base_params = [base_names] if base_names else []
 
     # For world-specific base groups (e.g. "Cunning Naboo" → group_key "cunning__naboo"),
-    # only include standings whose decklists actually contain that world's indicator cards.
-    # Scanned decks with a different world (or no world) are excluded; unscanned decks
-    # (swt.standing_id IS NULL) are kept since we can't verify them yet.
+    # require standings.world = that world — only decks that actually play world indicator
+    # cards are included. Decks that just use the base without the trait are excluded.
     _WORLD_GK = re.compile(r'^[a-z]+__(naboo|endor|kashyyyk|tatooine)$')
     _expected_world: Optional[str] = None
     if base_names:
@@ -5355,8 +5354,8 @@ def generate_deck(
             if _m:
                 _expected_world = _m.group(1)
 
-    swt_join     = SWT_JOIN if _expected_world else ""
-    world_filter = "AND (swt.standing_id IS NULL OR swt.world IS NULL OR LOWER(swt.world) = %s)" if _expected_world else ""
+    swt_join     = ""
+    world_filter = "AND LOWER(s.world) = %s" if _expected_world else ""
     world_params = [_expected_world] if _expected_world else []
 
     # ── Step 1: find top reference standings ─────────────────────────────────

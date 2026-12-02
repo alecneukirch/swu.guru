@@ -697,8 +697,24 @@ def save_decklist(standing_id: int, cards: list[dict], tbl: str = "decklist_card
                VALUES (%s,%s,%s,%s)""",
             (standing_id, c["card_name"], c["quantity"], c["is_sideboard"])
         )
-    # Tag world for premier standings only (standing_world_tag references standings, not eternal_standings)
+    # Tag world on standings.world for premier decklists (not eternal)
     if tbl == "decklist_cards":
+        main_names_lower = [
+            c["card_name"].lower() for c in cards
+            if not c.get("is_sideboard") and c.get("quantity", 0) > 0
+        ]
+        if main_names_lower:
+            worlds = db.fetchall(
+                "SELECT DISTINCT world FROM world_base_indicators WHERE LOWER(card_name) = ANY(%s::text[])",
+                [main_names_lower],
+            )
+            # Only tag if exactly one world present; multi-world brews get NULL
+            world_val = worlds[0]["world"] if len(worlds) == 1 else None
+        else:
+            world_val = None
+        db.execute("UPDATE standings SET world = %s WHERE id = %s", [world_val, standing_id])
+
+        # Keep standing_world_tag populated for other API endpoints
         card_names = [c["card_name"] for c in cards if c.get("quantity", 0) > 0]
         if card_names:
             db.execute("""
@@ -709,8 +725,6 @@ def save_decklist(standing_id: int, cards: list[dict], tbl: str = "decklist_card
                 LIMIT 1
                 ON CONFLICT (standing_id) DO NOTHING
             """, (standing_id, card_names))
-            # Insert NULL sentinel so we know this deck was scanned (even if no world card found).
-            # This lets the API distinguish "scanned, no indicator" from old un-scanned data.
             db.execute("""
                 INSERT INTO standing_world_tag (standing_id, world)
                 VALUES (%s, NULL)
