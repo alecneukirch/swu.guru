@@ -5739,7 +5739,7 @@ def generate_deck(
             is_leader,
             is_base
         FROM cards
-        WHERE collector_number ~ '^[0-9]'
+        WHERE collector_number != ''
           AND (
               name || CASE WHEN subtitle IS NOT NULL AND subtitle != '' THEN ' | ' || subtitle ELSE '' END = ANY(%s::text[])
               OR name = ANY(%s::text[])
@@ -5755,25 +5755,29 @@ def generate_deck(
     if _ldr_subtitle:
         leader_row = db.fetchone("""
             SELECT set_code, collector_number FROM cards
-            WHERE name = %s AND subtitle = %s AND is_leader = TRUE AND collector_number ~ '^[0-9]'
+            WHERE name = %s AND subtitle = %s AND is_leader = TRUE AND collector_number != ''
             ORDER BY collector_number DESC LIMIT 1
         """, [_ldr_name, _ldr_subtitle])
     else:
         leader_row = db.fetchone("""
             SELECT set_code, collector_number FROM cards
-            WHERE name = %s AND is_leader = TRUE AND collector_number ~ '^[0-9]'
+            WHERE name = %s AND is_leader = TRUE AND collector_number != ''
             ORDER BY collector_number DESC LIMIT 1
         """, [_ldr_name])
 
     # Base uses plain card name
     base_row = db.fetchone("""
         SELECT set_code, collector_number FROM cards
-        WHERE name = %s AND is_base = TRUE AND collector_number ~ '^[0-9]'
+        WHERE name = %s AND is_base = TRUE AND collector_number != ''
         ORDER BY collector_number DESC LIMIT 1
     """, [suggested_base]) if suggested_base else None
 
     def make_id(row: dict) -> str:
-        return f"{row['set_code']}_{int(row['collector_number'][4:]):03d}"
+        cn = row['collector_number']
+        # Older sets (SOR/SHD/TWI) use 7-char format with 3-digit card numbers;
+        # all others (including IC27/IBH with alpha prefixes) use 8+ chars with 4-digit.
+        num_part = cn[-4:] if len(cn) >= 8 else cn[-3:]
+        return f"{row['set_code']}_{int(num_part):03d}"
 
     # Build lookup: full_name → deckbuilder id
     # Prefer exact full_name match; fall back to base name match
