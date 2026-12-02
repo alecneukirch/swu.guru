@@ -138,20 +138,29 @@ def _tnames(format: str, ban: bool = False) -> dict:
     }
 
 # ── World-aware base group helpers ─────────────────────────────────────────────
-# World-specific bases (group_key like 'vigilance__naboo') always use their world
-# classification — the base itself determines the world, so indicator cards are not
-# required. __plain bases always collapse to the plain aspect bucket.
-# The {w}/{sid} parameters are accepted for call-site compatibility but unused.
-_BG  = "COALESCE(br.label, br.group_key, {b})"
+# A world-specific group_key (e.g. 'vigilance__naboo') is only used when the
+# standing's world column matches the world in the key; otherwise the deck falls
+# back to the plain aspect bucket (e.g. 'vigilance__plain'). This separates
+# "plays Naboo indicator cards" from "just uses a Naboo base for resources".
+_BG  = ("CASE"
+        " WHEN br.group_key ~ '^[a-z]+__(naboo|endor|kashyyyk|tatooine)$'"
+        "      AND LOWER({w}) = split_part(br.group_key, '__', 2)"
+        "   THEN COALESCE(br.label, br.group_key, {b})"
+        " WHEN br.group_key ~ '^[a-z]+__(naboo|endor|kashyyyk|tatooine)$'"
+        "   THEN COALESCE(br.aspect, {b})"
+        " ELSE COALESCE(br.label, br.group_key, {b}) END")
 _BK  = ("CASE"
         " WHEN br.group_key ~ '^[a-z]+__(naboo|endor|kashyyyk|tatooine)$'"
+        "      AND LOWER({w}) = split_part(br.group_key, '__', 2)"
         "   THEN br.group_key"
+        " WHEN br.group_key ~ '^[a-z]+__(naboo|endor|kashyyyk|tatooine)$'"
+        "   THEN regexp_replace(br.group_key, '__(naboo|endor|kashyyyk|tatooine)$', '__plain')"
         " WHEN br.group_key ~ '__plain$'"
         "   THEN COALESCE(br.aspect, {b})"
         " ELSE COALESCE(br.group_key, {b}) END")
 
-def _bg(w: str, b: str, sid: str = "NULL") -> str: return _BG.format(w=w, b=b, sid=sid)
-def _bk(w: str, b: str, sid: str = "NULL") -> str: return _BK.format(w=w, b=b, sid=sid)
+def _bg(w: str, b: str, sid: str = "NULL") -> str: return _BG.format(w=w, b=b)
+def _bk(w: str, b: str, sid: str = "NULL") -> str: return _BK.format(w=w, b=b)
 
 SWT_JOIN = "LEFT JOIN standing_world_tag swt ON swt.standing_id = s.id"
 
@@ -629,8 +638,8 @@ def leaders_by_base(
     if date_sql:
         rows = db.fetchall(f"""
             SELECT s.leader, s.base,
-                   {_bg('swt.world','s.base','swt.standing_id')} AS base_group,
-                   {_bk('swt.world','s.base','swt.standing_id')} AS base_key,
+                   {_bg('s.world','s.base')} AS base_group,
+                   {_bk('s.world','s.base')} AS base_key,
                    br.aspect     AS base_aspect,
                    COUNT(DISTINCT s.id)::INT AS total_decks,
                    COUNT(DISTINCT s.id) FILTER (
@@ -642,7 +651,6 @@ def leaders_by_base(
             FROM {t['standings']} s
             JOIN {t['events']} e ON e.id = s.event_id
             LEFT JOIN base_reference br ON br.name = s.base
-            {SWT_JOIN}
             LEFT JOIN (
                 SELECT leader, base,
                        SUM(mw)::INT AS match_wins,
@@ -668,7 +676,7 @@ def leaders_by_base(
             WHERE s.leader IS NOT NULL AND s.base IS NOT NULL
               AND s.placement IS NOT NULL
               {date_sql} {ban_s} {mp_sql}
-            GROUP BY s.leader, s.base, br.label, br.group_key, br.aspect, swt.world, swt.standing_id
+            GROUP BY s.leader, s.base, br.label, br.group_key, br.aspect, s.world
             HAVING COUNT(DISTINCT s.id) >= %s {t8_having_raw}
         """, date_params + mp_p + [min_decks])
     elif decay or ban:
@@ -683,8 +691,8 @@ def leaders_by_base(
             SELECT
                 s.leader,
                 s.base,
-                {_bg('swt.world','s.base','swt.standing_id')} AS base_group,
-                {_bk('swt.world','s.base','swt.standing_id')} AS base_key,
+                {_bg('s.world','s.base')} AS base_group,
+                {_bk('s.world','s.base')} AS base_key,
                 br.aspect     AS base_aspect,
                 SUM({w})                                                    AS total_decks,
                 COALESCE(SUM({w}) FILTER (
@@ -694,13 +702,12 @@ def leaders_by_base(
             FROM {t['standings']} s
             JOIN {t['events']} e ON e.id = s.event_id
             LEFT JOIN base_reference br ON br.name = s.base
-            {SWT_JOIN}
             WHERE s.leader IS NOT NULL AND s.base IS NOT NULL
               AND s.placement IS NOT NULL
               AND e.date <= CURRENT_DATE
               {tier_sql}
               {ban_s}
-            GROUP BY s.leader, s.base, br.label, br.group_key, br.aspect, swt.world, swt.standing_id
+            GROUP BY s.leader, s.base, br.label, br.group_key, br.aspect, s.world
             HAVING SUM({w}) >= %s {t8_having_decay}
         """, tier_params + [min_decks])
         # Match win rates by leader+base — separate query
@@ -956,33 +963,31 @@ def leader_base_groups(
     if date_sql:
         rows = db.fetchall(f"""
             SELECT s.base,
-                   {_bg('swt.world','s.base','swt.standing_id')} AS base_group,
+                   {_bg('s.world','s.base')} AS base_group,
                    br.aspect AS base_aspect
             FROM {t['standings']} s
             JOIN {t['events']} e ON e.id = s.event_id
             LEFT JOIN base_reference br ON br.name = s.base
-            {SWT_JOIN}
             WHERE s.leader = %s
               AND s.base IS NOT NULL
               AND s.placement IS NOT NULL
               {date_sql}
-            GROUP BY s.base, br.label, br.group_key, br.aspect, swt.world, swt.standing_id
+            GROUP BY s.base, br.label, br.group_key, br.aspect, s.world
         """, [leader] + date_params)
     else:
         rows = db.fetchall(f"""
             SELECT s.base,
-                   {_bg('swt.world','s.base','swt.standing_id')} AS base_group,
+                   {_bg('s.world','s.base')} AS base_group,
                    br.aspect AS base_aspect
             FROM {t['standings']} s
             JOIN {t['events']} e ON e.id = s.event_id
             LEFT JOIN base_reference br ON br.name = s.base
-            {SWT_JOIN}
             WHERE s.leader = %s
               AND s.base IS NOT NULL
               AND s.placement IS NOT NULL
               AND e.date <= CURRENT_DATE
               {tier_sql}
-            GROUP BY s.base, br.label, br.group_key, br.aspect, swt.world, swt.standing_id
+            GROUP BY s.base, br.label, br.group_key, br.aspect, s.world
         """, [leader] + tier_params)
 
     groups: dict = {}
@@ -1167,8 +1172,8 @@ def leader_bases(
     if date_sql:
         rows = db.fetchall(f"""
             SELECT s.base,
-                   {_bg('swt.world','s.base','swt.standing_id')} AS base_group,
-                   {_bk('swt.world','s.base','swt.standing_id')} AS base_key,
+                   {_bg('s.world','s.base')} AS base_group,
+                   {_bk('s.world','s.base')} AS base_key,
                    br.aspect    AS base_aspect,
                    COUNT(DISTINCT s.id)::INT AS decks,
                    COUNT(DISTINCT s.id) FILTER (
@@ -1177,11 +1182,10 @@ def leader_bases(
             FROM {t['standings']} s
             JOIN {t['events']} e ON e.id = s.event_id
             LEFT JOIN base_reference br ON br.name = s.base
-            {SWT_JOIN}
             WHERE s.leader = %s AND s.base IS NOT NULL
               AND s.placement IS NOT NULL
               {date_sql}
-            GROUP BY s.base, br.label, br.group_key, br.aspect, swt.world, swt.standing_id
+            GROUP BY s.base, br.label, br.group_key, br.aspect, s.world
         """, [leader] + date_params)
     else:
         rows = db.fetchall(f"""
@@ -3091,19 +3095,17 @@ def meta_call(
     # splitting every standing into its own group.
     combos_raw = db.fetchall(f"""
         SELECT s.leader, s.base,
-               {_bg('swt.world','s.base','swt.scanned_marker')} AS base_group,
-               {_bk('swt.world','s.base','swt.scanned_marker')} AS base_key,
+               {_bg('s.world','s.base')} AS base_group,
+               {_bk('s.world','s.base')} AS base_key,
                br.aspect    AS base_aspect,
                COUNT(DISTINCT s.id)::INT AS decks
         FROM {t['standings']} s
         JOIN {t['events']} e ON e.id = s.event_id
         LEFT JOIN base_reference br ON br.name = s.base
-        LEFT JOIN (SELECT standing_id, world, 1 AS scanned_marker FROM standing_world_tag) swt
-               ON swt.standing_id = s.id
         WHERE s.leader IS NOT NULL AND s.leader != ''
           AND s.base   IS NOT NULL AND s.base   != ''
           AND e.date <= CURRENT_DATE {date_sql} {ban_s}
-        GROUP BY s.leader, s.base, br.label, br.group_key, br.aspect, swt.world, swt.scanned_marker
+        GROUP BY s.leader, s.base, br.label, br.group_key, br.aspect, s.world
         HAVING COUNT(DISTINCT s.id) >= %s
         ORDER BY decks DESC
         LIMIT %s
