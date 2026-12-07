@@ -73,8 +73,9 @@ services:
       - "127.0.0.1:8080:8080"
     volumes:
       - traefik_certs:/certs
-      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
-      - ./traefik/dynamic:/etc/traefik/dynamic:ro
+      - /home/administrator/update/traefik.yml:/etc/traefik/traefik.yml:ro
+      - /home/administrator/update/traefik-dynamic:/etc/traefik/dynamic:ro
+      - /home/administrator/update/traefik-certs:/etc/traefik/certs:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
     networks:
       - dmz
@@ -210,6 +211,39 @@ services:
       - "traefik.http.middlewares.filedrops-limit.buffering.maxRequestBodyBytes=157286400"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # ---------------------------------------------------------------------------
+  # SWU-UPDATES — static firmware update server at update.swu.guru
+  # ---------------------------------------------------------------------------
+  swu-updates:
+    image: nginxinc/nginx-unprivileged:alpine
+    container_name: swu-updates
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: 64m
+    networks:
+      - dmz
+    volumes:
+      - /home/administrator/update/www:/srv/www:ro
+      - ./swu-updates/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=swuguru_dmz"
+      - "traefik.http.routers.swu-updates.entrypoints=websecure"
+      - "traefik.http.routers.swu-updates.rule=Host(`update.${DOMAIN}`)"
+      - "traefik.http.routers.swu-updates.tls=true"
+      - "traefik.http.routers.swu-updates.middlewares=secure-headers@file"
+      - "traefik.http.routers.swu-updates-http.entrypoints=web"
+      - "traefik.http.routers.swu-updates-http.rule=Host(`update.${DOMAIN}`)"
+      - "traefik.http.routers.swu-updates-http.middlewares=secure-headers@file"
+      - "traefik.http.services.swu-updates.loadbalancer.server.port=8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
       interval: 30s
       timeout: 5s
       retries: 3
