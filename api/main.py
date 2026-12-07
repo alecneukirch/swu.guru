@@ -5759,7 +5759,9 @@ def generate_deck(
               name || CASE WHEN subtitle IS NOT NULL AND subtitle != '' THEN ' | ' || subtitle ELSE '' END = ANY(%s::text[])
               OR name = ANY(%s::text[])
           )
-        ORDER BY name, subtitle, collector_number DESC
+        ORDER BY name, subtitle,
+                 CASE WHEN collector_number ~ '^[0-9]' THEN 0 ELSE 1 END,
+                 collector_number DESC
     """, [all_names, all_names])
 
     # Leader uses "Name, Subtitle" format in standings — match both name and subtitle
