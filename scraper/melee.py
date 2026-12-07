@@ -712,6 +712,18 @@ def save_decklist(standing_id: int, cards: list[dict], tbl: str = "decklist_card
             world_val = worlds[0]["world"] if len(worlds) == 1 else None
         else:
             world_val = None
+        # Fallback: if no indicator cards matched, derive world from the base itself
+        if world_val is None:
+            base_row = db.fetchone(
+                "SELECT br.group_key FROM base_reference br "
+                "JOIN standings s ON s.base = br.name WHERE s.id = %s",
+                [standing_id],
+            )
+            if base_row:
+                gk = base_row.get("group_key") or ""
+                m = re.match(r'^[a-z]+__(naboo|endor|kashyyyk|tatooine)$', gk)
+                if m:
+                    world_val = m.group(1).title()
         db.execute("UPDATE standings SET world = %s WHERE id = %s", [world_val, standing_id])
 
         # Keep standing_world_tag populated for other API endpoints
