@@ -5350,11 +5350,19 @@ def generate_deck(
     _WORLD_GK = re.compile(r'^[a-z]+__(naboo|endor|kashyyyk|tatooine)$')
     _expected_world: Optional[str] = None
     if base_names:
-        _br = db.fetchone("SELECT group_key FROM base_reference WHERE name = %s", [base_names[0]])
-        if _br:
-            _m = _WORLD_GK.match(_br.get('group_key') or '')
-            if _m:
-                _expected_world = _m.group(1)
+        # Collect worlds for all bases; only use a world filter when every base
+        # maps to the same world (e.g. a pure "Vigilance Naboo" group).  When
+        # bases span different worlds (e.g. "Vigilance" = Dune Sea + Great Grass
+        # Plains) _expected_world stays None → plain filter (s.world IS NULL).
+        _br_rows = db.fetchall(
+            "SELECT group_key FROM base_reference WHERE name = ANY(%s::text[])",
+            [base_names],
+        )
+        _worlds = {_WORLD_GK.match(r.get('group_key') or '').group(1)
+                   for r in _br_rows
+                   if _WORLD_GK.match(r.get('group_key') or '')}
+        if len(_worlds) == 1:
+            _expected_world = _worlds.pop()
 
     swt_join     = ""
     # World base group: require matching world indicator cards.
