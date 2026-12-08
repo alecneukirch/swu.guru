@@ -5528,19 +5528,21 @@ def generate_deck(
     type_targets = {k: round(v) for k, v in type_targets.items()}
 
     # ── 0-copy filter ─────────────────────────────────────────────────────────
-    # For each main-deck card, compare avg deck_score of standings that include
-    # it vs standings that don't. If non-runners outperform runners by >5%,
-    # remove the card — including it hurts more than helps.
+    # For each card, compare avg deck_score of standings that include it vs
+    # standings that don't. If non-runners outperform runners by >5%, remove
+    # the card — including it hurts more than helps.
     _sid_to_cards: dict[int, set[str]] = defaultdict(set)
+    _sid_to_sb_cards: dict[int, set[str]] = defaultdict(set)
     for _r in card_rows:
         if not _r["is_sideboard"]:
             _sid_to_cards[_r["standing_id"]].add(_r["card_name"])
+        else:
+            _sid_to_sb_cards[_r["standing_id"]].add(_r["card_name"])
     _all_sids = set(standing_ids)
     _zero_copy_removed: list[str] = []
     for (_cname, _is_sb) in list(card_data.keys()):
-        if _is_sb:
-            continue
-        _inc = {s for s in _all_sids if _cname in _sid_to_cards.get(s, set())}
+        _lookup = _sid_to_sb_cards if _is_sb else _sid_to_cards
+        _inc = {s for s in _all_sids if _cname in _lookup.get(s, set())}
         _exc = _all_sids - _inc
         if len(_inc) < 2 or len(_exc) < 2:
             continue
@@ -5548,7 +5550,8 @@ def generate_deck(
         _avg_exc = sum(score_by_id.get(s, 0) for s in _exc) / len(_exc)
         if _avg_exc > _avg_inc * 1.05:
             del card_data[(_cname, _is_sb)]
-            _zero_copy_removed.append(_cname)
+            if not _is_sb:
+                _zero_copy_removed.append(_cname)
 
     def _best_copies(d: dict) -> int:
         """Win-rate-weighted mode: pick the copy count most favoured by top-performing decks."""
