@@ -5706,6 +5706,7 @@ def generate_deck(
         return result
 
     def build_sideboard(main_copies: dict[str, int], target: int = 10) -> list[dict]:
+        min_sb_rate = max(0.3, 5.0 / n_ref)
         entries = []
         for (name, is_sb), d in card_data.items():
             if not is_sb:
@@ -5715,6 +5716,8 @@ def generate_deck(
             if max_more <= 0:
                 continue
             inc_rate  = d["deck_count"] / n_ref
+            if inc_rate < min_sb_rate:
+                continue
             best_qty  = min(_best_copies(d), max_more)
             entries.append({
                 "card_name": name,
