@@ -1009,12 +1009,16 @@ input[type=color]{width:36px;height:36px;border:2px solid var(--border);border-r
       </div>
     </div>
 
-    <!-- SOUND -->
+    <!-- SOUND / OVERLAY -->
     <div class="section">
-      <div class="section-title">Sound</div>
+      <div class="section-title">Sound &amp; Connectivity</div>
       <div class="toggle-row">
         <div><div class="toggle-label">Startup sound</div><div class="toggle-desc">718 board only (has speaker)</div></div>
         <label class="toggle"><input type="checkbox" id="cfg-sound" onchange="saveCfg()"><span class="toggle-slider"></span></label>
+      </div>
+      <div class="toggle-row">
+        <div><div class="toggle-label">OBS overlay server</div><div class="toggle-desc">Shows option in device menu</div></div>
+        <label class="toggle"><input type="checkbox" id="cfg-stream" onchange="saveCfg()"><span class="toggle-slider"></span></label>
       </div>
     </div>
 
@@ -1150,6 +1154,7 @@ function showSettings(dev) {
   // populate fields
   setCheck('cfg-intro-en', dev.intro_en !== 0);
   setCheck('cfg-sound',    dev.sound    !== 0);
+  setCheck('cfg-stream',   dev.stream   !== 0);
   setSeg('intro-style', dev.intro_style != null ? dev.intro_style : 2);
   setSeg('bright',      dev.bright      != null ? dev.bright      : 2);
   setSeg('sleep',       dev.sleep       != null ? dev.sleep       : 2);
@@ -1342,6 +1347,7 @@ function saveCfg() {
     intro_en:    getCheck('cfg-intro-en') ? 1 : 0,
     intro_style: segVals['intro-style'] || 2,
     sound:       getCheck('cfg-sound')   ? 1 : 0,
+    stream:      getCheck('cfg-stream')  ? 1 : 0,
     bright:      segVals['bright']  != null ? segVals['bright']  : 2,
     sleep:       segVals['sleep']   != null ? segVals['sleep']   : 2,
     players:     segVals['players'] != null ? segVals['players'] : 1,
