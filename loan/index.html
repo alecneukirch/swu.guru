@@ -458,8 +458,8 @@ td {
       <div class="bstat-label">singles available</div>
     </div>
     <div class="bstat">
-      <div class="bstat-val"><span id="rate-pct">5</span>%</div>
-      <div class="bstat-label">weekly rate</div>
+      <div class="bstat-val"><span id="rate-pct">1.5</span>%</div>
+      <div class="bstat-label">daily rate</div>
     </div>
     <div class="bstat">
       <div class="bstat-val" id="stat-sets">—</div>
@@ -479,7 +479,7 @@ td {
   </div>
   <div class="how-step">
     <div class="how-num">3</div>
-    <span>Pay <strong id="how-rate">5%</strong> of market value per week · card ships next day</span>
+    <span>Pay <strong id="how-rate">1.5%</strong> of market value per day · card ships next day</span>
   </div>
   <div class="how-contact">
     <a class="btn btn-gold" href="mailto:alecneukirch@gmail.com?subject=SWU Card Loan Request">Request a Loan</a>
@@ -495,6 +495,8 @@ td {
   <select id="filter-set"><option value="">All sets</option></select>
   <span class="filter-label">Rarity</span>
   <select id="filter-rarity"><option value="">All rarities</option></select>
+  <span class="filter-label">Min $</span>
+  <input type="number" id="filter-min-price" value="5" min="0" step="1" style="width:70px">
   <span class="filter-label">Sort</span>
   <select id="sort-by">
     <option value="pop-desc">Popularity ↓</option>
@@ -528,8 +530,9 @@ td {
         <th class="hide-sm">Set</th>
         <th>Rarity</th>
         <th>Popularity</th>
-        <th class="r">Market Price</th>
-        <th class="r">Weekly Fee</th>
+        <th class="r hide-sm">Lowest</th>
+        <th class="r">Market</th>
+        <th class="r">Daily Fee</th>
       </tr>
     </thead>
     <tbody id="card-tbody"></tbody>
@@ -537,7 +540,7 @@ td {
 </div>
 
 <script>
-const LOAN_RATE_PCT = 5; // weekly loan rate as % of market price
+const LOAN_RATE_PCT = 1.5; // daily loan rate as % of market price
 
 const RARITY_COLORS = {
   'Common':     '#6b7280',
@@ -556,8 +559,7 @@ function esc(s) {
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
-document.getElementById('rate-pct').textContent = LOAN_RATE_PCT + '%';
-document.getElementById('how-rate').textContent = LOAN_RATE_PCT + '%';
+// rate display is already hardcoded in HTML to match LOAN_RATE_PCT
 
 // Cache both catalogs so toggling doesn't re-fetch
 const catalogCache = {};
@@ -625,14 +627,16 @@ function applyData(data) {
 }
 
 function getFiltered() {
-  const q    = document.getElementById('search').value.toLowerCase().trim();
-  const setF = document.getElementById('filter-set').value;
-  const rarF = document.getElementById('filter-rarity').value;
+  const q        = document.getElementById('search').value.toLowerCase().trim();
+  const setF     = document.getElementById('filter-set').value;
+  const rarF     = document.getElementById('filter-rarity').value;
+  const minPrice = parseFloat(document.getElementById('filter-min-price').value) || 0;
 
   return allCards.filter(c => {
-    if (q    && !c.name.toLowerCase().includes(q)) return false;
-    if (setF && c.set    !== setF)                  return false;
-    if (rarF && c.rarity !== rarF)                  return false;
+    if (q        && !c.name.toLowerCase().includes(q)) return false;
+    if (setF     && c.set    !== setF)                  return false;
+    if (rarF     && c.rarity !== rarF)                  return false;
+    if (minPrice && (c.marketPrice || 0) < minPrice)    return false;
     return true;
   });
 }
@@ -686,6 +690,7 @@ function renderTable() {
           ? `<div class="pop-bar-wrap"><div class="pop-bar-bg"><div class="pop-bar-fill" style="width:${barW}%"></div></div><span class="pop-pct">${pct}%</span></div>`
           : '<span class="pop-pct" style="color:var(--surface2)">—</span>'}
       </td>
+      <td class="r price-val hide-sm">${fmt(c.lowestPrice)}</td>
       <td class="r price-val">${fmt(c.marketPrice)}</td>
       <td class="r fee-val">${fmt(fee)}</td>
     `;
@@ -698,6 +703,7 @@ function renderTable() {
 document.getElementById('search').addEventListener('input', renderTable);
 document.getElementById('filter-set').addEventListener('change', renderTable);
 document.getElementById('filter-rarity').addEventListener('change', renderTable);
+document.getElementById('filter-min-price').addEventListener('input', renderTable);
 document.getElementById('sort-by').addEventListener('change', renderTable);
 document.getElementById('toggle-premier').addEventListener('change', loadCatalog);
 
