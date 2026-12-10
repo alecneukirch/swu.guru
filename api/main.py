@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import csv as _csv
+import io
 import os
 import re
 import secrets
@@ -6619,6 +6621,12 @@ def loan_admin_order_update(order_id: int, body: dict, request: Request):
     if not email or email not in LOAN_ADMINS:
         raise HTTPException(403, "Forbidden")
 
+    cur = db.fetchone("SELECT status, email FROM loan_orders WHERE id = %s", [order_id])
+    if not cur:
+        raise HTTPException(404, "Order not found")
+    old_status = cur["status"]
+    new_status = body.get("status")
+
     sets, params = [], []
     for field, col in [("status", "status"), ("notes", "notes"),
                        ("days", "days"), ("eventDate", "event_date"),
@@ -6626,11 +6634,39 @@ def loan_admin_order_update(order_id: int, body: dict, request: Request):
         if field in body:
             sets.append(f"{col} = %s")
             params.append(body[field] or None)
-    if not sets:
-        return {"ok": True}
-    sets.append("updated_at = NOW()")
-    params.append(order_id)
-    db.execute(f"UPDATE loan_orders SET {', '.join(sets)} WHERE id = %s", params)
+    if sets:
+        sets.append("updated_at = NOW()")
+        params.append(order_id)
+        db.execute(f"UPDATE loan_orders SET {', '.join(sets)} WHERE id = %s", params)
+
+    # Inventory transitions
+    if new_status and new_status != old_status:
+        items = db.fetchall(
+            "SELECT card_name, card_set, rarity FROM loan_order_items WHERE order_id = %s",
+            [order_id],
+        )
+        if new_status == "active" and old_status != "active":
+            for item in items:
+                db.execute(
+                    "UPDATE loan_inventory SET quantity = GREATEST(0, quantity - 1) WHERE card_name = %s",
+                    [item["card_name"]],
+                )
+                db.execute(
+                    """INSERT INTO loan_user_inventory(email, card_name, card_set, rarity, order_id)
+                       VALUES (%s, %s, %s, %s, %s) ON CONFLICT (order_id, card_name) DO NOTHING""",
+                    [cur["email"], item["card_name"], item["card_set"], item["rarity"], order_id],
+                )
+        elif new_status == "returned" and old_status == "active":
+            for item in items:
+                db.execute(
+                    "UPDATE loan_inventory SET quantity = quantity + 1 WHERE card_name = %s",
+                    [item["card_name"]],
+                )
+            db.execute(
+                "UPDATE loan_user_inventory SET returned_at = NOW() WHERE order_id = %s AND returned_at IS NULL",
+                [order_id],
+            )
+
     return {"ok": True}
 
 
@@ -6664,4 +6700,110 @@ def _loan_format_orders(orders: list, include_email: bool = False) -> list:
             entry["email"] = o["email"]
         result.append(entry)
     return result
+
+
+# ── Inventory ──────────────────────────────────────────────────────────────────
+
+@app.get("/api/loan/admin/inventory/stats")
+def loan_admin_inventory_stats(request: Request):
+    email = _loan_session_email(request)
+    if not email or email not in LOAN_ADMINS:
+        raise HTTPException(403, "Forbidden")
+    stats = db.fetchone("""
+        SELECT
+            COUNT(*)        AS unique_cards,
+            COALESCE(SUM(quantity), 0) AS total_copies
+        FROM loan_inventory
+    """)
+    loaned = db.fetchone("""
+        SELECT COUNT(*) AS loaned_out
+        FROM loan_user_inventory
+        WHERE returned_at IS NULL
+    """)
+    checked_out = db.fetchall("""
+        SELECT uv.email, uv.card_name, uv.card_set, uv.rarity,
+               uv.order_id, uv.checked_out_at
+        FROM loan_user_inventory uv
+        WHERE uv.returned_at IS NULL
+        ORDER BY uv.checked_out_at DESC
+    """)
+    return {
+        "uniqueCards":  stats["unique_cards"],
+        "totalCopies":  stats["total_copies"],
+        "loanedOut":    loaned["loaned_out"],
+        "checkedOut": [
+            {
+                "email":        r["email"],
+                "cardName":     r["card_name"],
+                "cardSet":      r["card_set"],
+                "rarity":       r["rarity"],
+                "orderId":      r["order_id"],
+                "checkedOutAt": r["checked_out_at"].isoformat(),
+            }
+            for r in checked_out
+        ],
+    }
+
+
+@app.delete("/api/loan/admin/inventory")
+def loan_admin_inventory_clear(request: Request):
+    email = _loan_session_email(request)
+    if not email or email not in LOAN_ADMINS:
+        raise HTTPException(403, "Forbidden")
+    db.execute("DELETE FROM loan_inventory")
+    return {"ok": True}
+
+
+@app.post("/api/loan/admin/inventory/upload")
+def loan_admin_inventory_upload(body: dict, request: Request):
+    email = _loan_session_email(request)
+    if not email or email not in LOAN_ADMINS:
+        raise HTTPException(403, "Forbidden")
+
+    mode     = body.get("mode", "add")   # "replace" or "add"
+    csv_text = body.get("csv", "").strip()
+    if not csv_text:
+        raise HTTPException(400, "No CSV data provided")
+
+    reader = _csv.DictReader(io.StringIO(csv_text))
+    rows = []
+    for row in reader:
+        if (row.get("Printing") or "Standard").strip() != "Standard":
+            continue
+        card     = (row.get("Card") or "").strip()
+        subtitle = (row.get("Subtitle") or "").strip()
+        name     = f"{card} - {subtitle}" if subtitle else card
+        card_set = (row.get("Set") or "").strip()
+        rarity   = (row.get("Rarity") or "").strip()
+        try:
+            qty = int(float(row.get("Quantity") or 0))
+        except (ValueError, TypeError):
+            qty = 0
+        if name:
+            rows.append((name, card_set, rarity, qty))
+
+    if not rows:
+        raise HTTPException(400, "No valid Standard rows found in CSV")
+
+    if mode == "replace":
+        db.execute("DELETE FROM loan_inventory")
+        db.executemany(
+            """INSERT INTO loan_inventory(card_name, card_set, rarity, quantity)
+               VALUES (%s, %s, %s, %s)
+               ON CONFLICT (card_name) DO UPDATE
+                 SET quantity  = EXCLUDED.quantity,
+                     card_set  = EXCLUDED.card_set,
+                     rarity    = EXCLUDED.rarity""",
+            rows,
+        )
+    else:
+        db.executemany(
+            """INSERT INTO loan_inventory(card_name, card_set, rarity, quantity)
+               VALUES (%s, %s, %s, %s)
+               ON CONFLICT (card_name) DO UPDATE
+                 SET quantity = loan_inventory.quantity + EXCLUDED.quantity""",
+            rows,
+        )
+
+    return {"ok": True, "processed": len(rows)}
 

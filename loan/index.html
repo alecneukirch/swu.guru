@@ -467,6 +467,16 @@ tr.card-row:hover .add-cart-btn { opacity: 1; }
 .order-item-name { color: var(--text); }
 .order-item-fee { font-family: var(--mono); color: var(--gold); }
 
+/* Admin tabs */
+.admin-tabs { display: flex; gap: 4px; }
+.admin-tab {
+  padding: 5px 14px; border-radius: 6px; border: 1px solid var(--border2);
+  background: none; color: var(--text2); font-family: var(--body); font-size: 13px;
+  cursor: pointer; transition: all 0.12s;
+}
+.admin-tab:hover { color: var(--text); }
+.admin-tab.active { background: var(--gold); border-color: var(--gold); color: #000; font-weight: 600; }
+
 /* Admin edit form */
 .admin-edit-form { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .admin-edit-form .form-group { margin-bottom: 0; }
@@ -477,6 +487,34 @@ tr.card-row:hover .add-cart-btn { opacity: 1; }
   font-weight: 700; cursor: pointer; transition: opacity 0.15s;
 }
 .admin-save-btn:hover { opacity: 0.85; }
+
+/* Inventory panel */
+.inv-stats { display: flex; gap: 24px; margin-bottom: 20px; flex-wrap: wrap; }
+.inv-stat { background: var(--surface); border: 1px solid var(--border2); border-radius: 8px; padding: 12px 20px; text-align: center; }
+.inv-stat-val { font-family: var(--display); font-size: 26px; font-weight: 700; color: var(--gold); }
+.inv-stat-label { font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.5px; margin-top: 2px; }
+.inv-section { margin-bottom: 28px; }
+.inv-section h3 { font-family: var(--display); font-size: 16px; color: var(--text); margin-bottom: 12px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+.inv-upload-row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.inv-upload-row .form-group { margin-bottom: 0; }
+.inv-mode-select { font-size: 13px; }
+.inv-upload-btn {
+  padding: 7px 16px; background: var(--accent); color: #000; border: none;
+  border-radius: 6px; font-family: var(--display); font-size: 14px; font-weight: 700;
+  cursor: pointer; transition: opacity 0.15s; white-space: nowrap;
+}
+.inv-upload-btn:hover { opacity: 0.85; }
+.inv-upload-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.inv-clear-btn {
+  padding: 7px 16px; background: none; color: var(--red);
+  border: 1px solid var(--red); border-radius: 6px; font-family: var(--body);
+  font-size: 13px; cursor: pointer; transition: opacity 0.15s; white-space: nowrap;
+}
+.inv-clear-btn:hover { opacity: 0.75; }
+.checkout-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.checkout-table th { font-family: var(--mono); font-size: 10px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.5px; padding: 6px 10px; border-bottom: 1px solid var(--border2); text-align: left; }
+.checkout-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); }
+.checkout-table tr:hover td { background: var(--surface); }
 
 /* ── Status flash ─────────────────────────────────────────── */
 .magic-banner {
@@ -636,18 +674,77 @@ tr.card-row:hover .add-cart-btn { opacity: 1; }
 <!-- Admin panel (shows over catalog) -->
 <div class="panel-overlay" id="admin-panel">
   <div class="panel-header">
-    <h2>Admin — All Orders</h2>
-    <select id="admin-status-filter" onchange="renderAdminOrders()" style="font-size:13px">
-      <option value="">All statuses</option>
-      <option value="pending">Pending</option>
-      <option value="confirmed">Confirmed</option>
-      <option value="active">Active</option>
-      <option value="returned">Returned</option>
-      <option value="cancelled">Cancelled</option>
-    </select>
+    <h2>Admin</h2>
+    <div class="admin-tabs">
+      <button class="admin-tab active" id="tab-orders" onclick="switchAdminTab('orders')">Orders</button>
+      <button class="admin-tab" id="tab-inventory" onclick="switchAdminTab('inventory')">Inventory</button>
+    </div>
     <button class="panel-close" onclick="hideAdminPanel()">← Back to catalog</button>
   </div>
-  <div id="admin-orders-list"><div class="state-msg"><div class="big">···</div>Loading…</div></div>
+
+  <!-- Orders tab -->
+  <div id="admin-tab-orders">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+      <select id="admin-status-filter" onchange="renderAdminOrders()" style="font-size:13px">
+        <option value="">All statuses</option>
+        <option value="pending">Pending</option>
+        <option value="confirmed">Confirmed</option>
+        <option value="active">Active</option>
+        <option value="returned">Returned</option>
+        <option value="cancelled">Cancelled</option>
+      </select>
+    </div>
+    <div id="admin-orders-list"><div class="state-msg"><div class="big">···</div>Loading…</div></div>
+  </div>
+
+  <!-- Inventory tab -->
+  <div id="admin-tab-inventory" style="display:none">
+    <!-- Stats -->
+    <div class="inv-stats" id="inv-stats">
+      <div class="inv-stat"><div class="inv-stat-val" id="inv-unique">—</div><div class="inv-stat-label">Unique cards</div></div>
+      <div class="inv-stat"><div class="inv-stat-val" id="inv-total">—</div><div class="inv-stat-label">Total copies</div></div>
+      <div class="inv-stat"><div class="inv-stat-val" id="inv-loaned">—</div><div class="inv-stat-label">Currently loaned</div></div>
+    </div>
+
+    <!-- Currently checked out -->
+    <div class="inv-section">
+      <h3>Currently on Loan</h3>
+      <div id="inv-checkout-wrap">
+        <div class="state-msg" style="padding:24px"><div class="big" style="font-size:24px">···</div>Loading…</div>
+      </div>
+    </div>
+
+    <!-- Upload CSV -->
+    <div class="inv-section">
+      <h3>Upload Collection CSV</h3>
+      <p style="font-size:13px;color:var(--text2);margin-bottom:12px">
+        Expected columns: <code style="background:var(--surface);padding:1px 5px;border-radius:3px">Set, Number, Card, Subtitle, Aspects, Printing, Rarity, Quantity</code><br>
+        Only Standard-printing rows are imported. Non-Standard rows are skipped.
+      </p>
+      <div class="inv-upload-row">
+        <div class="form-group">
+          <label class="form-label">CSV file</label>
+          <input type="file" id="inv-csv-file" accept=".csv,text/csv" style="font-size:13px">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Mode</label>
+          <select id="inv-upload-mode" class="inv-mode-select">
+            <option value="add">Add to existing counts</option>
+            <option value="replace">Replace all inventory</option>
+          </select>
+        </div>
+        <button class="inv-upload-btn" id="inv-upload-btn" onclick="uploadInventoryCsv()">Upload</button>
+      </div>
+      <div id="inv-upload-status" style="font-size:13px;margin-top:10px;color:var(--text2)"></div>
+    </div>
+
+    <!-- Clear inventory -->
+    <div class="inv-section">
+      <h3>Danger Zone</h3>
+      <button class="inv-clear-btn" onclick="clearInventory()">Clear All Inventory</button>
+      <span style="font-size:12px;color:var(--text2);margin-left:10px">Removes all quantity records. Cards on loan are unaffected.</span>
+    </div>
+  </div>
 </div>
 
 <!-- Login modal -->
@@ -1034,6 +1131,17 @@ function hideOrdersPanel() {
 
 // ── Admin panel ────────────────────────────────────────────
 
+let _adminTab = 'orders';
+
+function switchAdminTab(tab) {
+  _adminTab = tab;
+  document.getElementById('admin-tab-orders').style.display    = tab === 'orders'    ? '' : 'none';
+  document.getElementById('admin-tab-inventory').style.display = tab === 'inventory' ? '' : 'none';
+  document.getElementById('tab-orders').classList.toggle('active', tab === 'orders');
+  document.getElementById('tab-inventory').classList.toggle('active', tab === 'inventory');
+  if (tab === 'inventory') loadInventoryStats();
+}
+
 async function showAdminPanel() {
   document.getElementById('admin-panel').classList.add('open');
   document.getElementById('orders-panel').classList.remove('open');
@@ -1062,6 +1170,84 @@ function renderAdminOrders() {
 function hideAdminPanel() {
   document.getElementById('admin-panel').classList.remove('open');
   document.getElementById('main-catalog').style.display = '';
+}
+
+// ── Inventory ──────────────────────────────────────────────
+
+async function loadInventoryStats() {
+  try {
+    const r = await fetch('/api/loan/admin/inventory/stats');
+    const d = await r.json();
+    document.getElementById('inv-unique').textContent = d.uniqueCards.toLocaleString();
+    document.getElementById('inv-total').textContent  = d.totalCopies.toLocaleString();
+    document.getElementById('inv-loaned').textContent = d.loanedOut.toLocaleString();
+    renderCheckoutTable(d.checkedOut);
+  } catch {
+    document.getElementById('inv-checkout-wrap').innerHTML = '<div style="color:var(--text2);font-size:13px">Failed to load.</div>';
+  }
+}
+
+function renderCheckoutTable(rows) {
+  const wrap = document.getElementById('inv-checkout-wrap');
+  if (!rows.length) {
+    wrap.innerHTML = '<div style="color:var(--text2);font-size:13px;padding:8px 0">No cards currently on loan.</div>';
+    return;
+  }
+  wrap.innerHTML = `<table class="checkout-table">
+    <thead><tr>
+      <th>User</th><th>Card</th><th>Set</th><th>Order</th><th>Checked Out</th>
+    </tr></thead>
+    <tbody>${rows.map(r => `<tr>
+      <td style="color:var(--accent)">${esc(r.email)}</td>
+      <td>${esc(r.cardName)}</td>
+      <td><span class="set-badge" style="color:${SET_COLORS[r.cardSet]||'#9ca3af'}">${esc(r.cardSet||'—')}</span></td>
+      <td><span class="order-id">#${r.orderId}</span></td>
+      <td style="color:var(--text2);font-size:12px">${new Date(r.checkedOutAt).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</td>
+    </tr>`).join('')}</tbody>
+  </table>`;
+}
+
+async function uploadInventoryCsv() {
+  const fileInput = document.getElementById('inv-csv-file');
+  const mode = document.getElementById('inv-upload-mode').value;
+  const statusEl = document.getElementById('inv-upload-status');
+  const btn = document.getElementById('inv-upload-btn');
+
+  if (!fileInput.files.length) { statusEl.textContent = 'Please choose a CSV file first.'; return; }
+
+  const file = fileInput.files[0];
+  const csv  = await file.text();
+
+  btn.disabled = true; statusEl.textContent = 'Uploading…';
+  try {
+    const r = await fetch('/api/loan/admin/inventory/upload', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({mode, csv}),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || 'Upload failed');
+    statusEl.style.color = 'var(--green)';
+    statusEl.textContent = `✓ Processed ${d.processed.toLocaleString()} rows (${mode === 'replace' ? 'replaced all' : 'added to existing'}).`;
+    fileInput.value = '';
+    loadInventoryStats();
+  } catch (e) {
+    statusEl.style.color = 'var(--red)';
+    statusEl.textContent = `✗ ${e.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function clearInventory() {
+  if (!confirm('Clear ALL inventory records? This cannot be undone.\n\nCards currently on loan are unaffected.')) return;
+  try {
+    const r = await fetch('/api/loan/admin/inventory', {method:'DELETE'});
+    if (!r.ok) throw new Error();
+    showToast('Inventory cleared');
+    loadInventoryStats();
+  } catch {
+    showToast('Failed to clear inventory');
+  }
 }
 
 function renderOrderCard(o, isAdmin) {
