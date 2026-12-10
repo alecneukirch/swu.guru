@@ -6228,21 +6228,39 @@ def loan_catalog(premier_only: bool = Query(True)):
 
     premier_clause = "AND COALESCE(s.premier_legal, false)" if premier_only else ""
     rows = db.fetchall(f"""
-        WITH card_counts AS (
+        WITH current_meta AS (
+            SELECT start_date
+            FROM metas
+            WHERE is_current = true AND format = 'premiere'
+            LIMIT 1
+        ),
+        banned_cards AS (
+            SELECT DISTINCT jsonb_array_elements_text(bans) AS card_name
+            FROM metas
+            WHERE format = 'premiere' AND jsonb_array_length(bans) > 0
+        ),
+        card_counts AS (
             SELECT
                 dc.card_name,
                 COUNT(DISTINCT dc.standing_id)::INT AS deck_count
             FROM decklist_cards dc
             JOIN standings st ON st.id = dc.standing_id
+            JOIN events e ON e.id = st.event_id
+            CROSS JOIN current_meta cm
             WHERE dc.is_sideboard = false
               AND st.placement IS NOT NULL
               AND st.leader IS NOT NULL
+              AND e.date >= cm.start_date
             GROUP BY dc.card_name
         ),
         total_decks AS (
-            SELECT COUNT(DISTINCT id)::INT AS n
-            FROM standings
-            WHERE placement IS NOT NULL AND leader IS NOT NULL
+            SELECT COUNT(DISTINCT st.id)::INT AS n
+            FROM standings st
+            JOIN events e ON e.id = st.event_id
+            CROSS JOIN current_meta cm
+            WHERE st.placement IS NOT NULL
+              AND st.leader IS NOT NULL
+              AND e.date >= cm.start_date
         )
         SELECT DISTINCT ON (cp.product_id)
             cp.product_id,
@@ -6265,6 +6283,11 @@ def loan_catalog(premier_only: bool = Query(True)):
           AND cp.variant = 'Standard'
           AND cp.market_price IS NOT NULL
           AND cp.market_price > 0
+          AND NOT EXISTS (
+              SELECT 1 FROM banned_cards bc
+              WHERE bc.card_name =
+                  REGEXP_REPLACE(REGEXP_REPLACE(cp.name, ' \\(.*\\)$', ''), ' - ', ' | ')
+          )
           {premier_clause}
         ORDER BY cp.product_id, cp.snapshot_date DESC
     """)
