@@ -458,7 +458,7 @@ td {
       <div class="bstat-label">singles available</div>
     </div>
     <div class="bstat">
-      <div class="bstat-val"><span id="rate-pct">1.5</span>%</div>
+      <div class="bstat-val"><span id="rate-pct">1</span>%</div>
       <div class="bstat-label">daily rate</div>
     </div>
     <div class="bstat">
@@ -479,7 +479,7 @@ td {
   </div>
   <div class="how-step">
     <div class="how-num">3</div>
-    <span>Pay <strong id="how-rate">1.5%</strong> of market value per day · card ships next day</span>
+    <span>Pay <strong id="how-rate">1%</strong> of blended value per day · card ships next day</span>
   </div>
   <div class="how-contact">
     <a class="btn btn-gold" href="mailto:alecneukirch@gmail.com?subject=SWU Card Loan Request">Request a Loan</a>
@@ -495,8 +495,15 @@ td {
   <select id="filter-set"><option value="">All sets</option></select>
   <span class="filter-label">Rarity</span>
   <select id="filter-rarity"><option value="">All rarities</option></select>
-  <span class="filter-label">Min $</span>
-  <input type="number" id="filter-min-price" value="5" min="0" step="1" style="width:70px">
+  <span class="filter-label">Min price</span>
+  <select id="filter-min-price">
+    <option value="0">Any</option>
+    <option value="1">$1+</option>
+    <option value="5" selected>$5+</option>
+    <option value="10">$10+</option>
+    <option value="25">$25+</option>
+    <option value="50">$50+</option>
+  </select>
   <span class="filter-label">Sort</span>
   <select id="sort-by">
     <option value="pop-desc">Popularity ↓</option>
@@ -540,7 +547,7 @@ td {
 </div>
 
 <script>
-const LOAN_RATE_PCT = 1.5; // daily loan rate as % of market price
+const LOAN_RATE_PCT = 1; // daily rate as % of blended price (lowest*0.6 + market*0.4)
 
 const RARITY_COLORS = {
   'Common':     '#6b7280',
@@ -676,7 +683,10 @@ function renderTable() {
 
   const frag = document.createDocumentFragment();
   for (const c of filtered) {
-    const fee = c.marketPrice != null ? (c.marketPrice * LOAN_RATE_PCT / 100) : null;
+    const blended = c.lowestPrice != null
+      ? c.lowestPrice * 0.6 + c.marketPrice * 0.4
+      : c.marketPrice;
+    const fee = blended != null ? blended * LOAN_RATE_PCT / 100 : null;
     const tr = document.createElement('tr');
     tr.className = 'card-row';
     const pct = c.deckCount ? (c.inclusionRate * 100).toFixed(1) : null;
