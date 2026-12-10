@@ -6,7 +6,7 @@
 <title>SWU // LOANS</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <meta property="og:title" content="SWU // LOANS">
-<meta property="og:description" content="Borrow Star Wars Unlimited singles for your next tournament. Low weekly rate based on current market value.">
+<meta property="og:description" content="Borrow Star Wars Unlimited singles for your next tournament. Low daily rate based on current market value.">
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#f0b429">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -23,9 +23,6 @@
   --text:     #f1f1f1;
   --text2:    #9ca3af;
   --gold:     #f0b429;
-  --green:    #2ecc71;
-  --red:      #e74c3c;
-  --blue:     #4fc3f7;
   --accent:   #60a5fa;
   --mono:     'Share Tech Mono', monospace;
   --display:  'Rajdhani', sans-serif;
@@ -33,15 +30,8 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
 html { font-size: 16px; }
-body {
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--body);
-  min-height: 100vh;
-}
-
+body { background: var(--bg); color: var(--text); font-family: var(--body); min-height: 100vh; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 
@@ -58,23 +48,9 @@ header {
   top: 0;
   z-index: 100;
 }
-
-.logo {
-  font-family: var(--display);
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--gold);
-  letter-spacing: 1px;
-  white-space: nowrap;
-}
-
+.logo { font-family: var(--display); font-size: 22px; font-weight: 700; color: var(--gold); letter-spacing: 1px; white-space: nowrap; }
 .logo span { color: var(--text2); font-weight: 400; font-size: 15px; margin-left: 10px; }
-
-header a.back {
-  margin-left: auto;
-  font-size: 13px;
-  color: var(--text2);
-}
+header a.back { margin-left: auto; font-size: 13px; color: var(--text2); }
 header a.back:hover { color: var(--text); text-decoration: none; }
 
 /* ── Banner ───────────────────────────────────────────────── */
@@ -87,45 +63,14 @@ header a.back:hover { color: var(--text); text-decoration: none; }
   gap: 24px;
   align-items: center;
 }
-
-.banner-text h1 {
-  font-family: var(--display);
-  font-size: 24px;
-  font-weight: 700;
-  color: var(--gold);
-  margin-bottom: 4px;
-}
-
-.banner-text p {
-  font-size: 14px;
-  color: var(--text2);
-  max-width: 560px;
-  line-height: 1.5;
-}
-
-.banner-stats {
-  display: flex;
-  gap: 32px;
-  margin-left: auto;
-}
-
+.banner-text h1 { font-family: var(--display); font-size: 24px; font-weight: 700; color: var(--gold); margin-bottom: 4px; }
+.banner-text p { font-size: 14px; color: var(--text2); max-width: 560px; line-height: 1.5; }
+.banner-stats { display: flex; gap: 32px; margin-left: auto; }
 .bstat { text-align: center; }
-.bstat-val {
-  font-family: var(--display);
-  font-size: 28px;
-  font-weight: 700;
-  color: var(--gold);
-  line-height: 1;
-}
-.bstat-label {
-  font-size: 11px;
-  color: var(--text2);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  margin-top: 2px;
-}
+.bstat-val { font-family: var(--display); font-size: 28px; font-weight: 700; color: var(--gold); line-height: 1; }
+.bstat-label { font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.5px; margin-top: 2px; }
 
-/* ── How it works ─────────────────────────────────────────── */
+/* ── How bar ──────────────────────────────────────────────── */
 .how-bar {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
@@ -137,303 +82,148 @@ header a.back:hover { color: var(--text); text-decoration: none; }
   font-size: 13px;
   color: var(--text2);
 }
-
-.how-step {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
+.how-step { display: flex; align-items: center; gap: 8px; }
 .how-num {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--gold);
-  color: #000;
-  font-family: var(--display);
-  font-size: 12px;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
+  width: 20px; height: 20px; border-radius: 50%;
+  background: var(--gold); color: #000;
+  font-family: var(--display); font-size: 12px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
-
-.how-contact {
-  margin-left: auto;
-  display: flex;
-  gap: 12px;
-}
-
+.how-contact { margin-left: auto; display: flex; gap: 12px; }
 .btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 16px;
-  border-radius: 6px;
-  font-family: var(--display);
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.3px;
-  cursor: pointer;
-  border: none;
-  transition: opacity 0.15s;
-  text-decoration: none;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 16px; border-radius: 6px;
+  font-family: var(--display); font-size: 14px; font-weight: 600;
+  letter-spacing: 0.3px; cursor: pointer; border: none;
+  transition: opacity 0.15s; text-decoration: none;
 }
 .btn:hover { opacity: 0.85; text-decoration: none; }
-
 .btn-gold { background: var(--gold); color: #000; }
-.btn-outline { background: transparent; border: 1px solid var(--border2); color: var(--text2); }
-.btn-outline:hover { color: var(--text); border-color: var(--border2); }
 
 /* ── Filters ──────────────────────────────────────────────── */
 .filters {
-  padding: 16px 24px;
+  padding: 12px 24px;
   display: flex;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
   align-items: center;
   border-bottom: 1px solid var(--border);
   background: var(--bg2);
 }
-
-.search-wrap {
-  position: relative;
-  flex: 1;
-  min-width: 200px;
-  max-width: 340px;
-}
-
-.search-wrap svg {
-  position: absolute;
-  left: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--text2);
-  pointer-events: none;
-}
-
+.search-wrap { position: relative; flex: 1; min-width: 180px; max-width: 300px; }
+.search-wrap svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text2); pointer-events: none; }
 input[type=text], select {
-  background: var(--surface);
-  border: 1px solid var(--border2);
-  color: var(--text);
-  border-radius: 6px;
-  font-family: var(--body);
-  font-size: 14px;
-  padding: 7px 12px;
-  outline: none;
-  transition: border-color 0.15s;
+  background: var(--surface); border: 1px solid var(--border2);
+  color: var(--text); border-radius: 6px; font-family: var(--body);
+  font-size: 13px; padding: 6px 10px; outline: none; transition: border-color 0.15s;
 }
-
-.search-wrap input {
-  width: 100%;
-  padding-left: 34px;
-}
-
-input[type=text]:focus, select:focus {
-  border-color: var(--accent);
-}
-
+.search-wrap input { width: 100%; padding-left: 32px; }
+input[type=text]:focus, select:focus { border-color: var(--accent); }
 select option { background: var(--surface); }
+.filter-label { font-size: 11px; color: var(--text2); white-space: nowrap; }
 
-.filter-label {
-  font-size: 12px;
-  color: var(--text2);
-  white-space: nowrap;
+/* Cost filter buttons */
+.cost-filters { display: flex; gap: 3px; flex-wrap: wrap; align-items: center; }
+.cost-btn {
+  width: 26px; height: 26px; border-radius: 4px;
+  background: var(--surface); border: 1px solid var(--border2);
+  color: var(--text2); font-family: var(--mono); font-size: 11px;
+  font-weight: 700; cursor: pointer; display: flex; align-items: center;
+  justify-content: center; transition: all 0.12s;
 }
+.cost-btn:hover { border-color: var(--gold); color: var(--gold); }
+.cost-btn.active { background: var(--gold); border-color: var(--gold); color: #000; }
 
-/* ── Premier toggle ───────────────────────────────────────── */
-.toggle-wrap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  user-select: none;
+/* Aspect filter buttons */
+.aspect-filters { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.asp-btn {
+  height: 26px; padding: 0 8px; border-radius: 4px;
+  background: var(--surface); border: 1px solid var(--border2);
+  color: var(--text2); font-size: 11px; font-weight: 600;
+  cursor: pointer; display: flex; align-items: center; gap: 4px;
+  transition: all 0.12s; white-space: nowrap;
 }
+.asp-btn img { width: 14px; height: 14px; }
+.asp-btn:hover { border-color: rgba(255,255,255,0.3); color: var(--text); }
+.asp-btn.active { border-color: var(--gold); background: rgba(240,180,41,0.12); color: var(--text); }
 
+/* Toggle */
+.toggle-wrap { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
 .toggle-wrap input[type=checkbox] { display: none; }
-
 .toggle-track {
-  width: 36px;
-  height: 20px;
-  border-radius: 10px;
-  background: var(--surface2);
-  border: 1px solid var(--border2);
-  position: relative;
-  transition: background 0.2s, border-color 0.2s;
-  flex-shrink: 0;
+  width: 36px; height: 20px; border-radius: 10px;
+  background: var(--surface2); border: 1px solid var(--border2);
+  position: relative; transition: background 0.2s, border-color 0.2s; flex-shrink: 0;
 }
-
 .toggle-track::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--text2);
-  transition: transform 0.2s, background 0.2s;
+  content: ''; position: absolute; top: 2px; left: 2px;
+  width: 14px; height: 14px; border-radius: 50%;
+  background: var(--text2); transition: transform 0.2s, background 0.2s;
 }
+.toggle-wrap input:checked + .toggle-track { background: var(--gold); border-color: var(--gold); }
+.toggle-wrap input:checked + .toggle-track::after { transform: translateX(16px); background: #000; }
+.toggle-label { font-size: 13px; color: var(--text2); white-space: nowrap; }
 
-.toggle-wrap input:checked + .toggle-track {
-  background: var(--gold);
-  border-color: var(--gold);
-}
-
-.toggle-wrap input:checked + .toggle-track::after {
-  transform: translateX(16px);
-  background: #000;
-}
-
-.toggle-label {
-  font-size: 13px;
-  color: var(--text2);
-  white-space: nowrap;
-}
-
-.results-count {
-  margin-left: auto;
-  font-size: 13px;
-  color: var(--text2);
-  white-space: nowrap;
-}
+.results-count { margin-left: auto; font-size: 13px; color: var(--text2); white-space: nowrap; }
 
 /* ── Table ────────────────────────────────────────────────── */
-.table-wrap {
-  overflow-x: auto;
-  padding: 0 24px 48px;
-}
-
-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 14px;
-  margin-top: 16px;
-}
-
+.table-wrap { overflow-x: auto; padding: 0 24px 48px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 16px; }
 th {
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: var(--text2);
-  padding: 8px 12px;
-  text-align: left;
-  border-bottom: 1px solid var(--border2);
-  white-space: nowrap;
-  user-select: none;
+  font-family: var(--mono); font-size: 10px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.5px; color: var(--text2);
+  padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--border2);
+  white-space: nowrap; user-select: none;
 }
-
 th.r, td.r { text-align: right; }
-
 tr.card-row { border-bottom: 1px solid var(--border); }
 tr.card-row:hover { background: var(--surface); }
+td { padding: 8px 10px; vertical-align: middle; }
 
-td {
-  padding: 9px 12px;
-  vertical-align: middle;
+.card-name { font-weight: 500; color: var(--text); }
+
+/* Cost hex badge */
+.cost-hex {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; flex-shrink: 0;
+  background: linear-gradient(145deg, #f5c842 0%, #d49808 60%, #a07006 100%);
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+  font-family: var(--mono); font-size: 11px; font-weight: 700; color: #1a0a00;
 }
+.cost-none { width: 22px; display: inline-block; }
 
-.card-name {
-  font-weight: 500;
-  color: var(--text);
-}
-
+/* Set badge */
 .set-badge {
-  display: inline-block;
-  padding: 2px 7px;
-  border-radius: 4px;
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 600;
-  background: var(--surface2);
-  border: 1px solid var(--border2);
-  color: var(--text2);
+  display: inline-block; padding: 2px 7px; border-radius: 4px;
+  font-family: var(--mono); font-size: 11px; font-weight: 700;
+  background: var(--surface2); border: 1px solid var(--border2);
 }
 
-.rarity-dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  margin-right: 6px;
-  flex-shrink: 0;
-}
-
+/* Rarity dot */
+.rarity-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; flex-shrink: 0; }
 .rarity-wrap { display: flex; align-items: center; white-space: nowrap; }
 
-.price-val {
-  font-family: var(--mono);
-  font-size: 14px;
-  color: var(--text);
-}
+/* Aspect icons cell */
+.aspects-cell { display: flex; gap: 2px; align-items: center; }
+.aspects-cell img { width: 18px; height: 18px; opacity: 0.9; }
 
-.fee-val {
-  font-family: var(--mono);
-  font-size: 14px;
-  color: var(--gold);
-  font-weight: 600;
-}
+/* Prices */
+.price-val { font-family: var(--mono); font-size: 13px; color: var(--text); }
+.fee-val   { font-family: var(--mono); font-size: 13px; color: var(--gold); font-weight: 600; }
 
-.pop-bar-wrap {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 80px;
-}
+/* Popularity bar */
+.pop-bar-wrap { display: flex; align-items: center; gap: 5px; min-width: 72px; }
+.pop-bar-bg { flex: 1; height: 4px; border-radius: 2px; background: var(--surface2); overflow: hidden; }
+.pop-bar-fill { height: 100%; border-radius: 2px; background: var(--accent); }
+.pop-pct { font-family: var(--mono); font-size: 11px; color: var(--text2); white-space: nowrap; min-width: 32px; text-align: right; }
 
-.pop-bar-bg {
-  flex: 1;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--surface2);
-  overflow: hidden;
-}
-
-.pop-bar-fill {
-  height: 100%;
-  border-radius: 2px;
-  background: var(--accent);
-  transition: width 0.2s;
-}
-
-.pop-pct {
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--text2);
-  white-space: nowrap;
-  min-width: 36px;
-  text-align: right;
-}
-
-/* ── Empty / loading states ───────────────────────────────── */
-.state-msg {
-  text-align: center;
-  padding: 80px 24px;
-  color: var(--text2);
-  font-size: 15px;
-}
-
-.state-msg .big {
-  font-family: var(--display);
-  font-size: 36px;
-  font-weight: 700;
-  color: var(--surface2);
-  margin-bottom: 8px;
-}
-
-/* ── Snapshot timestamp ───────────────────────────────────── */
-.snapshot-note {
-  font-size: 12px;
-  color: var(--text2);
-  padding: 0 24px 8px;
-  margin-top: 12px;
-}
+/* ── States ───────────────────────────────────────────────── */
+.state-msg { text-align: center; padding: 80px 24px; color: var(--text2); font-size: 15px; }
+.state-msg .big { font-family: var(--display); font-size: 36px; font-weight: 700; color: var(--surface2); margin-bottom: 8px; }
+.snapshot-note { font-size: 11px; color: var(--text2); padding: 0 24px 6px; margin-top: 10px; }
 
 /* ── Responsive ───────────────────────────────────────────── */
-@media (max-width: 700px) {
+@media (max-width: 800px) {
   .banner-stats { display: none; }
   .how-contact { margin-left: 0; }
   td.hide-sm, th.hide-sm { display: none; }
@@ -450,7 +240,7 @@ td {
 <div class="banner">
   <div class="banner-text">
     <h1>Borrow singles for your next event</h1>
-    <p>Need a card for a tournament but don't want to buy? Borrow from our collection at a low weekly rate. Prices sourced daily from Porgdepot.</p>
+    <p>Need a card for a tournament but don't want to buy? Borrow from our collection at a low daily rate. Prices sourced daily from Porgdepot.</p>
   </div>
   <div class="banner-stats">
     <div class="bstat">
@@ -458,7 +248,7 @@ td {
       <div class="bstat-label">singles available</div>
     </div>
     <div class="bstat">
-      <div class="bstat-val"><span id="rate-pct">1</span>%</div>
+      <div class="bstat-val">1%</div>
       <div class="bstat-label">daily rate</div>
     </div>
     <div class="bstat">
@@ -469,18 +259,9 @@ td {
 </div>
 
 <div class="how-bar">
-  <div class="how-step">
-    <div class="how-num">1</div>
-    <span>Find a card you need below</span>
-  </div>
-  <div class="how-step">
-    <div class="how-num">2</div>
-    <span>Message us on Discord or email</span>
-  </div>
-  <div class="how-step">
-    <div class="how-num">3</div>
-    <span>Pay <strong id="how-rate">1%</strong> of blended value per day · card ships next day</span>
-  </div>
+  <div class="how-step"><div class="how-num">1</div><span>Find a card you need below</span></div>
+  <div class="how-step"><div class="how-num">2</div><span>Message us on Discord or email</span></div>
+  <div class="how-step"><div class="how-num">3</div><span>Pay <strong>1%</strong> of blended value per day · card ships next day</span></div>
   <div class="how-contact">
     <a class="btn btn-gold" href="mailto:alecneukirch@gmail.com?subject=SWU Card Loan Request">Request a Loan</a>
   </div>
@@ -488,13 +269,19 @@ td {
 
 <div class="filters">
   <div class="search-wrap">
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
     <input type="text" id="search" placeholder="Search card name…" autocomplete="off">
   </div>
+
   <span class="filter-label">Set</span>
-  <select id="filter-set"><option value="">All sets</option></select>
+  <select id="filter-set"><option value="">All</option></select>
+
+  <span class="filter-label">Type</span>
+  <select id="filter-type"><option value="">All</option></select>
+
   <span class="filter-label">Rarity</span>
-  <select id="filter-rarity"><option value="">All rarities</option></select>
+  <select id="filter-rarity"><option value="">All</option></select>
+
   <span class="filter-label">Min price</span>
   <select id="filter-min-price">
     <option value="0">Any</option>
@@ -504,38 +291,47 @@ td {
     <option value="25">$25+</option>
     <option value="50">$50+</option>
   </select>
+
   <span class="filter-label">Sort</span>
   <select id="sort-by">
     <option value="pop-desc">Popularity ↓</option>
     <option value="name-asc">Name A→Z</option>
     <option value="price-desc">Price ↓</option>
     <option value="price-asc">Price ↑</option>
+    <option value="cost-asc">Cost ↑</option>
   </select>
+
   <label class="toggle-wrap" title="Show only cards from currently-legal premier sets">
     <input type="checkbox" id="toggle-premier" checked>
     <span class="toggle-track"></span>
     <span class="toggle-label">Premier only</span>
   </label>
+
+  <!-- Aspect buttons — populated by JS -->
+  <span class="filter-label" id="asp-label" style="display:none">Aspect</span>
+  <div class="aspect-filters" id="aspect-filters"></div>
+
+  <!-- Cost buttons — populated by JS -->
+  <span class="filter-label" id="cost-label" style="display:none">Cost</span>
+  <div class="cost-filters" id="cost-filters"></div>
+
   <div class="results-count" id="results-count"></div>
 </div>
 
 <div class="snapshot-note" id="snapshot-note"></div>
 
 <div class="table-wrap">
-  <div id="state-loading" class="state-msg">
-    <div class="big">···</div>
-    Loading price catalog…
-  </div>
-  <div id="state-empty" class="state-msg" style="display:none">
-    <div class="big">∅</div>
-    No cards match your filters.
-  </div>
+  <div id="state-loading" class="state-msg"><div class="big">···</div>Loading price catalog…</div>
+  <div id="state-empty" class="state-msg" style="display:none"><div class="big">∅</div>No cards match your filters.</div>
   <table id="card-table" style="display:none">
     <thead>
       <tr>
+        <th style="width:22px"></th><!-- cost hex -->
         <th>Card</th>
+        <th>Aspects</th>
+        <th class="hide-sm">Type</th>
         <th class="hide-sm">Set</th>
-        <th>Rarity</th>
+        <th class="hide-sm">Rarity</th>
         <th>Popularity</th>
         <th class="r hide-sm">Lowest</th>
         <th class="r">Market</th>
@@ -547,17 +343,37 @@ td {
 </div>
 
 <script>
-const LOAN_RATE_PCT = 1; // daily rate as % of blended price (lowest*0.6 + market*0.4)
+const LOAN_RATE_PCT = 1; // 1% of blended price per day
+
+// Set brand colors
+const SET_COLORS = {
+  SOR: '#e10600',
+  SHD: '#3b3fb6',
+  TWI: '#7c2529',
+  JTL: '#f2a900',
+  LOF: '#00a3e0',
+  SEC: '#68177f',
+  LAW: '#ff6900',
+  ASH: '#425563',
+  HMW: '#007a3e',
+};
+
+// Aspect icon URLs (same CDN as swu.guru)
+const ASPECT_ICONS = {
+  Aggression: 'https://cdn.starwarsunlimited.com//SWH_Aspects_Aggression_ceca8f7d7c.png',
+  Command:    'https://cdn.starwarsunlimited.com//SWH_Aspects_Command_79e2808348.png',
+  Cunning:    'https://cdn.starwarsunlimited.com//SWH_Aspects_Cunning_91fedef0ce.png',
+  Heroism:    'https://cdn.starwarsunlimited.com//SWH_Aspects_Heroism_fd98140fb6.png',
+  Vigilance:  'https://cdn.starwarsunlimited.com//SWH_Aspects_Vigilance_0519102eb9.png',
+  Villainy:   'https://cdn.starwarsunlimited.com//SWH_Aspects_Villainy_3e06e5ffdb.png',
+};
+
+const ASPECT_ORDER = ['Heroism','Villainy','Command','Aggression','Cunning','Vigilance'];
 
 const RARITY_COLORS = {
-  'Common':     '#6b7280',
-  'Uncommon':   '#22c55e',
-  'Rare':       '#3b82f6',
-  'Legendary':  '#f59e0b',
-  'Special':    '#a855f7',
-  'Showcase':   '#ec4899',
-  'Hyperspace': '#06b6d4',
-  'Token':      '#4b5563',
+  Common: '#6b7280', Uncommon: '#22c55e', Rare: '#3b82f6',
+  Legendary: '#f59e0b', Special: '#a855f7', Showcase: '#ec4899',
+  Hyperspace: '#06b6d4', Token: '#4b5563',
 };
 
 function rarityColor(r) { return RARITY_COLORS[r] || '#4b5563'; }
@@ -566,20 +382,32 @@ function esc(s) {
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
-// rate display is already hardcoded in HTML to match LOAN_RATE_PCT
+function sortAspects(arr) {
+  return [...arr].sort((a,b) => ASPECT_ORDER.indexOf(a) - ASPECT_ORDER.indexOf(b));
+}
 
-// Cache both catalogs so toggling doesn't re-fetch
+function aspectIconsHtml(aspects, size=18) {
+  if (!aspects || !aspects.length) return '';
+  return sortAspects(aspects).map(a => {
+    const src = ASPECT_ICONS[a];
+    return src ? `<img src="${esc(src)}" width="${size}" height="${size}" alt="${esc(a)}" title="${esc(a)}">` : '';
+  }).filter(Boolean).join('');
+}
+
+// State
 const catalogCache = {};
 let allCards = [];
+let maxDeckCount = 1;
+let selectedAspect = '';
+let selectedCosts = new Set();
+
+// ── Data loading ───────────────────────────────────────────
 
 async function loadCatalog() {
   const premierOnly = document.getElementById('toggle-premier').checked;
   const cacheKey = premierOnly ? 'premier' : 'all';
 
-  if (catalogCache[cacheKey]) {
-    applyData(catalogCache[cacheKey]);
-    return;
-  }
+  if (catalogCache[cacheKey]) { applyData(catalogCache[cacheKey]); return; }
 
   document.getElementById('state-loading').style.display = '';
   document.getElementById('card-table').style.display = 'none';
@@ -602,66 +430,125 @@ function applyData(data) {
   maxDeckCount = Math.max(1, ...allCards.map(c => c.deckCount || 0));
 
   document.getElementById('stat-cards').textContent = data.total.toLocaleString();
-  document.getElementById('stat-sets').textContent = data.filters.sets.length;
+  document.getElementById('stat-sets').textContent  = data.filters.sets.length;
 
   if (data.snapshotDate) {
     document.getElementById('snapshot-note').textContent =
-      `Prices from Porgdepot · snapshot ${data.snapshotDate} · Standard variants`;
+      `Prices from Porgdepot · snapshot ${data.snapshotDate} · Standard variants · popularity scoped to current meta`;
   }
 
-  const setEl = document.getElementById('filter-set');
-  const prevSet = setEl.value;
-  setEl.innerHTML = '<option value="">All sets</option>';
-  data.filters.sets.forEach(s => {
-    const o = document.createElement('option');
-    o.value = s; o.textContent = s;
-    if (s === prevSet) o.selected = true;
-    setEl.appendChild(o);
-  });
-
-  const rarEl = document.getElementById('filter-rarity');
-  const prevRar = rarEl.value;
-  rarEl.innerHTML = '<option value="">All rarities</option>';
-  data.filters.rarities.forEach(r => {
-    const o = document.createElement('option');
-    o.value = r; o.textContent = r;
-    if (r === prevRar) o.selected = true;
-    rarEl.appendChild(o);
-  });
+  populateSelect('filter-set',    data.filters.sets,     v => v);
+  populateSelect('filter-type',   data.filters.types,    v => v);
+  populateSelect('filter-rarity', data.filters.rarities, v => v);
+  buildAspectButtons(data.filters.aspects);
+  buildCostButtons(data.filters.costs);
 
   document.getElementById('state-loading').style.display = 'none';
   renderTable();
 }
 
+function populateSelect(id, values, label) {
+  const el = document.getElementById(id);
+  const prev = el.value;
+  el.innerHTML = '<option value="">All</option>';
+  values.forEach(v => {
+    const o = document.createElement('option');
+    o.value = v; o.textContent = label(v);
+    if (v === prev) o.selected = true;
+    el.appendChild(o);
+  });
+}
+
+function buildAspectButtons(aspects) {
+  const wrap = document.getElementById('aspect-filters');
+  const label = document.getElementById('asp-label');
+  if (!aspects.length) return;
+  label.style.display = '';
+  wrap.innerHTML = '';
+  aspects.forEach(a => {
+    const btn = document.createElement('button');
+    btn.className = 'asp-btn';
+    btn.dataset.asp = a;
+    const src = ASPECT_ICONS[a];
+    btn.innerHTML = src ? `<img src="${esc(src)}" alt="${esc(a)}"><span>${esc(a)}</span>` : esc(a);
+    btn.addEventListener('click', () => {
+      selectedAspect = selectedAspect === a ? '' : a;
+      wrap.querySelectorAll('.asp-btn').forEach(b => b.classList.toggle('active', b.dataset.asp === selectedAspect));
+      renderTable();
+    });
+    wrap.appendChild(btn);
+  });
+}
+
+function buildCostButtons(costs) {
+  const wrap = document.getElementById('cost-filters');
+  const label = document.getElementById('cost-label');
+  if (!costs.length) return;
+  label.style.display = '';
+  wrap.innerHTML = '';
+
+  // Bucket anything ≥ 7 into "7+"
+  const buckets = [...new Set(costs.map(c => c >= 7 ? '7+' : String(c)))];
+  buckets.sort((a,b) => {
+    if (a === '7+') return 1;
+    if (b === '7+') return -1;
+    return Number(a) - Number(b);
+  });
+
+  buckets.forEach(label => {
+    const btn = document.createElement('button');
+    btn.className = 'cost-btn';
+    btn.dataset.cost = label;
+    btn.textContent = label;
+    btn.addEventListener('click', () => {
+      if (selectedCosts.has(label)) selectedCosts.delete(label);
+      else selectedCosts.add(label);
+      btn.classList.toggle('active', selectedCosts.has(label));
+      renderTable();
+    });
+    wrap.appendChild(btn);
+  });
+}
+
+// ── Filtering & sorting ────────────────────────────────────
+
+function costBucket(c) {
+  if (c == null) return null;
+  return c >= 7 ? '7+' : String(c);
+}
+
 function getFiltered() {
   const q        = document.getElementById('search').value.toLowerCase().trim();
   const setF     = document.getElementById('filter-set').value;
+  const typeF    = document.getElementById('filter-type').value;
   const rarF     = document.getElementById('filter-rarity').value;
   const minPrice = parseFloat(document.getElementById('filter-min-price').value) || 0;
 
   return allCards.filter(c => {
-    if (q        && !c.name.toLowerCase().includes(q)) return false;
-    if (setF     && c.set    !== setF)                  return false;
-    if (rarF     && c.rarity !== rarF)                  return false;
-    if (minPrice && (c.marketPrice || 0) < minPrice)    return false;
+    if (q        && !c.name.toLowerCase().includes(q))    return false;
+    if (setF     && c.set    !== setF)                     return false;
+    if (typeF    && c.type   !== typeF)                    return false;
+    if (rarF     && c.rarity !== rarF)                     return false;
+    if (minPrice && (c.marketPrice || 0) < minPrice)       return false;
+    if (selectedAspect && !(c.aspects||[]).includes(selectedAspect)) return false;
+    if (selectedCosts.size && !selectedCosts.has(costBucket(c.cost))) return false;
     return true;
   });
 }
 
-let maxDeckCount = 1;
-
 function getSorted(cards) {
   const sortKey = document.getElementById('sort-by').value;
-  const copy = [...cards];
-  copy.sort((a, b) => {
-    if (sortKey === 'pop-desc')   return (b.deckCount || 0) - (a.deckCount || 0);
+  return [...cards].sort((a,b) => {
+    if (sortKey === 'pop-desc')   return (b.deckCount||0) - (a.deckCount||0);
     if (sortKey === 'name-asc')   return a.name.localeCompare(b.name);
-    if (sortKey === 'price-desc') return (b.marketPrice || 0) - (a.marketPrice || 0);
-    if (sortKey === 'price-asc')  return (a.marketPrice || 0) - (b.marketPrice || 0);
+    if (sortKey === 'price-desc') return (b.marketPrice||0) - (a.marketPrice||0);
+    if (sortKey === 'price-asc')  return (a.marketPrice||0) - (b.marketPrice||0);
+    if (sortKey === 'cost-asc')   return (a.cost??99) - (b.cost??99);
     return 0;
   });
-  return copy;
 }
+
+// ── Rendering ─────────────────────────────────────────────
 
 function renderTable() {
   const filtered = getSorted(getFiltered());
@@ -672,11 +559,7 @@ function renderTable() {
   document.getElementById('results-count').textContent =
     `${filtered.length.toLocaleString()} card${filtered.length !== 1 ? 's' : ''}`;
 
-  if (!filtered.length) {
-    table.style.display = 'none';
-    empty.style.display = '';
-    return;
-  }
+  if (!filtered.length) { table.style.display = 'none'; empty.style.display = ''; return; }
 
   table.style.display = '';
   empty.style.display = 'none';
@@ -687,19 +570,26 @@ function renderTable() {
       ? c.lowestPrice * 0.6 + c.marketPrice * 0.4
       : c.marketPrice;
     const fee = blended != null ? blended * LOAN_RATE_PCT / 100 : null;
+    const pct  = c.deckCount ? (c.inclusionRate * 100).toFixed(1) : null;
+    const barW = c.deckCount ? Math.round(c.deckCount / maxDeckCount * 100) : 0;
+    const setColor = SET_COLORS[c.set] || '#9ca3af';
+    const costHtml = c.cost != null
+      ? `<div class="cost-hex">${c.cost}</div>`
+      : `<div class="cost-none"></div>`;
+    const popHtml = pct !== null
+      ? `<div class="pop-bar-wrap"><div class="pop-bar-bg"><div class="pop-bar-fill" style="width:${barW}%"></div></div><span class="pop-pct">${pct}%</span></div>`
+      : '<span class="pop-pct" style="color:var(--surface2)">—</span>';
+
     const tr = document.createElement('tr');
     tr.className = 'card-row';
-    const pct = c.deckCount ? (c.inclusionRate * 100).toFixed(1) : null;
-    const barW = c.deckCount ? Math.round(c.deckCount / maxDeckCount * 100) : 0;
     tr.innerHTML = `
+      <td>${costHtml}</td>
       <td class="card-name">${esc(c.name)}</td>
-      <td class="hide-sm"><span class="set-badge">${esc(c.set || '—')}</span></td>
-      <td><div class="rarity-wrap"><span class="rarity-dot" style="background:${rarityColor(c.rarity)}"></span>${esc(c.rarity || '—')}</div></td>
-      <td>
-        ${pct !== null
-          ? `<div class="pop-bar-wrap"><div class="pop-bar-bg"><div class="pop-bar-fill" style="width:${barW}%"></div></div><span class="pop-pct">${pct}%</span></div>`
-          : '<span class="pop-pct" style="color:var(--surface2)">—</span>'}
-      </td>
+      <td><div class="aspects-cell">${aspectIconsHtml(c.aspects)}</div></td>
+      <td class="hide-sm" style="color:var(--text2);font-size:12px">${esc(c.type||'—')}</td>
+      <td class="hide-sm"><span class="set-badge" style="color:${setColor}">${esc(c.set||'—')}</span></td>
+      <td class="hide-sm"><div class="rarity-wrap"><span class="rarity-dot" style="background:${rarityColor(c.rarity)}"></span>${esc(c.rarity||'—')}</div></td>
+      <td>${popHtml}</td>
       <td class="r price-val hide-sm">${fmt(c.lowestPrice)}</td>
       <td class="r price-val">${fmt(c.marketPrice)}</td>
       <td class="r fee-val">${fmt(fee)}</td>
@@ -710,10 +600,13 @@ function renderTable() {
   tbody.appendChild(frag);
 }
 
+// ── Event listeners ────────────────────────────────────────
+
 document.getElementById('search').addEventListener('input', renderTable);
 document.getElementById('filter-set').addEventListener('change', renderTable);
+document.getElementById('filter-type').addEventListener('change', renderTable);
 document.getElementById('filter-rarity').addEventListener('change', renderTable);
-document.getElementById('filter-min-price').addEventListener('input', renderTable);
+document.getElementById('filter-min-price').addEventListener('change', renderTable);
 document.getElementById('sort-by').addEventListener('change', renderTable);
 document.getElementById('toggle-premier').addEventListener('change', loadCatalog);
 

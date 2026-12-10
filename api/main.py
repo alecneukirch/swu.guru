@@ -6273,12 +6273,24 @@ def loan_catalog(premier_only: bool = Query(True)):
             COALESCE(cc.deck_count, 0) AS deck_count,
             CASE WHEN td.n > 0 AND cc.deck_count IS NOT NULL
                  THEN ROUND(cc.deck_count::numeric / td.n, 4)
-                 ELSE 0::numeric END AS inclusion_rate
+                 ELSE 0::numeric END AS inclusion_rate,
+            cd.type,
+            cd.cost,
+            cd.aspects
         FROM card_prices cp
         CROSS JOIN total_decks td
         LEFT JOIN sets s ON s.code = cp.set_label
         LEFT JOIN card_counts cc ON cc.card_name =
             REGEXP_REPLACE(REGEXP_REPLACE(cp.name, ' \\(.*\\)$', ''), ' - ', ' | ')
+        LEFT JOIN (
+            SELECT DISTINCT ON (name, COALESCE(subtitle,''))
+                name, subtitle, type, cost, aspects
+            FROM cards
+            WHERE variant_type = 'Standard' AND is_leader = false AND is_base = false
+            ORDER BY name, COALESCE(subtitle,''), set_code DESC
+        ) cd ON
+            cd.name = SPLIT_PART(REGEXP_REPLACE(cp.name, ' \\(.*\\)$', ''), ' - ', 1)
+            AND COALESCE(cd.subtitle,'') = SPLIT_PART(REGEXP_REPLACE(cp.name, ' \\(.*\\)$', ''), ' - ', 2)
         WHERE cp.ext_rarity IS DISTINCT FROM 'Sealed'
           AND cp.variant = 'Standard'
           AND cp.market_price IS NOT NULL
@@ -6294,8 +6306,11 @@ def loan_catalog(premier_only: bool = Query(True)):
 
     rows.sort(key=lambda r: r["deck_count"] or 0, reverse=True)
 
-    sets = sorted({r["set_label"] for r in rows if r["set_label"]})
+    sets     = sorted({r["set_label"]  for r in rows if r["set_label"]})
     rarities = sorted({r["ext_rarity"] for r in rows if r["ext_rarity"]})
+    types    = sorted({r["type"]       for r in rows if r["type"]})
+    aspects  = sorted({a for r in rows if r["aspects"] for a in r["aspects"]})
+    costs    = sorted({r["cost"]       for r in rows if r["cost"] is not None})
 
     snapshot = rows[0]["snapshot_date"].isoformat() if rows else None
     cards = [
@@ -6308,6 +6323,9 @@ def loan_catalog(premier_only: bool = Query(True)):
             "marketPrice":  float(r["market_price"]),
             "deckCount":    r["deck_count"],
             "inclusionRate": float(r["inclusion_rate"]) if r["inclusion_rate"] else 0.0,
+            "type":         r["type"],
+            "cost":         r["cost"],
+            "aspects":      list(r["aspects"]) if r["aspects"] else [],
             "snapshotDate": snapshot,
         }
         for r in rows
@@ -6317,7 +6335,7 @@ def loan_catalog(premier_only: bool = Query(True)):
         "cards": cards,
         "total": len(cards),
         "snapshotDate": snapshot,
-        "filters": {"sets": sets, "rarities": rarities},
+        "filters": {"sets": sets, "rarities": rarities, "types": types, "aspects": aspects, "costs": costs},
     }
     _LOAN_CACHE[premier_only] = {"ts": now, "data": out}
     return out
