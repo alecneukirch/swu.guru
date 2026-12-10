@@ -4155,7 +4155,10 @@ function difficultyColor(pct) {
 function shortName(n) {
   if (!n) return '';
   const c = n.indexOf(',');
-  return c > 0 ? n.substring(0, c) : n;
+  if (c <= 0) return n;
+  const after = n.substring(c + 2);
+  const vm = after.match(/ (Vigilance|Heroic)$/);
+  return vm ? n.substring(0, c) + ' (' + vm[1] + ')' : n.substring(0, c);
 }
 function fmtPct(v) {
   if (v == null) return '—';

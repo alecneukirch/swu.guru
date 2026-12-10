@@ -137,6 +137,18 @@ def _tnames(format: str, ban: bool = False) -> dict:
         "mv_card_copy_matrix":  "mv_card_copy_matrix",
     }
 
+# ── Deck variant helpers ───────────────────────────────────────────────────────
+# Some leaders have mono-aspect variant builds (e.g. Lando Buying Time Vigilance vs Heroic).
+# The variant label is appended to standings.leader at scrape time. Strip it for card lookups.
+_DECK_VARIANTS = ('Vigilance', 'Heroic')
+
+def _canonical_leader(ldr: str) -> str:
+    """Return the base leader string without any appended deck variant label."""
+    for v in _DECK_VARIANTS:
+        if ldr.endswith(' ' + v) and ', ' in ldr:
+            return ldr[:-(len(v) + 1)]
+    return ldr
+
 # ── World-aware base group helpers ─────────────────────────────────────────────
 # A world-specific group_key (e.g. 'vigilance__naboo') is only used when the
 # standing's world column matches the world in the key; otherwise the deck falls
@@ -1497,8 +1509,9 @@ def leader_cards(
 
     # In-color inclusion rate: deck_count / decks_that_have_all_card_aspects_available
     if rows:
-        _lname = leader.split(', ', 1)[0].strip()
-        _lsub  = leader.split(', ', 1)[1].strip() if ', ' in leader else ''
+        _cl    = _canonical_leader(leader)
+        _lname = _cl.split(', ', 1)[0].strip()
+        _lsub  = _cl.split(', ', 1)[1].strip() if ', ' in _cl else ''
         _la    = db.fetchone(
             "SELECT aspects FROM cards WHERE name=%s AND subtitle=%s AND is_leader=TRUE AND variant_type='Standard' LIMIT 1",
             [_lname, _lsub]
@@ -1940,7 +1953,9 @@ def cards_stats(
                 FROM {t['standings']} s
                 JOIN {t['events']} e ON e.id = s.event_id
                 LEFT JOIN cards cl ON cl.name = SPLIT_PART(s.leader, ', ', 1)
-                                   AND cl.subtitle = SUBSTRING(s.leader FROM LENGTH(SPLIT_PART(s.leader, ', ', 1)) + 3)
+                                   AND cl.subtitle = REGEXP_REPLACE(
+                                       SUBSTRING(s.leader FROM LENGTH(SPLIT_PART(s.leader, ', ', 1)) + 3),
+                                       ' (Vigilance|Heroic)$', '')
                                    AND cl.is_leader = TRUE AND cl.variant_type = 'Standard'
                 LEFT JOIN cards cb ON cb.name = s.base AND cb.is_base = TRUE AND cb.variant_type = 'Standard'
                 WHERE s.placement IS NOT NULL AND s.leader IS NOT NULL {date_sql}
@@ -2018,8 +2033,11 @@ def leader_image(leader_name: str, response: Response):
     response.headers["Cache-Control"] = "no-store"
     if leader_name in _leader_image_cache:
         return _leader_image_cache[leader_name]
+    canonical = _canonical_leader(leader_name)
+    if canonical in _leader_image_cache:
+        return _leader_image_cache[canonical]
 
-    parts    = leader_name.split(",", 1)
+    parts    = canonical.split(",", 1)
     name     = parts[0].strip()
     subtitle = parts[1].strip() if len(parts) > 1 else None
 
@@ -5772,7 +5790,8 @@ def generate_deck(
 
     # Leader uses "Name, Subtitle" format in standings — match both name and subtitle
     # so "Luke Skywalker, Hero of Yavin" doesn't collide with "Luke Skywalker, I Can Save Him".
-    _ldr_parts = leader.split(", ", 1)
+    _ldr_canon    = _canonical_leader(leader)
+    _ldr_parts    = _ldr_canon.split(", ", 1)
     _ldr_name     = _ldr_parts[0].strip()
     _ldr_subtitle = _ldr_parts[1].strip() if len(_ldr_parts) > 1 else None
     if _ldr_subtitle:

@@ -23,6 +23,7 @@ Usage:
     python -m scraper.melee --melee-id 408083     # single tournament by melee ID
     python -m scraper.melee --cards               # also fetch full decklists
     python -m scraper.melee --refresh-views       # just refresh materialized views
+    python -m scraper.melee --backfill-variants   # tag existing Lando BT decklists
     python -m scraper.melee --eternal             # Eternal format events
     python -m scraper.melee --eternal --melee-id 123  # single Eternal tournament
 """
@@ -689,6 +690,37 @@ def save_match(event_id: int, round_id: int, round_name: str,
     )
 
 
+def _deck_variant(standing_id: int, leader: str) -> Optional[str]:
+    """
+    Returns a deck variant label for leaders that have two distinct mono-aspect builds.
+    Currently handles Lando Calrissian, Buying Time (Vigilance vs Heroic).
+    Returns None if the deck is mixed or the leader has no variant rule.
+    Checks whether every non-neutral main-deck card has Vigilance (or Heroism) as
+    at least one of its aspects.
+    """
+    if leader != "Lando Calrissian, Full Sabacc":
+        return None
+    rows = db.fetchall("""
+        SELECT c.aspects FROM decklist_cards dc
+        LEFT JOIN cards c ON c.variant_type = 'Standard'
+            AND c.is_leader = FALSE AND c.is_base = FALSE
+            AND (c.name = dc.card_name
+                 OR dc.card_name = c.name || ' | ' || c.subtitle
+                 OR dc.card_name = c.name || ' - ' || c.subtitle)
+        WHERE dc.standing_id = %s AND dc.is_sideboard = FALSE
+    """, [standing_id])
+    non_neutral = [r for r in rows if r.get("aspects")]
+    if not non_neutral:
+        return None
+    all_vigilance = all("Vigilance" in r["aspects"] for r in non_neutral)
+    all_heroism   = all("Heroism"   in r["aspects"] for r in non_neutral)
+    if all_vigilance and not all_heroism:
+        return "Vigilance"
+    if all_heroism and not all_vigilance:
+        return "Heroic"
+    return None
+
+
 def save_decklist(standing_id: int, cards: list[dict], tbl: str = "decklist_cards"):
     db.execute(f"DELETE FROM {tbl} WHERE standing_id=%s", (standing_id,))
     for c in cards:
@@ -725,6 +757,18 @@ def save_decklist(standing_id: int, cards: list[dict], tbl: str = "decklist_card
                 if m:
                     world_val = m.group(1).title()
         db.execute("UPDATE standings SET world = %s WHERE id = %s", [world_val, standing_id])
+
+        # Tag deck variant (e.g. Lando BT Vigilance vs Heroic)
+        standing_row = db.fetchone("SELECT leader FROM standings WHERE id = %s", [standing_id])
+        if standing_row and standing_row.get("leader") == "Lando Calrissian, Full Sabacc":
+            variant = _deck_variant(standing_id, standing_row["leader"])
+            if variant:
+                new_leader = f"{standing_row['leader']} {variant}"
+                db.execute("UPDATE standings SET leader = %s WHERE id = %s", [new_leader, standing_id])
+                db.execute("UPDATE matches SET p1_leader = %s WHERE p1_standing_id = %s AND p1_leader = %s",
+                           [new_leader, standing_id, standing_row["leader"]])
+                db.execute("UPDATE matches SET p2_leader = %s WHERE p2_standing_id = %s AND p2_leader = %s",
+                           [new_leader, standing_id, standing_row["leader"]])
 
         # Keep standing_world_tag populated for other API endpoints
         card_names = [c["card_name"] for c in cards if c.get("quantity", 0) > 0]
@@ -1748,6 +1792,28 @@ def _matches_table_exists(tbl: str = "matches") -> bool:
         return False
 
 
+def backfill_deck_variants():
+    """Retroactively tag standings that already have decklists but no variant label."""
+    rows = db.fetchall("""
+        SELECT DISTINCT s.id, s.leader FROM standings s
+        JOIN decklist_cards dc ON dc.standing_id = s.id
+        WHERE s.leader = 'Lando Calrissian, Full Sabacc'
+    """)
+    tagged = 0
+    for row in rows:
+        sid, leader = row["id"], row["leader"]
+        variant = _deck_variant(sid, leader)
+        if variant:
+            new_leader = f"{leader} {variant}"
+            db.execute("UPDATE standings SET leader = %s WHERE id = %s", [new_leader, sid])
+            db.execute("UPDATE matches SET p1_leader = %s WHERE p1_standing_id = %s AND p1_leader = %s",
+                       [new_leader, sid, leader])
+            db.execute("UPDATE matches SET p2_leader = %s WHERE p2_standing_id = %s AND p2_leader = %s",
+                       [new_leader, sid, leader])
+            tagged += 1
+    log.info(f"backfill_deck_variants: tagged {tagged}/{len(rows)} standings")
+
+
 # ── CLI ────────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
@@ -1759,7 +1825,8 @@ if __name__ == "__main__":
     parser.add_argument("--days",         type=int, default=5, help="Only scrape events from the last N days (0=all)")
     parser.add_argument("--melee-id",     default=None,    help="Import single tournament by melee ID")
     parser.add_argument("--cards",         action="store_true", help="Also fetch full decklists")
-    parser.add_argument("--refresh-views",      action="store_true", help="Just refresh materialized views")
+    parser.add_argument("--refresh-views",       action="store_true", help="Just refresh materialized views")
+    parser.add_argument("--backfill-variants",   action="store_true", help="Tag existing decklists with deck variants (e.g. Lando BT)")
     parser.add_argument("--refresh-placements", action="store_true", help="Re-fetch placements for already-scraped events (top-8 catch-up)")
     parser.add_argument("--resolve-uuids", action="store_true", help="Resolve melee account UUIDs from decklist pages")
     parser.add_argument("--eternal",       action="store_true", help="Scrape Eternal format events (uses eternal_ tables)")
@@ -1769,7 +1836,11 @@ if __name__ == "__main__":
                         help=f"SWU event type ID to fetch (default: {SWU_TYPE_PQ}=PQ). Repeatable.")
     args = parser.parse_args()
 
-    if args.resolve_uuids:
+    if args.backfill_variants:
+        backfill_deck_variants()
+        db.execute_autocommit("SELECT refresh_all_views()")
+        log.info("Done.")
+    elif args.resolve_uuids:
         _resolve_uuids_from_decklists()
     elif args.refresh_placements:
         refresh_placements(
