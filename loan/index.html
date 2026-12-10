@@ -24,6 +24,8 @@
   --text2:    #9ca3af;
   --gold:     #f0b429;
   --accent:   #60a5fa;
+  --green:    #2ecc71;
+  --red:      #e74c3c;
   --mono:     'Share Tech Mono', monospace;
   --display:  'Rajdhani', sans-serif;
   --body:     'Barlow', sans-serif;
@@ -42,16 +44,66 @@ header {
   padding: 0 24px;
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 16px;
   height: 56px;
   position: sticky;
   top: 0;
-  z-index: 100;
+  z-index: 200;
 }
 .logo { font-family: var(--display); font-size: 22px; font-weight: 700; color: var(--gold); letter-spacing: 1px; white-space: nowrap; }
 .logo span { color: var(--text2); font-weight: 400; font-size: 15px; margin-left: 10px; }
-header a.back { margin-left: auto; font-size: 13px; color: var(--text2); }
+.header-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+header a.back { font-size: 13px; color: var(--text2); }
 header a.back:hover { color: var(--text); text-decoration: none; }
+
+/* Cart button */
+.cart-btn {
+  position: relative; display: flex; align-items: center; gap: 6px;
+  background: var(--surface); border: 1px solid var(--border2);
+  color: var(--text2); border-radius: 6px; padding: 6px 12px;
+  font-family: var(--body); font-size: 13px; cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.cart-btn:hover { border-color: var(--gold); color: var(--gold); }
+.cart-badge {
+  position: absolute; top: -5px; right: -5px;
+  min-width: 16px; height: 16px; border-radius: 8px;
+  background: var(--gold); color: #000; font-size: 10px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center; padding: 0 3px;
+}
+
+/* User menu */
+.user-btn {
+  display: flex; align-items: center; gap: 7px;
+  background: var(--surface); border: 1px solid var(--border2);
+  color: var(--text2); border-radius: 6px; padding: 6px 12px;
+  font-family: var(--body); font-size: 13px; cursor: pointer;
+  transition: border-color 0.15s; position: relative;
+}
+.user-btn:hover { border-color: var(--border2); }
+.user-menu {
+  position: absolute; top: calc(100% + 6px); right: 0;
+  background: var(--surface); border: 1px solid var(--border2);
+  border-radius: 8px; padding: 4px; min-width: 160px;
+  display: none; z-index: 300; box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+}
+.user-menu.open { display: block; }
+.user-menu-item {
+  display: block; width: 100%; text-align: left;
+  padding: 8px 12px; border-radius: 5px; border: none;
+  background: none; color: var(--text2); font-family: var(--body); font-size: 13px;
+  cursor: pointer; white-space: nowrap; transition: background 0.1s, color 0.1s;
+}
+.user-menu-item:hover { background: var(--surface2); color: var(--text); }
+.user-menu-item.admin-item { color: var(--gold); }
+
+/* Sign in btn */
+.signin-btn {
+  background: var(--gold); color: #000; border: none; border-radius: 6px;
+  padding: 7px 16px; font-family: var(--display); font-size: 14px; font-weight: 700;
+  cursor: pointer; letter-spacing: 0.3px; transition: opacity 0.15s;
+}
+.signin-btn:hover { opacity: 0.85; }
 
 /* ── Banner ───────────────────────────────────────────────── */
 .banner {
@@ -99,6 +151,7 @@ header a.back:hover { color: var(--text); text-decoration: none; }
 }
 .btn:hover { opacity: 0.85; text-decoration: none; }
 .btn-gold { background: var(--gold); color: #000; }
+.btn-sm { font-size: 12px; padding: 5px 12px; }
 
 /* ── Filters ──────────────────────────────────────────────── */
 .filters {
@@ -112,17 +165,18 @@ header a.back:hover { color: var(--text); text-decoration: none; }
 }
 .search-wrap { position: relative; flex: 1; min-width: 180px; max-width: 300px; }
 .search-wrap svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text2); pointer-events: none; }
-input[type=text], select {
+input[type=text], input[type=email], input[type=date], input[type=number], select, textarea {
   background: var(--surface); border: 1px solid var(--border2);
   color: var(--text); border-radius: 6px; font-family: var(--body);
   font-size: 13px; padding: 6px 10px; outline: none; transition: border-color 0.15s;
 }
 .search-wrap input { width: 100%; padding-left: 32px; }
-input[type=text]:focus, select:focus { border-color: var(--accent); }
+input[type=text]:focus, input[type=email]:focus, input[type=date]:focus,
+input[type=number]:focus, select:focus, textarea:focus { border-color: var(--accent); }
 select option { background: var(--surface); }
 .filter-label { font-size: 11px; color: var(--text2); white-space: nowrap; }
 
-/* Generic toggle filter buttons (set / type / rarity) */
+/* Generic toggle filter buttons */
 .filter-btns { display: flex; gap: 3px; flex-wrap: wrap; align-items: center; }
 .filter-btn {
   height: 26px; padding: 0 8px; border-radius: 4px;
@@ -133,7 +187,6 @@ select option { background: var(--surface); }
 }
 .filter-btn:hover { border-color: rgba(255,255,255,0.3); color: var(--text); }
 .filter-btn.active { border-color: var(--gold); background: rgba(240,180,41,0.12); color: var(--gold); }
-/* Set buttons use their own color when active */
 .filter-btn.set-active { background: var(--set-bg,rgba(240,180,41,0.12)); border-color: var(--set-color,var(--gold)); color: var(--set-color,var(--gold)); }
 
 /* Cost filter buttons */
@@ -199,7 +252,6 @@ th.sorted .sort-ind { opacity: 1; }
 tr.card-row { border-bottom: 1px solid var(--border); }
 tr.card-row:hover { background: var(--surface); }
 td { padding: 8px 10px; vertical-align: middle; }
-
 .card-name { font-weight: 500; color: var(--text); }
 
 /* Cost hex badge */
@@ -215,15 +267,14 @@ td { padding: 8px 10px; vertical-align: middle; }
 /* Set badge */
 .set-badge {
   display: inline-block; padding: 2px 7px; border-radius: 4px;
-  font-family: var(--mono); font-size: 11px; font-weight: 700;
-  border: 1px solid;
+  font-family: var(--mono); font-size: 11px; font-weight: 700; border: 1px solid;
 }
 
-/* Rarity dot */
+/* Rarity */
 .rarity-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; flex-shrink: 0; }
 .rarity-wrap { display: flex; align-items: center; white-space: nowrap; }
 
-/* Aspect icons cell */
+/* Aspect icons */
 .aspects-cell { display: flex; gap: 2px; align-items: center; }
 .aspects-cell img { width: 18px; height: 18px; opacity: 0.9; }
 
@@ -237,16 +288,210 @@ td { padding: 8px 10px; vertical-align: middle; }
 .pop-bar-fill { height: 100%; border-radius: 2px; background: var(--accent); }
 .pop-pct { font-family: var(--mono); font-size: 11px; color: var(--text2); white-space: nowrap; min-width: 32px; text-align: right; }
 
+/* Add to cart button */
+.add-cart-btn {
+  opacity: 0; transition: opacity 0.12s;
+  background: var(--surface2); border: 1px solid var(--border2);
+  color: var(--text2); border-radius: 4px; padding: 3px 8px;
+  font-size: 11px; cursor: pointer; white-space: nowrap;
+}
+tr.card-row:hover .add-cart-btn { opacity: 1; }
+.add-cart-btn:hover { border-color: var(--gold); color: var(--gold); }
+.add-cart-btn.in-cart { opacity: 1; border-color: var(--green); color: var(--green); }
+
 /* ── States ───────────────────────────────────────────────── */
 .state-msg { text-align: center; padding: 80px 24px; color: var(--text2); font-size: 15px; }
 .state-msg .big { font-family: var(--display); font-size: 36px; font-weight: 700; color: var(--surface2); margin-bottom: 8px; }
 .snapshot-note { font-size: 11px; color: var(--text2); padding: 0 24px 6px; margin-top: 10px; }
+
+/* ── Toast ────────────────────────────────────────────────── */
+.toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+  background: var(--surface); border: 1px solid var(--border2); border-radius: 8px;
+  padding: 10px 20px; font-size: 13px; color: var(--text);
+  z-index: 999; pointer-events: none;
+  opacity: 0; transition: opacity 0.2s;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+}
+.toast.show { opacity: 1; }
+
+/* ── Overlay backdrop ─────────────────────────────────────── */
+.overlay-backdrop {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 400;
+  display: none; opacity: 0; transition: opacity 0.2s;
+}
+.overlay-backdrop.open { display: block; opacity: 1; }
+
+/* ── Login modal ──────────────────────────────────────────── */
+.login-modal {
+  position: fixed; inset: 0; z-index: 500;
+  display: none; align-items: center; justify-content: center;
+}
+.login-modal.open { display: flex; }
+.login-box {
+  background: var(--bg2); border: 1px solid var(--border2); border-radius: 12px;
+  padding: 32px; width: 100%; max-width: 400px; margin: 24px;
+  box-shadow: 0 16px 48px rgba(0,0,0,0.6);
+}
+.login-box h2 { font-family: var(--display); font-size: 22px; color: var(--gold); margin-bottom: 6px; }
+.login-box p { font-size: 13px; color: var(--text2); margin-bottom: 20px; line-height: 1.5; }
+.login-box input[type=email] { width: 100%; font-size: 14px; padding: 9px 12px; margin-bottom: 12px; }
+.login-submit {
+  width: 100%; padding: 10px; background: var(--gold); color: #000;
+  border: none; border-radius: 6px; font-family: var(--display); font-size: 15px;
+  font-weight: 700; cursor: pointer; transition: opacity 0.15s;
+}
+.login-submit:hover { opacity: 0.85; }
+.login-submit:disabled { opacity: 0.5; cursor: not-allowed; }
+.login-sent { display: none; text-align: center; padding: 12px 0; }
+.login-sent .check { font-size: 36px; margin-bottom: 10px; }
+.login-sent p { font-size: 14px; color: var(--text2); line-height: 1.6; }
+.login-err { font-size: 12px; color: var(--red); margin-top: 8px; display: none; }
+.modal-close {
+  float: right; background: none; border: none; color: var(--text2);
+  font-size: 20px; cursor: pointer; line-height: 1; margin-top: -4px;
+}
+.modal-close:hover { color: var(--text); }
+
+/* ── Cart drawer ──────────────────────────────────────────── */
+.cart-drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; width: 420px; max-width: 100vw;
+  background: var(--bg2); border-left: 1px solid var(--border2);
+  z-index: 500; display: flex; flex-direction: column;
+  transform: translateX(100%); transition: transform 0.25s ease;
+}
+.cart-drawer.open { transform: translateX(0); }
+.drawer-header {
+  padding: 18px 20px; border-bottom: 1px solid var(--border2);
+  display: flex; align-items: center; gap: 10px;
+}
+.drawer-header h3 { font-family: var(--display); font-size: 18px; color: var(--text); flex: 1; }
+.drawer-close {
+  background: none; border: none; color: var(--text2); font-size: 20px;
+  cursor: pointer; padding: 2px 6px;
+}
+.drawer-close:hover { color: var(--text); }
+.drawer-body { flex: 1; overflow-y: auto; padding: 12px 0; }
+.cart-empty { text-align: center; padding: 48px 24px; color: var(--text2); font-size: 14px; }
+.cart-item {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 10px 20px; border-bottom: 1px solid var(--border);
+}
+.cart-item-info { flex: 1; min-width: 0; }
+.cart-item-name { font-weight: 500; font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cart-item-meta { font-size: 11px; color: var(--text2); margin-top: 2px; }
+.cart-item-fee { font-family: var(--mono); font-size: 13px; color: var(--gold); white-space: nowrap; }
+.cart-remove {
+  background: none; border: none; color: var(--text2); cursor: pointer;
+  font-size: 16px; padding: 2px; line-height: 1; flex-shrink: 0;
+}
+.cart-remove:hover { color: var(--red); }
+.drawer-footer {
+  padding: 16px 20px; border-top: 1px solid var(--border2);
+  background: var(--bg2);
+}
+.cart-summary { margin-bottom: 14px; }
+.cart-summary-row {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 13px; color: var(--text2); margin-bottom: 5px;
+}
+.cart-summary-row.total { color: var(--text); font-weight: 600; border-top: 1px solid var(--border); padding-top: 8px; margin-top: 8px; }
+.cart-summary-row span:last-child { font-family: var(--mono); color: var(--gold); }
+.request-btn {
+  width: 100%; padding: 11px; background: var(--gold); color: #000;
+  border: none; border-radius: 6px; font-family: var(--display); font-size: 15px;
+  font-weight: 700; cursor: pointer; transition: opacity 0.15s;
+}
+.request-btn:hover { opacity: 0.85; }
+.request-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* Order form (inside cart drawer) */
+.order-form { display: none; }
+.order-form.show { display: block; }
+.cart-items-view { }
+.form-group { margin-bottom: 12px; }
+.form-label { display: block; font-size: 12px; color: var(--text2); margin-bottom: 5px; }
+.form-group input, .form-group textarea { width: 100%; }
+.form-group textarea { resize: vertical; min-height: 60px; font-size: 13px; padding: 8px 10px; }
+.order-success { display: none; text-align: center; padding: 24px 0; }
+.order-success .check { font-size: 40px; margin-bottom: 10px; }
+.order-success p { font-size: 14px; color: var(--text2); line-height: 1.6; }
+.back-link { background: none; border: none; color: var(--accent); font-size: 12px; cursor: pointer; margin-top: 8px; }
+.back-link:hover { text-decoration: underline; }
+
+/* ── Orders / Admin panels ────────────────────────────────── */
+.panel-overlay {
+  display: none; padding: 0 24px 48px;
+}
+.panel-overlay.open { display: block; }
+.panel-header {
+  display: flex; align-items: center; gap: 12px;
+  padding: 20px 0 16px; border-bottom: 1px solid var(--border2); margin-bottom: 20px;
+}
+.panel-header h2 { font-family: var(--display); font-size: 22px; color: var(--text); flex: 1; }
+.panel-close {
+  background: none; border: 1px solid var(--border2); color: var(--text2);
+  border-radius: 6px; padding: 5px 12px; font-size: 13px; cursor: pointer;
+}
+.panel-close:hover { color: var(--text); border-color: var(--border2); }
+
+/* Order card */
+.order-card {
+  background: var(--surface); border: 1px solid var(--border2); border-radius: 8px;
+  margin-bottom: 12px; overflow: hidden;
+}
+.order-card-header {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 16px; cursor: pointer; user-select: none;
+}
+.order-card-header:hover { background: var(--surface2); }
+.order-id { font-family: var(--mono); font-size: 12px; color: var(--text2); }
+.order-date { font-size: 12px; color: var(--text2); }
+.order-email { font-size: 12px; color: var(--accent); }
+.order-cards-count { font-size: 12px; color: var(--text2); margin-left: auto; }
+.status-badge {
+  font-family: var(--mono); font-size: 10px; font-weight: 700;
+  padding: 2px 8px; border-radius: 4px; text-transform: uppercase;
+}
+.status-pending   { background: rgba(240,180,41,0.15);  color: var(--gold); }
+.status-confirmed { background: rgba(96,165,250,0.15);  color: var(--accent); }
+.status-active    { background: rgba(46,204,113,0.15);  color: var(--green); }
+.status-returned  { background: rgba(156,163,175,0.1);  color: var(--text2); }
+.status-cancelled { background: rgba(231,76,60,0.12);   color: var(--red); }
+
+.order-card-body { display: none; padding: 0 16px 14px; border-top: 1px solid var(--border); }
+.order-card-body.open { display: block; }
+.order-items-list { margin: 10px 0; }
+.order-item-row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.order-item-row:last-child { border-bottom: none; }
+.order-item-name { color: var(--text); }
+.order-item-fee { font-family: var(--mono); color: var(--gold); }
+
+/* Admin edit form */
+.admin-edit-form { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.admin-edit-form .form-group { margin-bottom: 0; }
+.admin-edit-form .form-group.full { grid-column: 1 / -1; }
+.admin-save-btn {
+  grid-column: 1 / -1; padding: 8px; background: var(--gold); color: #000;
+  border: none; border-radius: 6px; font-family: var(--display); font-size: 14px;
+  font-weight: 700; cursor: pointer; transition: opacity 0.15s;
+}
+.admin-save-btn:hover { opacity: 0.85; }
+
+/* ── Status flash ─────────────────────────────────────────── */
+.magic-banner {
+  padding: 10px 24px; font-size: 13px; text-align: center;
+  display: none;
+}
+.magic-banner.ok { display: block; background: rgba(46,204,113,0.1); color: var(--green); border-bottom: 1px solid rgba(46,204,113,0.2); }
+.magic-banner.err { display: block; background: rgba(231,76,60,0.1); color: var(--red); border-bottom: 1px solid rgba(231,76,60,0.2); }
 
 /* ── Responsive ───────────────────────────────────────────── */
 @media (max-width: 800px) {
   .banner-stats { display: none; }
   .how-contact { margin-left: 0; }
   td.hide-sm, th.hide-sm { display: none; }
+  .cart-drawer { width: 100vw; }
 }
 </style>
 </head>
@@ -254,8 +499,43 @@ td { padding: 8px 10px; vertical-align: middle; }
 
 <header>
   <div class="logo">SWU // LOANS <span>card lending</span></div>
-  <a class="back" href="https://swu.guru">← swu.guru</a>
+  <div class="header-right">
+    <!-- Cart button (logged in only) -->
+    <button class="cart-btn" id="cart-btn" style="display:none" onclick="openCartDrawer()">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/>
+        <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>
+      </svg>
+      Cart
+      <span class="cart-badge" id="cart-badge" style="display:none">0</span>
+    </button>
+
+    <!-- User menu (logged in) -->
+    <div style="position:relative" id="user-menu-wrap" style="display:none">
+      <button class="user-btn" id="user-btn" onclick="toggleUserMenu()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+          <circle cx="12" cy="7" r="4"/>
+        </svg>
+        <span id="user-email-label">Account</span>
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div class="user-menu" id="user-menu">
+        <button class="user-menu-item" onclick="showOrdersPanel(); closeUserMenu()">My Orders</button>
+        <button class="user-menu-item admin-item" id="admin-menu-item" style="display:none" onclick="showAdminPanel(); closeUserMenu()">Admin</button>
+        <button class="user-menu-item" onclick="doLogout()">Sign Out</button>
+      </div>
+    </div>
+
+    <!-- Sign in button (logged out) -->
+    <button class="signin-btn" id="signin-btn" onclick="openLoginModal()">Sign In</button>
+
+    <a class="back" href="https://swu.guru" style="margin-left:4px">← swu.guru</a>
+  </div>
 </header>
+
+<!-- Magic link feedback banner -->
+<div class="magic-banner" id="magic-banner"></div>
 
 <div class="banner">
   <div class="banner-text">
@@ -263,27 +543,18 @@ td { padding: 8px 10px; vertical-align: middle; }
     <p>Need a card for a tournament but don't want to buy? Borrow from our collection at a low daily rate. Prices sourced daily from Porgdepot.</p>
   </div>
   <div class="banner-stats">
-    <div class="bstat">
-      <div class="bstat-val" id="stat-cards">—</div>
-      <div class="bstat-label">singles available</div>
-    </div>
-    <div class="bstat">
-      <div class="bstat-val">1%</div>
-      <div class="bstat-label">daily rate</div>
-    </div>
-    <div class="bstat">
-      <div class="bstat-val" id="stat-sets">—</div>
-      <div class="bstat-label">sets</div>
-    </div>
+    <div class="bstat"><div class="bstat-val" id="stat-cards">—</div><div class="bstat-label">singles available</div></div>
+    <div class="bstat"><div class="bstat-val">1%</div><div class="bstat-label">daily rate</div></div>
+    <div class="bstat"><div class="bstat-val" id="stat-sets">—</div><div class="bstat-label">sets</div></div>
   </div>
 </div>
 
 <div class="how-bar">
-  <div class="how-step"><div class="how-num">1</div><span>Find a card you need below</span></div>
-  <div class="how-step"><div class="how-num">2</div><span>Message us on Discord or email</span></div>
+  <div class="how-step"><div class="how-num">1</div><span>Add cards to your cart below</span></div>
+  <div class="how-step"><div class="how-num">2</div><span>Sign in and submit a request</span></div>
   <div class="how-step"><div class="how-num">3</div><span>Pay <strong>1%</strong> of blended value per day · card ships next day</span></div>
   <div class="how-contact">
-    <a class="btn btn-gold" href="mailto:alecneukirch@gmail.com?subject=SWU Card Loan Request">Request a Loan</a>
+    <a class="btn btn-gold" href="mailto:alecneukirch@gmail.com?subject=SWU Card Loan Request">Contact Us</a>
   </div>
 </div>
 
@@ -293,15 +564,12 @@ td { padding: 8px 10px; vertical-align: middle; }
     <input type="text" id="search" placeholder="Search card name…" autocomplete="off">
   </div>
 
-  <!-- Set buttons — populated by JS -->
   <span class="filter-label" id="set-label" style="display:none">Set</span>
   <div class="filter-btns" id="set-filters"></div>
 
-  <!-- Type buttons — populated by JS -->
   <span class="filter-label" id="type-label" style="display:none">Type</span>
   <div class="filter-btns" id="type-filters"></div>
 
-  <!-- Rarity buttons — populated by JS -->
   <span class="filter-label" id="rar-label" style="display:none">Rarity</span>
   <div class="filter-btns" id="rar-filters"></div>
 
@@ -321,11 +589,9 @@ td { padding: 8px 10px; vertical-align: middle; }
     <span class="toggle-label">Premier only</span>
   </label>
 
-  <!-- Aspect buttons — populated by JS (AND logic) -->
   <span class="filter-label" id="asp-label" style="display:none">Aspect</span>
   <div class="aspect-filters" id="aspect-filters"></div>
 
-  <!-- Cost buttons — populated by JS -->
   <span class="filter-label" id="cost-label" style="display:none">Cost</span>
   <div class="cost-filters" id="cost-filters"></div>
 
@@ -334,7 +600,8 @@ td { padding: 8px 10px; vertical-align: middle; }
 
 <div class="snapshot-note" id="snapshot-note"></div>
 
-<div class="table-wrap">
+<!-- Card table -->
+<div class="table-wrap" id="main-catalog">
   <div id="state-loading" class="state-msg"><div class="big">···</div>Loading price catalog…</div>
   <div id="state-empty" class="state-msg" style="display:none"><div class="big">∅</div>No cards match your filters.</div>
   <table id="card-table" style="display:none">
@@ -350,29 +617,121 @@ td { padding: 8px 10px; vertical-align: middle; }
         <th class="r sortable hide-sm" data-col="lowest">Lowest<span class="sort-ind"></span></th>
         <th class="r sortable" data-col="market">Market<span class="sort-ind"></span></th>
         <th class="r sortable" data-col="fee">Daily Fee<span class="sort-ind"></span></th>
+        <th style="width:90px"></th><!-- add to cart -->
       </tr>
     </thead>
     <tbody id="card-tbody"></tbody>
   </table>
 </div>
 
-<script>
-const LOAN_RATE_PCT = 1; // 1% of blended price per day
+<!-- My Orders panel (shows over catalog) -->
+<div class="panel-overlay" id="orders-panel">
+  <div class="panel-header">
+    <h2>My Orders</h2>
+    <button class="panel-close" onclick="hideOrdersPanel()">← Back to catalog</button>
+  </div>
+  <div id="orders-list"><div class="state-msg"><div class="big">···</div>Loading…</div></div>
+</div>
 
-// Set brand colors
+<!-- Admin panel (shows over catalog) -->
+<div class="panel-overlay" id="admin-panel">
+  <div class="panel-header">
+    <h2>Admin — All Orders</h2>
+    <select id="admin-status-filter" onchange="renderAdminOrders()" style="font-size:13px">
+      <option value="">All statuses</option>
+      <option value="pending">Pending</option>
+      <option value="confirmed">Confirmed</option>
+      <option value="active">Active</option>
+      <option value="returned">Returned</option>
+      <option value="cancelled">Cancelled</option>
+    </select>
+    <button class="panel-close" onclick="hideAdminPanel()">← Back to catalog</button>
+  </div>
+  <div id="admin-orders-list"><div class="state-msg"><div class="big">···</div>Loading…</div></div>
+</div>
+
+<!-- Login modal -->
+<div class="overlay-backdrop" id="login-backdrop" onclick="closeLoginModal()"></div>
+<div class="login-modal" id="login-modal">
+  <div class="login-box">
+    <button class="modal-close" onclick="closeLoginModal()">✕</button>
+    <h2>Sign In</h2>
+    <p>Enter your email and we'll send you a magic sign-in link — no password needed.</p>
+    <div id="login-form-wrap">
+      <input type="email" id="login-email" placeholder="your@email.com" autocomplete="email">
+      <div class="login-err" id="login-err"></div>
+      <button class="login-submit" id="login-submit" onclick="sendMagicLink()">Send Magic Link</button>
+    </div>
+    <div class="login-sent" id="login-sent">
+      <div class="check">✉️</div>
+      <p>Check your inbox!<br>We sent a sign-in link to <strong id="sent-to"></strong>.<br>It expires in 15 minutes.</p>
+    </div>
+  </div>
+</div>
+
+<!-- Cart drawer -->
+<div class="overlay-backdrop" id="cart-backdrop" onclick="closeCartDrawer()"></div>
+<div class="cart-drawer" id="cart-drawer">
+  <div class="drawer-header">
+    <h3>Your Cart</h3>
+    <button class="drawer-close" onclick="closeCartDrawer()">✕</button>
+  </div>
+  <div class="drawer-body" id="cart-drawer-body">
+    <div class="cart-empty">Your cart is empty.<br>Add cards from the catalog.</div>
+  </div>
+  <div class="drawer-footer">
+    <!-- Cart items view -->
+    <div id="cart-footer-items">
+      <div class="cart-summary" id="cart-summary" style="display:none">
+        <div class="cart-summary-row"><span>Total market value</span><span id="summary-market">—</span></div>
+        <div class="cart-summary-row total"><span>Est. daily fee</span><span id="summary-fee">—</span></div>
+      </div>
+      <button class="request-btn" id="request-btn" onclick="startOrderForm()" disabled>
+        Request Loan
+      </button>
+      <div style="text-align:center;margin-top:8px;font-size:12px;color:var(--text2)" id="cart-login-hint">
+        <a href="#" onclick="openLoginModal();return false">Sign in</a> to submit a request
+      </div>
+    </div>
+    <!-- Order form -->
+    <div class="order-form" id="order-form">
+      <div class="form-group">
+        <label class="form-label">Event date (optional)</label>
+        <input type="date" id="order-event-date">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Estimated days needed</label>
+        <input type="number" id="order-days" min="1" max="30" placeholder="e.g. 3">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Notes / special requests</label>
+        <textarea id="order-notes" placeholder="Any extra info…"></textarea>
+      </div>
+      <button class="request-btn" onclick="submitOrder()">Submit Request</button>
+      <div style="text-align:center;margin-top:6px">
+        <button class="back-link" onclick="cancelOrderForm()">← back to cart</button>
+      </div>
+    </div>
+    <!-- Success -->
+    <div class="order-success" id="order-success">
+      <div class="check">🎉</div>
+      <p>Request submitted!<br>We'll be in touch shortly.<br>
+      <button class="back-link" style="margin-top:12px" onclick="resetCartDrawer()">← Browse more cards</button></p>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+const LOAN_RATE_PCT = 1;
+
 const SET_COLORS = {
-  SOR: '#e10600',
-  SHD: '#3b3fb6',
-  TWI: '#7c2529',
-  JTL: '#f2a900',
-  LOF: '#00a3e0',
-  SEC: '#68177f',
-  LAW: '#ff6900',
-  ASH: '#425563',
-  HMW: '#007a3e',
+  SOR: '#e10600', SHD: '#3b3fb6', TWI: '#7c2529', JTL: '#f2a900',
+  LOF: '#00a3e0', SEC: '#68177f', LAW: '#ff6900', ASH: '#425563', HMW: '#007a3e',
 };
 
-// Aspect icon URLs (same CDN as swu.guru)
 const ASPECT_ICONS = {
   Aggression: 'https://cdn.starwarsunlimited.com//SWH_Aspects_Aggression_ceca8f7d7c.png',
   Command:    'https://cdn.starwarsunlimited.com//SWH_Aspects_Command_79e2808348.png',
@@ -381,7 +740,6 @@ const ASPECT_ICONS = {
   Vigilance:  'https://cdn.starwarsunlimited.com//SWH_Aspects_Vigilance_0519102eb9.png',
   Villainy:   'https://cdn.starwarsunlimited.com//SWH_Aspects_Villainy_3e06e5ffdb.png',
 };
-
 const ASPECT_ORDER = ['Heroism','Villainy','Command','Aggression','Cunning','Vigilance'];
 
 const RARITY_COLORS = {
@@ -395,11 +753,7 @@ function fmt(n) { return n == null ? '—' : '$' + n.toFixed(2); }
 function esc(s) {
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
-
-function sortAspects(arr) {
-  return [...arr].sort((a,b) => ASPECT_ORDER.indexOf(a) - ASPECT_ORDER.indexOf(b));
-}
-
+function sortAspects(arr) { return [...arr].sort((a,b) => ASPECT_ORDER.indexOf(a) - ASPECT_ORDER.indexOf(b)); }
 function aspectIconsHtml(aspects, size=18) {
   if (!aspects || !aspects.length) return '';
   return sortAspects(aspects).map(a => {
@@ -408,24 +762,417 @@ function aspectIconsHtml(aspects, size=18) {
   }).filter(Boolean).join('');
 }
 
-// State
+// ── App state ──────────────────────────────────────────────
 const catalogCache = {};
 let allCards = [];
 let maxDeckCount = 1;
-let selectedAspects = new Set();  // AND logic
+let selectedAspects = new Set();
 let selectedSets     = new Set();
 let selectedTypes    = new Set();
 let selectedRarities = new Set();
 let selectedCosts    = new Set();
-let sortCol = 'pop';
-let sortDir = 'desc';
+let sortCol = 'pop', sortDir = 'desc';
 
-// ── Data loading ───────────────────────────────────────────
+let currentUser = null;    // {email, isAdmin} or null
+let cartItems   = [];      // [{cardName, cardSet, rarity, marketPrice, dailyFee}]
+let adminOrders = [];
+
+// ── Auth ───────────────────────────────────────────────────
+
+async function checkAuth() {
+  try {
+    const r = await fetch('/api/loan/auth/me');
+    if (r.ok) {
+      currentUser = await r.json();
+      setAuthUI(true);
+      await loadCart();
+    } else {
+      currentUser = null;
+      setAuthUI(false);
+    }
+  } catch { currentUser = null; setAuthUI(false); }
+}
+
+function setAuthUI(loggedIn) {
+  document.getElementById('signin-btn').style.display      = loggedIn ? 'none' : '';
+  document.getElementById('user-menu-wrap').style.display  = loggedIn ? '' : 'none';
+  document.getElementById('cart-btn').style.display        = loggedIn ? '' : 'none';
+  if (loggedIn) {
+    const shortEmail = currentUser.email.split('@')[0];
+    document.getElementById('user-email-label').textContent = shortEmail;
+    document.getElementById('admin-menu-item').style.display = currentUser.isAdmin ? '' : 'none';
+  }
+  document.getElementById('request-btn').disabled = !loggedIn;
+  document.getElementById('cart-login-hint').style.display = loggedIn ? 'none' : '';
+  renderTable(); // re-render to show/hide add-to-cart buttons
+}
+
+async function sendMagicLink() {
+  const email = document.getElementById('login-email').value.trim();
+  const errEl = document.getElementById('login-err');
+  errEl.style.display = 'none';
+  if (!email || !email.includes('@')) { errEl.textContent = 'Please enter a valid email.'; errEl.style.display = ''; return; }
+
+  const btn = document.getElementById('login-submit');
+  btn.disabled = true; btn.textContent = 'Sending…';
+
+  try {
+    const r = await fetch('/api/loan/auth/request-link', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({email}),
+    });
+    if (!r.ok) throw new Error('Server error');
+    document.getElementById('login-form-wrap').style.display = 'none';
+    document.getElementById('sent-to').textContent = email;
+    document.getElementById('login-sent').style.display = '';
+  } catch (e) {
+    errEl.textContent = 'Failed to send. Please try again.';
+    errEl.style.display = '';
+    btn.disabled = false; btn.textContent = 'Send Magic Link';
+  }
+}
+
+async function doLogout() {
+  await fetch('/api/loan/auth/logout', {method:'POST'});
+  currentUser = null;
+  cartItems = [];
+  setAuthUI(false);
+  updateCartBadge();
+  renderCartDrawer();
+  showToast('Signed out');
+}
+
+function openLoginModal() {
+  document.getElementById('login-backdrop').classList.add('open');
+  document.getElementById('login-modal').classList.add('open');
+  setTimeout(() => document.getElementById('login-email').focus(), 100);
+}
+function closeLoginModal() {
+  document.getElementById('login-backdrop').classList.remove('open');
+  document.getElementById('login-modal').classList.remove('open');
+}
+
+function toggleUserMenu() {
+  document.getElementById('user-menu').classList.toggle('open');
+}
+function closeUserMenu() {
+  document.getElementById('user-menu').classList.remove('open');
+}
+document.addEventListener('click', e => {
+  if (!document.getElementById('user-menu-wrap').contains(e.target))
+    closeUserMenu();
+});
+
+// ── Cart ───────────────────────────────────────────────────
+
+async function loadCart() {
+  if (!currentUser) return;
+  try {
+    const r = await fetch('/api/loan/cart');
+    if (r.ok) {
+      cartItems = await r.json();
+      updateCartBadge();
+      renderCartDrawer();
+      renderTable(); // refresh in-cart state
+    }
+  } catch {}
+}
+
+function updateCartBadge() {
+  const badge = document.getElementById('cart-badge');
+  badge.textContent = cartItems.length;
+  badge.style.display = cartItems.length ? '' : 'none';
+}
+
+async function addToCart(card) {
+  if (!currentUser) { openLoginModal(); return; }
+  const blended = card.lowestPrice != null
+    ? card.lowestPrice * 0.6 + card.marketPrice * 0.4
+    : card.marketPrice;
+  const fee = blended != null ? blended * LOAN_RATE_PCT / 100 : null;
+  const item = {
+    cardName: card.name,
+    cardSet: card.set,
+    rarity: card.rarity,
+    marketPrice: card.marketPrice,
+    dailyFee: fee,
+  };
+  await fetch('/api/loan/cart', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(item),
+  });
+  if (!cartItems.find(i => i.cardName === card.name)) cartItems.push(item);
+  updateCartBadge();
+  renderCartDrawer();
+  renderTable();
+  showToast(`Added: ${card.name}`);
+}
+
+async function removeFromCart(cardName) {
+  await fetch(`/api/loan/cart/${encodeURIComponent(cardName)}`, {method:'DELETE'});
+  cartItems = cartItems.filter(i => i.cardName !== cardName);
+  updateCartBadge();
+  renderCartDrawer();
+  renderTable();
+}
+
+function renderCartDrawer() {
+  const body = document.getElementById('cart-drawer-body');
+  const summary = document.getElementById('cart-summary');
+  const reqBtn = document.getElementById('request-btn');
+
+  if (!cartItems.length) {
+    body.innerHTML = '<div class="cart-empty">Your cart is empty.<br>Add cards from the catalog.</div>';
+    summary.style.display = 'none';
+    reqBtn.disabled = true;
+    return;
+  }
+
+  reqBtn.disabled = !currentUser;
+  summary.style.display = '';
+
+  let totalMarket = 0, totalFee = 0;
+  const rows = cartItems.map(item => {
+    totalMarket += item.marketPrice || 0;
+    totalFee    += item.dailyFee    || 0;
+    return `<div class="cart-item">
+      <div class="cart-item-info">
+        <div class="cart-item-name" title="${esc(item.cardName)}">${esc(item.cardName)}</div>
+        <div class="cart-item-meta">${esc(item.cardSet||'')}${item.rarity ? ' · ' + esc(item.rarity) : ''}</div>
+      </div>
+      <div class="cart-item-fee">${fmt(item.dailyFee)}/day</div>
+      <button class="cart-remove" title="Remove" onclick="removeFromCart(${JSON.stringify(item.cardName)})">✕</button>
+    </div>`;
+  });
+
+  body.innerHTML = rows.join('');
+  document.getElementById('summary-market').textContent = fmt(totalMarket);
+  document.getElementById('summary-fee').textContent    = fmt(totalFee) + '/day';
+}
+
+function openCartDrawer() {
+  document.getElementById('cart-backdrop').classList.add('open');
+  document.getElementById('cart-drawer').classList.add('open');
+  renderCartDrawer();
+}
+function closeCartDrawer() {
+  document.getElementById('cart-backdrop').classList.remove('open');
+  document.getElementById('cart-drawer').classList.remove('open');
+}
+
+function startOrderForm() {
+  document.getElementById('cart-footer-items').style.display = 'none';
+  document.getElementById('order-form').classList.add('show');
+  document.getElementById('order-success').style.display = 'none';
+}
+function cancelOrderForm() {
+  document.getElementById('order-form').classList.remove('show');
+  document.getElementById('cart-footer-items').style.display = '';
+}
+function resetCartDrawer() {
+  cartItems = [];
+  updateCartBadge();
+  document.getElementById('order-success').style.display = 'none';
+  document.getElementById('order-form').classList.remove('show');
+  document.getElementById('cart-footer-items').style.display = '';
+  renderCartDrawer();
+  closeCartDrawer();
+  renderTable();
+}
+
+async function submitOrder() {
+  const body = {
+    eventDate: document.getElementById('order-event-date').value || null,
+    days:      parseInt(document.getElementById('order-days').value) || null,
+    notes:     document.getElementById('order-notes').value.trim() || null,
+  };
+  try {
+    const r = await fetch('/api/loan/orders', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(body),
+    });
+    if (!r.ok) throw new Error('failed');
+    document.getElementById('order-form').classList.remove('show');
+    document.getElementById('cart-footer-items').style.display = 'none';
+    document.getElementById('order-success').style.display = '';
+    cartItems = [];
+    updateCartBadge();
+    renderTable();
+  } catch {
+    showToast('Failed to submit — please try again.');
+  }
+}
+
+// ── Orders panel ───────────────────────────────────────────
+
+async function showOrdersPanel() {
+  document.getElementById('orders-panel').classList.add('open');
+  document.getElementById('admin-panel').classList.remove('open');
+  document.getElementById('main-catalog').style.display = 'none';
+
+  const el = document.getElementById('orders-list');
+  el.innerHTML = '<div class="state-msg"><div class="big">···</div>Loading…</div>';
+
+  try {
+    const r = await fetch('/api/loan/orders');
+    const orders = await r.json();
+    if (!orders.length) {
+      el.innerHTML = '<div class="state-msg"><div class="big">∅</div>No orders yet.</div>';
+      return;
+    }
+    el.innerHTML = orders.map(o => renderOrderCard(o, false)).join('');
+  } catch {
+    el.innerHTML = '<div class="state-msg">Failed to load orders.</div>';
+  }
+}
+
+function hideOrdersPanel() {
+  document.getElementById('orders-panel').classList.remove('open');
+  document.getElementById('main-catalog').style.display = '';
+}
+
+// ── Admin panel ────────────────────────────────────────────
+
+async function showAdminPanel() {
+  document.getElementById('admin-panel').classList.add('open');
+  document.getElementById('orders-panel').classList.remove('open');
+  document.getElementById('main-catalog').style.display = 'none';
+
+  const el = document.getElementById('admin-orders-list');
+  el.innerHTML = '<div class="state-msg"><div class="big">···</div>Loading…</div>';
+
+  try {
+    const r = await fetch('/api/loan/admin/orders');
+    adminOrders = await r.json();
+    renderAdminOrders();
+  } catch {
+    el.innerHTML = '<div class="state-msg">Failed to load.</div>';
+  }
+}
+
+function renderAdminOrders() {
+  const filter = document.getElementById('admin-status-filter').value;
+  const el = document.getElementById('admin-orders-list');
+  const list = filter ? adminOrders.filter(o => o.status === filter) : adminOrders;
+  if (!list.length) { el.innerHTML = '<div class="state-msg"><div class="big">∅</div>No orders.</div>'; return; }
+  el.innerHTML = list.map(o => renderOrderCard(o, true)).join('');
+}
+
+function hideAdminPanel() {
+  document.getElementById('admin-panel').classList.remove('open');
+  document.getElementById('main-catalog').style.display = '';
+}
+
+function renderOrderCard(o, isAdmin) {
+  const dateStr = new Date(o.createdAt).toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'});
+  const totalFee = o.items.reduce((s, i) => s + (i.dailyFee||0), 0);
+  const itemsHtml = o.items.map(i =>
+    `<div class="order-item-row">
+      <span class="order-item-name">${esc(i.cardName)}${i.cardSet ? ` <span style="color:var(--text2);font-size:11px">${esc(i.cardSet)}</span>` : ''}</span>
+      <span class="order-item-fee">${fmt(i.dailyFee)}/day</span>
+    </div>`
+  ).join('');
+
+  const detailRows = [
+    o.eventDate  ? `<div style="font-size:12px;color:var(--text2);margin-top:6px">Event date: <strong>${esc(o.eventDate)}</strong></div>` : '',
+    o.returnDate ? `<div style="font-size:12px;color:var(--text2)">Return by: <strong>${esc(o.returnDate)}</strong></div>` : '',
+    o.days       ? `<div style="font-size:12px;color:var(--text2)">Days: <strong>${o.days}</strong> · est. total: <strong>${fmt(totalFee * o.days)}</strong></div>` : '',
+    o.notes      ? `<div style="font-size:12px;color:var(--text2);margin-top:4px">Notes: ${esc(o.notes)}</div>` : '',
+  ].filter(Boolean).join('');
+
+  const adminEdit = isAdmin ? `
+    <div class="admin-edit-form" id="admin-form-${o.id}">
+      <div class="form-group">
+        <label class="form-label">Status</label>
+        <select style="width:100%;font-size:12px" id="af-status-${o.id}">
+          ${['pending','confirmed','active','returned','cancelled'].map(s =>
+            `<option value="${s}"${o.status===s?' selected':''}>${s}</option>`).join('')}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Days</label>
+        <input type="number" style="width:100%;font-size:12px" id="af-days-${o.id}" value="${o.days||''}" min="1">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Event date</label>
+        <input type="date" style="width:100%;font-size:12px" id="af-event-${o.id}" value="${o.eventDate||''}">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Return date</label>
+        <input type="date" style="width:100%;font-size:12px" id="af-return-${o.id}" value="${o.returnDate||''}">
+      </div>
+      <div class="form-group full">
+        <label class="form-label">Notes</label>
+        <textarea style="width:100%;font-size:12px;min-height:50px" id="af-notes-${o.id}">${esc(o.notes||'')}</textarea>
+      </div>
+      <button class="admin-save-btn" onclick="saveAdminOrder(${o.id})">Save Changes</button>
+    </div>` : '';
+
+  return `
+    <div class="order-card" id="order-card-${o.id}">
+      <div class="order-card-header" onclick="toggleOrderCard(${o.id})">
+        <span class="order-id">#${o.id}</span>
+        <span class="status-badge status-${esc(o.status)}">${esc(o.status)}</span>
+        ${isAdmin ? `<span class="order-email">${esc(o.email)}</span>` : ''}
+        <span class="order-date">${esc(dateStr)}</span>
+        <span class="order-cards-count">${o.items.length} card${o.items.length!==1?'s':''} · ${fmt(totalFee)}/day</span>
+      </div>
+      <div class="order-card-body" id="order-body-${o.id}">
+        <div class="order-items-list">${itemsHtml}</div>
+        ${detailRows}
+        ${adminEdit}
+      </div>
+    </div>`;
+}
+
+function toggleOrderCard(id) {
+  document.getElementById(`order-body-${id}`).classList.toggle('open');
+}
+
+async function saveAdminOrder(id) {
+  const body = {
+    status:     document.getElementById(`af-status-${id}`).value,
+    days:       parseInt(document.getElementById(`af-days-${id}`).value)   || null,
+    eventDate:  document.getElementById(`af-event-${id}`).value  || null,
+    returnDate: document.getElementById(`af-return-${id}`).value || null,
+    notes:      document.getElementById(`af-notes-${id}`).value.trim() || null,
+  };
+  try {
+    const r = await fetch(`/api/loan/admin/orders/${id}`, {
+      method: 'PATCH', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(body),
+    });
+    if (!r.ok) throw new Error();
+    // Update local data
+    const o = adminOrders.find(x => x.id === id);
+    if (o) Object.assign(o, {status: body.status, days: body.days, eventDate: body.eventDate, returnDate: body.returnDate, notes: body.notes});
+    // Re-render just this card
+    const el = document.getElementById(`order-card-${id}`);
+    if (el) {
+      const wasOpen = document.getElementById(`order-body-${id}`)?.classList.contains('open');
+      el.outerHTML = renderOrderCard(o, true);
+      if (wasOpen) document.getElementById(`order-body-${id}`)?.classList.add('open');
+    }
+    showToast('Saved');
+  } catch { showToast('Save failed'); }
+}
+
+// ── Toast ──────────────────────────────────────────────────
+
+let _toastTimer;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+// ── Catalog data loading ───────────────────────────────────
 
 async function loadCatalog() {
   const premierOnly = document.getElementById('toggle-premier').checked;
   const cacheKey = premierOnly ? 'premier' : 'all';
-
   if (catalogCache[cacheKey]) { applyData(catalogCache[cacheKey]); return; }
 
   document.getElementById('state-loading').style.display = '';
@@ -447,24 +1194,22 @@ async function loadCatalog() {
 function applyData(data) {
   allCards = data.cards;
   maxDeckCount = Math.max(1, ...allCards.map(c => c.deckCount || 0));
-
   document.getElementById('stat-cards').textContent = data.total.toLocaleString();
   document.getElementById('stat-sets').textContent  = data.filters.sets.length;
-
-  if (data.snapshotDate) {
+  if (data.snapshotDate)
     document.getElementById('snapshot-note').textContent =
       `Prices from Porgdepot · snapshot ${data.snapshotDate} · Standard variants · popularity scoped to current meta`;
-  }
 
   buildSetButtons(data.filters.sets);
   buildTypeButtons(data.filters.types);
   buildRarityButtons(data.filters.rarities);
   buildAspectButtons(data.filters.aspects);
   buildCostButtons(data.filters.costs);
-
   document.getElementById('state-loading').style.display = 'none';
   renderTable();
 }
+
+// ── Filter button builders ─────────────────────────────────
 
 function buildToggleButtons(containerId, labelId, values, selectedSet, colorFn, labelFn) {
   const wrap  = document.getElementById(containerId);
@@ -484,43 +1229,20 @@ function buildToggleButtons(containerId, labelId, values, selectedSet, colorFn, 
     btn.addEventListener('click', () => {
       if (selectedSet.has(v)) selectedSet.delete(v);
       else selectedSet.add(v);
-      updateToggleButtons(wrap, selectedSet, colorFn);
+      wrap.querySelectorAll('.filter-btn').forEach(b => {
+        const active = selectedSet.has(b.dataset.val);
+        if (colorFn && colorFn(b.dataset.val)) b.classList.toggle('set-active', active);
+        else b.classList.toggle('active', active);
+      });
       renderTable();
     });
     wrap.appendChild(btn);
   });
 }
 
-function updateToggleButtons(wrap, selectedSet, colorFn) {
-  wrap.querySelectorAll('.filter-btn').forEach(btn => {
-    const v = btn.dataset.val;
-    const active = selectedSet.has(v);
-    if (colorFn && colorFn(v)) {
-      btn.classList.toggle('set-active', active);
-      btn.classList.remove('active');
-    } else {
-      btn.classList.toggle('active', active);
-    }
-  });
-}
-
-function buildSetButtons(sets) {
-  buildToggleButtons('set-filters', 'set-label', sets, selectedSets,
-    v => SET_COLORS[v] || null,
-    v => esc(v)
-  );
-}
-
-function buildTypeButtons(types) {
-  buildToggleButtons('type-filters', 'type-label', types, selectedTypes, null, null);
-}
-
-function buildRarityButtons(rarities) {
-  buildToggleButtons('rar-filters', 'rar-label', rarities, selectedRarities,
-    null,
-    v => `<span class="rarity-dot" style="background:${rarityColor(v)}"></span>${esc(v)}`
-  );
-}
+function buildSetButtons(sets)       { buildToggleButtons('set-filters','set-label',sets,selectedSets,v=>SET_COLORS[v]||null,null); }
+function buildTypeButtons(types)     { buildToggleButtons('type-filters','type-label',types,selectedTypes,null,null); }
+function buildRarityButtons(rars)    { buildToggleButtons('rar-filters','rar-label',rars,selectedRarities,null,v=>`<span class="rarity-dot" style="background:${rarityColor(v)}"></span>${esc(v)}`); }
 
 function buildAspectButtons(aspects) {
   const wrap = document.getElementById('aspect-filters');
@@ -530,13 +1252,11 @@ function buildAspectButtons(aspects) {
   wrap.innerHTML = '';
   aspects.forEach(a => {
     const btn = document.createElement('button');
-    btn.className = 'asp-btn';
-    btn.dataset.asp = a;
+    btn.className = 'asp-btn'; btn.dataset.asp = a;
     const src = ASPECT_ICONS[a];
     btn.innerHTML = src ? `<img src="${esc(src)}" alt="${esc(a)}"><span>${esc(a)}</span>` : esc(a);
     btn.addEventListener('click', () => {
-      if (selectedAspects.has(a)) selectedAspects.delete(a);
-      else selectedAspects.add(a);
+      if (selectedAspects.has(a)) selectedAspects.delete(a); else selectedAspects.add(a);
       wrap.querySelectorAll('.asp-btn').forEach(b => b.classList.toggle('active', selectedAspects.has(b.dataset.asp)));
       renderTable();
     });
@@ -550,23 +1270,13 @@ function buildCostButtons(costs) {
   if (!costs.length) return;
   label.style.display = '';
   wrap.innerHTML = '';
-
-  // Bucket anything ≥ 7 into "7+"
   const buckets = [...new Set(costs.map(c => c >= 7 ? '7+' : String(c)))];
-  buckets.sort((a,b) => {
-    if (a === '7+') return 1;
-    if (b === '7+') return -1;
-    return Number(a) - Number(b);
-  });
-
+  buckets.sort((a,b) => a==='7+'?1:b==='7+'?-1:Number(a)-Number(b));
   buckets.forEach(lbl => {
     const btn = document.createElement('button');
-    btn.className = 'cost-btn';
-    btn.dataset.cost = lbl;
-    btn.textContent = lbl;
+    btn.className = 'cost-btn'; btn.dataset.cost = lbl; btn.textContent = lbl;
     btn.addEventListener('click', () => {
-      if (selectedCosts.has(lbl)) selectedCosts.delete(lbl);
-      else selectedCosts.add(lbl);
+      if (selectedCosts.has(lbl)) selectedCosts.delete(lbl); else selectedCosts.add(lbl);
       btn.classList.toggle('active', selectedCosts.has(lbl));
       renderTable();
     });
@@ -576,62 +1286,59 @@ function buildCostButtons(costs) {
 
 // ── Filtering & sorting ────────────────────────────────────
 
-function costBucket(c) {
-  if (c == null) return null;
-  return c >= 7 ? '7+' : String(c);
-}
+function costBucket(c) { return c == null ? null : c >= 7 ? '7+' : String(c); }
 
 function getFiltered() {
   const q        = document.getElementById('search').value.toLowerCase().trim();
   const minPrice = parseFloat(document.getElementById('filter-min-price').value) || 0;
-
   return allCards.filter(c => {
-    if (q        && !c.name.toLowerCase().includes(q))                     return false;
-    if (minPrice && (c.marketPrice || 0) < minPrice)                       return false;
-    if (selectedSets.size     && !selectedSets.has(c.set))                 return false;
-    if (selectedTypes.size    && !selectedTypes.has(c.type))               return false;
-    if (selectedRarities.size && !selectedRarities.has(c.rarity))          return false;
-    if (selectedCosts.size    && !selectedCosts.has(costBucket(c.cost)))   return false;
-    // Aspects: AND — card must include every selected aspect
-    if (selectedAspects.size  && ![...selectedAspects].every(a => (c.aspects||[]).includes(a))) return false;
+    if (q             && !c.name.toLowerCase().includes(q))                              return false;
+    if (minPrice      && (c.marketPrice || 0) < minPrice)                               return false;
+    if (selectedSets.size     && !selectedSets.has(c.set))                             return false;
+    if (selectedTypes.size    && !selectedTypes.has(c.type))                           return false;
+    if (selectedRarities.size && !selectedRarities.has(c.rarity))                      return false;
+    if (selectedCosts.size    && !selectedCosts.has(costBucket(c.cost)))               return false;
+    if (selectedAspects.size  && ![...selectedAspects].every(a=>(c.aspects||[]).includes(a))) return false;
     return true;
   });
 }
 
 function getSorted(cards) {
   const asc = sortDir === 'asc';
-  return [...cards].sort((a, b) => {
+  return [...cards].sort((a,b) => {
     let v;
     switch (sortCol) {
       case 'name':   v = a.name.localeCompare(b.name); break;
-      case 'cost':   v = (a.cost ?? 99) - (b.cost ?? 99); break;
+      case 'cost':   v = (a.cost??99)-(b.cost??99); break;
       case 'type':   v = (a.type||'').localeCompare(b.type||''); break;
       case 'set':    v = (a.set||'').localeCompare(b.set||''); break;
       case 'rarity': v = (a.rarity||'').localeCompare(b.rarity||''); break;
-      case 'pop':    v = (a.deckCount||0) - (b.deckCount||0); break;
-      case 'lowest': v = (a.lowestPrice||0) - (b.lowestPrice||0); break;
-      case 'market': v = (a.marketPrice||0) - (b.marketPrice||0); break;
+      case 'pop':    v = (a.deckCount||0)-(b.deckCount||0); break;
+      case 'lowest': v = (a.lowestPrice||0)-(b.lowestPrice||0); break;
+      case 'market': v = (a.marketPrice||0)-(b.marketPrice||0); break;
       case 'fee': {
-        const fa = a.lowestPrice != null ? (a.lowestPrice*0.6+a.marketPrice*0.4) : a.marketPrice;
-        const fb = b.lowestPrice != null ? (b.lowestPrice*0.6+b.marketPrice*0.4) : b.marketPrice;
-        v = (fa||0) - (fb||0); break;
+        const fa = a.lowestPrice!=null?(a.lowestPrice*.6+a.marketPrice*.4):a.marketPrice;
+        const fb = b.lowestPrice!=null?(b.lowestPrice*.6+b.marketPrice*.4):b.marketPrice;
+        v=(fa||0)-(fb||0); break;
       }
-      default: v = 0;
+      default: v=0;
     }
     return asc ? v : -v;
   });
 }
 
-// ── Rendering ─────────────────────────────────────────────
+// ── Table rendering ────────────────────────────────────────
 
 function updateSortHeaders() {
   document.querySelectorAll('#card-table th[data-col]').forEach(th => {
     const col = th.dataset.col;
     const ind = th.querySelector('.sort-ind');
     th.classList.toggle('sorted', col === sortCol);
-    if (ind) ind.textContent = col === sortCol ? (sortDir === 'asc' ? '↑' : '↓') : '';
+    if (ind) ind.textContent = col === sortCol ? (sortDir==='asc'?'↑':'↓') : '';
   });
 }
+
+const inCartSet = () => new Set(cartItems.map(i => i.cardName));
 
 function renderTable() {
   const filtered = getSorted(getFiltered());
@@ -644,33 +1351,31 @@ function renderTable() {
 
   updateSortHeaders();
 
-  if (!filtered.length) { table.style.display = 'none'; empty.style.display = ''; return; }
+  if (!filtered.length) { table.style.display='none'; empty.style.display=''; return; }
+  table.style.display=''; empty.style.display='none';
 
-  table.style.display = '';
-  empty.style.display = 'none';
-
+  const inCart = inCartSet();
   const frag = document.createDocumentFragment();
+
   for (const c of filtered) {
-    const blended = c.lowestPrice != null
-      ? c.lowestPrice * 0.6 + c.marketPrice * 0.4
-      : c.marketPrice;
+    const blended = c.lowestPrice != null ? c.lowestPrice*0.6+c.marketPrice*0.4 : c.marketPrice;
     const fee = blended != null ? blended * LOAN_RATE_PCT / 100 : null;
     const pct  = c.deckCount ? (c.inclusionRate * 100).toFixed(1) : null;
     const barW = c.deckCount ? Math.round(c.deckCount / maxDeckCount * 100) : 0;
     const setColor = SET_COLORS[c.set] || '#9ca3af';
-    // Convert hex color to rgba for set badge background (15% opacity)
-    const setColorHex = setColor.replace('#','');
-    const r = parseInt(setColorHex.substring(0,2),16);
-    const g = parseInt(setColorHex.substring(2,4),16);
-    const b = parseInt(setColorHex.substring(4,6),16);
-    const setBg = `rgba(${r},${g},${b},0.15)`;
-    const setBorder = `rgba(${r},${g},${b},0.4)`;
-    const costHtml = c.cost != null
-      ? `<div class="cost-hex">${c.cost}</div>`
-      : `<div class="cost-none"></div>`;
+    const h = parseInt((setColor.replace('#','')).substring(0,2),16);
+    const g2 = parseInt((setColor.replace('#','')).substring(2,4),16);
+    const b2 = parseInt((setColor.replace('#','')).substring(4,6),16);
+    const setBg = `rgba(${h},${g2},${b2},0.15)`;
+    const setBorder = `rgba(${h},${g2},${b2},0.4)`;
+    const costHtml = c.cost != null ? `<div class="cost-hex">${c.cost}</div>` : `<div class="cost-none"></div>`;
     const popHtml = pct !== null
       ? `<div class="pop-bar-wrap"><div class="pop-bar-bg"><div class="pop-bar-fill" style="width:${barW}%"></div></div><span class="pop-pct">${pct}%</span></div>`
       : '<span class="pop-pct" style="color:var(--surface2)">—</span>';
+    const isInCart = inCart.has(c.name);
+    const cartBtnHtml = `<button class="add-cart-btn${isInCart?' in-cart':''}"
+      onclick="event.stopPropagation();${isInCart?`removeFromCart(${JSON.stringify(c.name)})`:`addToCart(${JSON.stringify({name:c.name,set:c.set,rarity:c.rarity,marketPrice:c.marketPrice,lowestPrice:c.lowestPrice})})`}"
+      title="${isInCart?'Remove from cart':'Add to cart'}">${isInCart?'✓ In Cart':'+ Add'}</button>`;
 
     const tr = document.createElement('tr');
     tr.className = 'card-row';
@@ -685,7 +1390,7 @@ function renderTable() {
       <td class="r price-val hide-sm">${fmt(c.lowestPrice)}</td>
       <td class="r price-val">${fmt(c.marketPrice)}</td>
       <td class="r fee-val">${fmt(fee)}</td>
-    `;
+      <td>${cartBtnHtml}</td>`;
     frag.appendChild(tr);
   }
   tbody.innerHTML = '';
@@ -697,22 +1402,34 @@ function renderTable() {
 document.getElementById('search').addEventListener('input', renderTable);
 document.getElementById('filter-min-price').addEventListener('change', renderTable);
 document.getElementById('toggle-premier').addEventListener('change', loadCatalog);
+document.getElementById('login-email').addEventListener('keydown', e => { if (e.key==='Enter') sendMagicLink(); });
 
-// Column header sort
 document.getElementById('card-table').addEventListener('click', e => {
   const th = e.target.closest('th[data-col]');
   if (!th) return;
   const col = th.dataset.col;
-  if (col === sortCol) {
-    sortDir = sortDir === 'asc' ? 'desc' : 'asc';
-  } else {
-    sortCol = col;
-    // Default direction: desc for numeric/popularity, asc for text columns
-    sortDir = ['name','type','set','rarity'].includes(col) ? 'asc' : 'desc';
-  }
+  if (col === sortCol) sortDir = sortDir==='asc'?'desc':'asc';
+  else { sortCol=col; sortDir=['name','type','set','rarity'].includes(col)?'asc':'desc'; }
   renderTable();
 });
 
+// ── Init ───────────────────────────────────────────────────
+
+// Check for magic link callback
+const _params = new URLSearchParams(location.search);
+const _magic  = _params.get('magic');
+if (_magic) {
+  const banner = document.getElementById('magic-banner');
+  if (_magic === 'ok') { banner.className='magic-banner ok'; banner.textContent='You\'re signed in! Welcome to SWU Loans.'; }
+  else                 { banner.className='magic-banner err'; banner.textContent='That sign-in link has expired or already been used. Please request a new one.'; }
+  history.replaceState(null,'','/');
+}
+// Open admin panel if ?admin=1
+if (_params.get('admin') === '1') history.replaceState(null,'','/');
+
+checkAuth().then(() => {
+  if (_params.get('admin') === '1' && currentUser?.isAdmin) showAdminPanel();
+});
 loadCatalog();
 </script>
 </body>

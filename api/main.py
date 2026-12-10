@@ -12,11 +12,16 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
+import secrets
+import smtplib
 import time as _time
 import traceback
 from collections import defaultdict
 from datetime import datetime, timedelta
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
 from pathlib import Path
 from typing import Optional
 
@@ -25,8 +30,8 @@ import httpx
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
 
 import db
 
@@ -6339,4 +6344,329 @@ def loan_catalog(premier_only: bool = Query(True)):
     }
     _LOAN_CACHE[premier_only] = {"ts": now, "data": out}
     return out
+
+
+# =============================================================================
+#  LOAN AUTH / CART / ORDERS  — login, cart, order management for loan.swu.guru
+# =============================================================================
+
+LOAN_ADMINS = {"alecneukirch@gmail.com", "jakesgregg@gmail.com"}
+
+_SMTP_HOST = os.getenv("SMTP_HOST", "smtp-relay.brevo.com")
+_SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+_SMTP_USER = os.getenv("SMTP_USER", "")
+_SMTP_PASS = os.getenv("SMTP_PASS", "")
+_SMTP_FROM = os.getenv("SMTP_FROM", "files@swu.guru")
+
+
+def _loan_send_email(to: str, subject: str, html: str, text: str = ""):
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = subject
+    msg["From"]    = f"SWU Loans <{_SMTP_FROM}>"
+    msg["To"]      = to
+    if text:
+        msg.attach(MIMEText(text, "plain"))
+    msg.attach(MIMEText(html, "html"))
+    with smtplib.SMTP(_SMTP_HOST, _SMTP_PORT) as s:
+        s.ehlo()
+        s.starttls()
+        s.login(_SMTP_USER, _SMTP_PASS)
+        s.sendmail(_SMTP_FROM, to, msg.as_string())
+
+
+def _loan_session_email(request: Request) -> str | None:
+    sid = request.cookies.get("loan_session")
+    if not sid:
+        return None
+    row = db.fetchone(
+        "SELECT email FROM loan_sessions WHERE session_id = %s AND expires_at > NOW()",
+        [sid],
+    )
+    if not row:
+        return None
+    db.execute(
+        "UPDATE loan_sessions SET expires_at = NOW() + INTERVAL '30 days' WHERE session_id = %s",
+        [sid],
+    )
+    return row["email"]
+
+
+# ── Auth ───────────────────────────────────────────────────────────────────────
+
+@app.post("/api/loan/auth/request-link")
+def loan_auth_request_link(body: dict, request: Request):
+    email = (body.get("email") or "").strip().lower()
+    if not email or "@" not in email:
+        raise HTTPException(400, "Invalid email")
+
+    db.execute(
+        "INSERT INTO loan_users(email) VALUES (%s) ON CONFLICT DO NOTHING",
+        [email],
+    )
+    token = secrets.token_urlsafe(32)
+    db.execute(
+        "INSERT INTO loan_magic_tokens(token, email, expires_at) VALUES (%s, %s, NOW() + INTERVAL '15 minutes')",
+        [token, email],
+    )
+
+    host = request.headers.get("host", "loan.swu.guru")
+    verify_url = f"https://{host}/api/loan/auth/verify?token={token}"
+    html = f"""
+    <div style="font-family:sans-serif;max-width:500px;margin:0 auto;padding:24px">
+      <h2 style="color:#f0b429;font-family:sans-serif;margin-bottom:8px">SWU // LOANS</h2>
+      <p style="color:#374151;margin-bottom:24px">Click below to sign in. This link expires in 15 minutes.</p>
+      <a href="{verify_url}" style="display:inline-block;background:#f0b429;color:#000;font-weight:700;
+         padding:12px 28px;border-radius:6px;text-decoration:none;font-size:15px">Sign In</a>
+      <p style="color:#9ca3af;font-size:12px;margin-top:24px">If you didn't request this, ignore this email.</p>
+    </div>"""
+    text = f"Sign in to SWU Loans:\n\n{verify_url}\n\nExpires in 15 minutes."
+
+    try:
+        _loan_send_email(email, "Your sign-in link for SWU Loans", html, text)
+    except Exception as exc:
+        print(f"[LOAN AUTH] email failed for {email}: {exc}")
+        raise HTTPException(500, "Failed to send email")
+
+    return {"ok": True}
+
+
+@app.get("/api/loan/auth/verify", include_in_schema=False)
+def loan_auth_verify(token: str, request: Request):
+    host = request.headers.get("host", "loan.swu.guru")
+    row = db.fetchone(
+        "SELECT email FROM loan_magic_tokens WHERE token = %s AND used_at IS NULL AND expires_at > NOW()",
+        [token],
+    )
+    if not row:
+        return RedirectResponse(f"https://{host}/?magic=err", status_code=303)
+
+    db.execute(
+        "UPDATE loan_magic_tokens SET used_at = NOW() WHERE token = %s",
+        [token],
+    )
+    sid = secrets.token_urlsafe(32)
+    db.execute(
+        "INSERT INTO loan_sessions(session_id, email, expires_at) VALUES (%s, %s, NOW() + INTERVAL '30 days')",
+        [sid, row["email"]],
+    )
+
+    resp = RedirectResponse(f"https://{host}/?magic=ok", status_code=303)
+    resp.set_cookie("loan_session", sid, max_age=30 * 24 * 3600,
+                    httponly=True, secure=True, samesite="lax", path="/")
+    return resp
+
+
+@app.post("/api/loan/auth/logout")
+def loan_auth_logout(request: Request, response: Response):
+    sid = request.cookies.get("loan_session")
+    if sid:
+        db.execute("DELETE FROM loan_sessions WHERE session_id = %s", [sid])
+    response.delete_cookie("loan_session", path="/")
+    return {"ok": True}
+
+
+@app.get("/api/loan/auth/me")
+def loan_auth_me(request: Request):
+    email = _loan_session_email(request)
+    if not email:
+        raise HTTPException(401, "Not authenticated")
+    return {"email": email, "isAdmin": email in LOAN_ADMINS}
+
+
+# ── Cart ───────────────────────────────────────────────────────────────────────
+
+@app.get("/api/loan/cart")
+def loan_cart_get(request: Request):
+    email = _loan_session_email(request)
+    if not email:
+        raise HTTPException(401, "Not authenticated")
+    rows = db.fetchall(
+        "SELECT card_name, card_set, rarity, market_price, daily_fee FROM loan_cart_items WHERE email = %s ORDER BY added_at",
+        [email],
+    )
+    return [
+        {
+            "cardName":    r["card_name"],
+            "cardSet":     r["card_set"],
+            "rarity":      r["rarity"],
+            "marketPrice": float(r["market_price"]) if r["market_price"] else None,
+            "dailyFee":    float(r["daily_fee"])    if r["daily_fee"]    else None,
+        }
+        for r in rows
+    ]
+
+
+@app.post("/api/loan/cart")
+def loan_cart_add(body: dict, request: Request):
+    email = _loan_session_email(request)
+    if not email:
+        raise HTTPException(401, "Not authenticated")
+    name = (body.get("cardName") or "").strip()
+    if not name:
+        raise HTTPException(400, "cardName required")
+    db.execute(
+        """INSERT INTO loan_cart_items(email, card_name, card_set, rarity, market_price, daily_fee)
+           VALUES (%s, %s, %s, %s, %s, %s)
+           ON CONFLICT (email, card_name) DO UPDATE
+             SET market_price = EXCLUDED.market_price,
+                 daily_fee    = EXCLUDED.daily_fee""",
+        [email, name, body.get("cardSet"), body.get("rarity"),
+         body.get("marketPrice"), body.get("dailyFee")],
+    )
+    return {"ok": True}
+
+
+@app.delete("/api/loan/cart/{card_name:path}")
+def loan_cart_remove(card_name: str, request: Request):
+    email = _loan_session_email(request)
+    if not email:
+        raise HTTPException(401, "Not authenticated")
+    db.execute(
+        "DELETE FROM loan_cart_items WHERE email = %s AND card_name = %s",
+        [email, card_name],
+    )
+    return {"ok": True}
+
+
+@app.delete("/api/loan/cart")
+def loan_cart_clear(request: Request):
+    email = _loan_session_email(request)
+    if not email:
+        raise HTTPException(401, "Not authenticated")
+    db.execute("DELETE FROM loan_cart_items WHERE email = %s", [email])
+    return {"ok": True}
+
+
+# ── Orders ─────────────────────────────────────────────────────────────────────
+
+@app.post("/api/loan/orders")
+def loan_orders_submit(body: dict, request: Request):
+    email = _loan_session_email(request)
+    if not email:
+        raise HTTPException(401, "Not authenticated")
+
+    cart = db.fetchall(
+        "SELECT card_name, card_set, rarity, market_price, daily_fee FROM loan_cart_items WHERE email = %s",
+        [email],
+    )
+    if not cart:
+        raise HTTPException(400, "Cart is empty")
+
+    order = db.fetchone(
+        """INSERT INTO loan_orders(email, notes, event_date, days)
+           VALUES (%s, %s, %s, %s) RETURNING id""",
+        [email, body.get("notes"), body.get("eventDate") or None, body.get("days") or None],
+    )
+    oid = order["id"]
+
+    for item in cart:
+        db.execute(
+            """INSERT INTO loan_order_items(order_id, card_name, card_set, rarity, market_price, daily_fee)
+               VALUES (%s, %s, %s, %s, %s, %s)""",
+            [oid, item["card_name"], item["card_set"], item["rarity"],
+             item["market_price"], item["daily_fee"]],
+        )
+
+    db.execute("DELETE FROM loan_cart_items WHERE email = %s", [email])
+
+    items_li = "".join(f"<li>{i['card_name']}</li>" for i in cart)
+    notif_html = f"""
+    <div style="font-family:sans-serif;max-width:500px">
+      <h2 style="color:#f0b429">New Loan Request #{oid}</h2>
+      <p><strong>From:</strong> {email}</p>
+      <p><strong>{len(cart)} card(s):</strong></p>
+      <ul>{items_li}</ul>
+      <p style="margin-top:16px">
+        <a href="https://loan.swu.guru/?admin=1"
+           style="background:#f0b429;color:#000;padding:8px 18px;border-radius:5px;text-decoration:none;font-weight:700">
+          View in Admin
+        </a>
+      </p>
+    </div>"""
+    for admin in LOAN_ADMINS:
+        try:
+            _loan_send_email(admin, f"New loan request #{oid} from {email}", notif_html)
+        except Exception as exc:
+            print(f"[LOAN ORDERS] notify {admin} failed: {exc}")
+
+    return {"ok": True, "orderId": oid}
+
+
+@app.get("/api/loan/orders")
+def loan_orders_list(request: Request):
+    email = _loan_session_email(request)
+    if not email:
+        raise HTTPException(401, "Not authenticated")
+
+    orders = db.fetchall(
+        "SELECT id, status, created_at, notes, event_date, return_date, days FROM loan_orders WHERE email = %s ORDER BY created_at DESC",
+        [email],
+    )
+    return _loan_format_orders(orders)
+
+
+# ── Admin ──────────────────────────────────────────────────────────────────────
+
+@app.get("/api/loan/admin/orders")
+def loan_admin_orders(request: Request):
+    email = _loan_session_email(request)
+    if not email or email not in LOAN_ADMINS:
+        raise HTTPException(403, "Forbidden")
+    orders = db.fetchall(
+        "SELECT id, email, status, created_at, notes, event_date, return_date, days FROM loan_orders ORDER BY created_at DESC"
+    )
+    return _loan_format_orders(orders, include_email=True)
+
+
+@app.patch("/api/loan/admin/orders/{order_id}")
+def loan_admin_order_update(order_id: int, body: dict, request: Request):
+    email = _loan_session_email(request)
+    if not email or email not in LOAN_ADMINS:
+        raise HTTPException(403, "Forbidden")
+
+    sets, params = [], []
+    for field, col in [("status", "status"), ("notes", "notes"),
+                       ("days", "days"), ("eventDate", "event_date"),
+                       ("returnDate", "return_date")]:
+        if field in body:
+            sets.append(f"{col} = %s")
+            params.append(body[field] or None)
+    if not sets:
+        return {"ok": True}
+    sets.append("updated_at = NOW()")
+    params.append(order_id)
+    db.execute(f"UPDATE loan_orders SET {', '.join(sets)} WHERE id = %s", params)
+    return {"ok": True}
+
+
+def _loan_format_orders(orders: list, include_email: bool = False) -> list:
+    result = []
+    for o in orders:
+        items = db.fetchall(
+            "SELECT card_name, card_set, rarity, market_price, daily_fee FROM loan_order_items WHERE order_id = %s ORDER BY id",
+            [o["id"]],
+        )
+        entry = {
+            "id":         o["id"],
+            "status":     o["status"],
+            "createdAt":  o["created_at"].isoformat(),
+            "notes":      o["notes"],
+            "eventDate":  o["event_date"].isoformat()  if o["event_date"]  else None,
+            "returnDate": o["return_date"].isoformat() if o["return_date"] else None,
+            "days":       o["days"],
+            "items": [
+                {
+                    "cardName":    i["card_name"],
+                    "cardSet":     i["card_set"],
+                    "rarity":      i["rarity"],
+                    "marketPrice": float(i["market_price"]) if i["market_price"] else None,
+                    "dailyFee":    float(i["daily_fee"])    if i["daily_fee"]    else None,
+                }
+                for i in items
+            ],
+        }
+        if include_email:
+            entry["email"] = o["email"]
+        result.append(entry)
+    return result
 
