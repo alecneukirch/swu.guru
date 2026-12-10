@@ -23,7 +23,7 @@ from typing import Optional
 
 import httpx
 
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -184,13 +184,20 @@ app.add_middleware(
 )
 
 FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
+LOAN_DIR     = Path(__file__).parent.parent / "loan"
 
 # ── Static frontend ────────────────────────────────────────────────────────
 app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
 
 
 @app.get("/", include_in_schema=False)
-def index():
+def index(request: Request):
+    host = request.headers.get("host", "")
+    if host.startswith("loan."):
+        return FileResponse(
+            str(LOAN_DIR / "index.html"),
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+        )
     return FileResponse(
         str(FRONTEND_DIR / "index.html"),
         headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
@@ -6200,5 +6207,66 @@ async def pq_finder():
     result.sort(key=lambda x: x["startDate"])
     out = {"events": result, "total": len(result)}
     _PQ_CACHE.update({"ts": now, "data": out})
+    return out
+
+
+# =============================================================================
+#  LOAN CATALOG  — card prices for loan.swu.guru
+# =============================================================================
+
+_LOAN_CACHE: dict = {"ts": 0.0, "data": None}
+_LOAN_CACHE_TTL = 3600  # 1 hour
+
+
+@app.get("/api/loan/catalog")
+def loan_catalog():
+    import time as _time
+    now = _time.time()
+    if _LOAN_CACHE["data"] and now - _LOAN_CACHE["ts"] < _LOAN_CACHE_TTL:
+        return _LOAN_CACHE["data"]
+
+    rows = db.fetchall("""
+        SELECT DISTINCT ON (product_id)
+            product_id,
+            name,
+            ext_rarity,
+            set_label,
+            variant,
+            lowest_price,
+            market_price,
+            snapshot_date
+        FROM card_prices
+        WHERE ext_rarity IS DISTINCT FROM 'Sealed'
+          AND market_price IS NOT NULL
+          AND market_price > 0
+        ORDER BY product_id, snapshot_date DESC
+    """)
+
+    sets = sorted({r["set_label"] for r in rows if r["set_label"]})
+    rarities = sorted({r["ext_rarity"] for r in rows if r["ext_rarity"]})
+    variants = sorted({r["variant"] for r in rows if r["variant"]})
+
+    snapshot = rows[0]["snapshot_date"].isoformat() if rows else None
+    cards = [
+        {
+            "productId":   r["product_id"],
+            "name":        r["name"],
+            "rarity":      r["ext_rarity"],
+            "set":         r["set_label"],
+            "variant":     r["variant"],
+            "lowestPrice": float(r["lowest_price"]) if r["lowest_price"] else None,
+            "marketPrice": float(r["market_price"]),
+            "snapshotDate": snapshot,
+        }
+        for r in rows
+    ]
+
+    out = {
+        "cards": cards,
+        "total": len(cards),
+        "snapshotDate": snapshot,
+        "filters": {"sets": sets, "rarities": rarities, "variants": variants},
+    }
+    _LOAN_CACHE.update({"ts": now, "data": out})
     return out
 

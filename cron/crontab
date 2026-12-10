@@ -17,3 +17,6 @@
 
 # HRI: weekly Monday at 1pm (after weekend scraping window closes at noon)
 0 13 * * 1 python -m scraper.hri --weekly
+
+# Prices: midnight daily (porgdepot — keeps full history for loan catalog)
+0 0 * * * python -m scraper.porgdepot

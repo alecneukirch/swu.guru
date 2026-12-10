@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SWU // LOANS</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<meta property="og:title" content="SWU // LOANS">
+<meta property="og:description" content="Borrow Star Wars Unlimited singles for your next tournament. Low weekly rate based on current market value.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#f0b429">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&family=Barlow:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:       #0e0e0e;
+  --bg2:      #161616;
+  --surface:  #1c1c1c;
+  --surface2: #242424;
+  --border:   rgba(255,255,255,0.08);
+  --border2:  rgba(255,255,255,0.14);
+  --text:     #f1f1f1;
+  --text2:    #9ca3af;
+  --gold:     #f0b429;
+  --green:    #2ecc71;
+  --red:      #e74c3c;
+  --blue:     #4fc3f7;
+  --accent:   #60a5fa;
+  --mono:     'Share Tech Mono', monospace;
+  --display:  'Rajdhani', sans-serif;
+  --body:     'Barlow', sans-serif;
+
+  --rate: 5; /* loan rate percent — change here */
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { font-size: 16px; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--body);
+  min-height: 100vh;
+}
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* ── Header ───────────────────────────────────────────────── */
+header {
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border2);
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: 56px;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.logo {
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--gold);
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+
+.logo span { color: var(--text2); font-weight: 400; font-size: 15px; margin-left: 10px; }
+
+header a.back {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--text2);
+}
+header a.back:hover { color: var(--text); text-decoration: none; }
+
+/* ── Banner ───────────────────────────────────────────────── */
+.banner {
+  background: linear-gradient(135deg, #1a1400 0%, #1c1c0e 100%);
+  border-bottom: 1px solid rgba(240,180,41,0.2);
+  padding: 20px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: center;
+}
+
+.banner-text h1 {
+  font-family: var(--display);
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--gold);
+  margin-bottom: 4px;
+}
+
+.banner-text p {
+  font-size: 14px;
+  color: var(--text2);
+  max-width: 560px;
+  line-height: 1.5;
+}
+
+.banner-stats {
+  display: flex;
+  gap: 32px;
+  margin-left: auto;
+}
+
+.bstat { text-align: center; }
+.bstat-val {
+  font-family: var(--display);
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--gold);
+  line-height: 1;
+}
+.bstat-label {
+  font-size: 11px;
+  color: var(--text2);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-top: 2px;
+}
+
+/* ── How it works ─────────────────────────────────────────── */
+.how-bar {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 14px 24px;
+  display: flex;
+  gap: 32px;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: 13px;
+  color: var(--text2);
+}
+
+.how-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.how-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--gold);
+  color: #000;
+  font-family: var(--display);
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.how-contact {
+  margin-left: auto;
+  display: flex;
+  gap: 12px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 16px;
+  border-radius: 6px;
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  cursor: pointer;
+  border: none;
+  transition: opacity 0.15s;
+  text-decoration: none;
+}
+.btn:hover { opacity: 0.85; text-decoration: none; }
+
+.btn-gold { background: var(--gold); color: #000; }
+.btn-outline { background: transparent; border: 1px solid var(--border2); color: var(--text2); }
+.btn-outline:hover { color: var(--text); border-color: var(--border2); }
+
+/* ── Filters ──────────────────────────────────────────────── */
+.filters {
+  padding: 16px 24px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg2);
+}
+
+.search-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 200px;
+  max-width: 340px;
+}
+
+.search-wrap svg {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text2);
+  pointer-events: none;
+}
+
+input[type=text], select {
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  color: var(--text);
+  border-radius: 6px;
+  font-family: var(--body);
+  font-size: 14px;
+  padding: 7px 12px;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.search-wrap input {
+  width: 100%;
+  padding-left: 34px;
+}
+
+input[type=text]:focus, select:focus {
+  border-color: var(--accent);
+}
+
+select option { background: var(--surface); }
+
+.filter-label {
+  font-size: 12px;
+  color: var(--text2);
+  white-space: nowrap;
+}
+
+.results-count {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--text2);
+  white-space: nowrap;
+}
+
+/* ── Table ────────────────────────────────────────────────── */
+.table-wrap {
+  overflow-x: auto;
+  padding: 0 24px 48px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  margin-top: 16px;
+}
+
+th {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text2);
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--border2);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+th:hover { color: var(--text); }
+th.sorted { color: var(--gold); }
+
+th.r, td.r { text-align: right; }
+
+tr.card-row { border-bottom: 1px solid var(--border); }
+tr.card-row:hover { background: var(--surface); }
+
+td {
+  padding: 9px 12px;
+  vertical-align: middle;
+}
+
+.card-name {
+  font-weight: 500;
+  color: var(--text);
+  max-width: 280px;
+}
+
+.set-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  color: var(--text2);
+}
+
+.rarity-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+  flex-shrink: 0;
+}
+
+.rarity-wrap { display: flex; align-items: center; white-space: nowrap; }
+
+.price-val {
+  font-family: var(--mono);
+  font-size: 14px;
+  color: var(--text);
+}
+
+.fee-val {
+  font-family: var(--mono);
+  font-size: 14px;
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.variant-tag {
+  font-size: 12px;
+  color: var(--text2);
+}
+
+/* ── Empty / loading states ───────────────────────────────── */
+.state-msg {
+  text-align: center;
+  padding: 80px 24px;
+  color: var(--text2);
+  font-size: 15px;
+}
+
+.state-msg .big {
+  font-family: var(--display);
+  font-size: 36px;
+  font-weight: 700;
+  color: var(--surface2);
+  margin-bottom: 8px;
+}
+
+/* ── Snapshot timestamp ───────────────────────────────────── */
+.snapshot-note {
+  font-size: 12px;
+  color: var(--text2);
+  padding: 0 24px 8px;
+  margin-top: 12px;
+}
+
+/* ── Responsive ───────────────────────────────────────────── */
+@media (max-width: 700px) {
+  .banner-stats { display: none; }
+  .how-contact { margin-left: 0; }
+  td.hide-sm, th.hide-sm { display: none; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">SWU // LOANS <span>card lending</span></div>
+  <a class="back" href="https://swu.guru">← swu.guru</a>
+</header>
+
+<div class="banner">
+  <div class="banner-text">
+    <h1>Borrow singles for your next event</h1>
+    <p>Need a card for a tournament but don't want to buy? Borrow from our collection at a low weekly rate. Prices sourced daily from Porgdepot.</p>
+  </div>
+  <div class="banner-stats">
+    <div class="bstat">
+      <div class="bstat-val" id="stat-cards">—</div>
+      <div class="bstat-label">singles available</div>
+    </div>
+    <div class="bstat">
+      <div class="bstat-val" id="stat-rate"><span id="rate-pct">5</span>%</div>
+      <div class="bstat-label">weekly rate</div>
+    </div>
+    <div class="bstat">
+      <div class="bstat-val" id="stat-sets">—</div>
+      <div class="bstat-label">sets</div>
+    </div>
+  </div>
+</div>
+
+<div class="how-bar">
+  <div class="how-step">
+    <div class="how-num">1</div>
+    <span>Find a card you need below</span>
+  </div>
+  <div class="how-step">
+    <div class="how-num">2</div>
+    <span>Message us on Discord or email</span>
+  </div>
+  <div class="how-step">
+    <div class="how-num">3</div>
+    <span>Pay <strong id="how-rate">5%</strong> of market value per week · card ships next day</span>
+  </div>
+  <div class="how-contact">
+    <a class="btn btn-gold" href="mailto:alecneukirch@gmail.com?subject=SWU Card Loan Request">Request a Loan</a>
+  </div>
+</div>
+
+<div class="filters">
+  <div class="search-wrap">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+    <input type="text" id="search" placeholder="Search card name…" autocomplete="off">
+  </div>
+  <span class="filter-label">Set</span>
+  <select id="filter-set"><option value="">All sets</option></select>
+  <span class="filter-label">Rarity</span>
+  <select id="filter-rarity"><option value="">All rarities</option></select>
+  <span class="filter-label">Variant</span>
+  <select id="filter-variant"><option value="">All variants</option></select>
+  <span class="filter-label">Sort</span>
+  <select id="sort-by">
+    <option value="name-asc">Name A→Z</option>
+    <option value="price-desc">Price ↓</option>
+    <option value="price-asc">Price ↑</option>
+    <option value="fee-desc">Fee ↓</option>
+  </select>
+  <div class="results-count" id="results-count"></div>
+</div>
+
+<div class="snapshot-note" id="snapshot-note"></div>
+
+<div class="table-wrap">
+  <div id="state-loading" class="state-msg">
+    <div class="big">···</div>
+    Loading price catalog…
+  </div>
+  <div id="state-empty" class="state-msg" style="display:none">
+    <div class="big">∅</div>
+    No cards match your filters.
+  </div>
+  <table id="card-table" style="display:none">
+    <thead>
+      <tr>
+        <th data-col="name">Card</th>
+        <th data-col="set" class="hide-sm">Set</th>
+        <th data-col="rarity">Rarity</th>
+        <th data-col="variant" class="hide-sm">Variant</th>
+        <th data-col="price" class="r">Market Price</th>
+        <th data-col="fee" class="r">Weekly Fee</th>
+      </tr>
+    </thead>
+    <tbody id="card-tbody"></tbody>
+  </table>
+</div>
+
+<script>
+const LOAN_RATE_PCT = 5; // weekly loan rate as % of market price
+
+const RARITY_COLORS = {
+  'Common':     '#6b7280',
+  'Uncommon':   '#22c55e',
+  'Rare':       '#3b82f6',
+  'Legendary':  '#f59e0b',
+  'Special':    '#a855f7',
+  'Showcase':   '#ec4899',
+  'Hyperspace': '#06b6d4',
+  'Token':      '#4b5563',
+};
+
+function rarityColor(r) {
+  return RARITY_COLORS[r] || '#4b5563';
+}
+
+function fmt(n) {
+  if (n == null) return '—';
+  return '$' + n.toFixed(2);
+}
+
+let allCards = [];
+let sortCol = 'name';
+let sortDir = 1;
+
+document.querySelectorAll('#rate-pct, #how-rate').forEach(el => el.textContent = LOAN_RATE_PCT + '%');
+
+async function loadCatalog() {
+  try {
+    const res = await fetch('/api/loan/catalog');
+    if (!res.ok) throw new Error(res.statusText);
+    const data = await res.json();
+    allCards = data.cards;
+
+    document.getElementById('stat-cards').textContent = data.total.toLocaleString();
+    document.getElementById('stat-rate').innerHTML = `<span>${LOAN_RATE_PCT}%</span>`;
+    document.getElementById('stat-sets').textContent = data.filters.sets.length;
+
+    if (data.snapshotDate) {
+      document.getElementById('snapshot-note').textContent =
+        `Prices from Porgdepot · snapshot ${data.snapshotDate}`;
+    }
+
+    const setEl = document.getElementById('filter-set');
+    data.filters.sets.forEach(s => {
+      const o = document.createElement('option');
+      o.value = s; o.textContent = s;
+      setEl.appendChild(o);
+    });
+
+    const rarEl = document.getElementById('filter-rarity');
+    data.filters.rarities.forEach(r => {
+      const o = document.createElement('option');
+      o.value = r; o.textContent = r;
+      rarEl.appendChild(o);
+    });
+
+    const varEl = document.getElementById('filter-variant');
+    data.filters.variants.forEach(v => {
+      const o = document.createElement('option');
+      o.value = v; o.textContent = v;
+      varEl.appendChild(o);
+    });
+
+    document.getElementById('state-loading').style.display = 'none';
+    renderTable();
+  } catch (e) {
+    document.getElementById('state-loading').innerHTML =
+      `<div class="big">!</div>Failed to load catalog: ${e.message}`;
+  }
+}
+
+function getFiltered() {
+  const q = document.getElementById('search').value.toLowerCase().trim();
+  const setF = document.getElementById('filter-set').value;
+  const rarF = document.getElementById('filter-rarity').value;
+  const varF = document.getElementById('filter-variant').value;
+
+  return allCards.filter(c => {
+    if (q && !c.name.toLowerCase().includes(q)) return false;
+    if (setF && c.set !== setF) return false;
+    if (rarF && c.rarity !== rarF) return false;
+    if (varF && c.variant !== varF) return false;
+    return true;
+  });
+}
+
+function getSorted(cards) {
+  const sortKey = document.getElementById('sort-by').value;
+  const copy = [...cards];
+  copy.sort((a, b) => {
+    if (sortKey === 'name-asc') return a.name.localeCompare(b.name);
+    if (sortKey === 'price-desc') return (b.marketPrice || 0) - (a.marketPrice || 0);
+    if (sortKey === 'price-asc') return (a.marketPrice || 0) - (b.marketPrice || 0);
+    if (sortKey === 'fee-desc') return (b.marketPrice || 0) - (a.marketPrice || 0);
+    return 0;
+  });
+  return copy;
+}
+
+function renderTable() {
+  const filtered = getSorted(getFiltered());
+  const tbody = document.getElementById('card-tbody');
+  const table = document.getElementById('card-table');
+  const empty = document.getElementById('state-empty');
+  const count = document.getElementById('results-count');
+
+  count.textContent = `${filtered.length.toLocaleString()} card${filtered.length !== 1 ? 's' : ''}`;
+
+  if (!filtered.length) {
+    table.style.display = 'none';
+    empty.style.display = '';
+    return;
+  }
+
+  table.style.display = '';
+  empty.style.display = 'none';
+
+  tbody.innerHTML = '';
+  const frag = document.createDocumentFragment();
+
+  for (const c of filtered) {
+    const fee = c.marketPrice != null ? (c.marketPrice * LOAN_RATE_PCT / 100) : null;
+    const tr = document.createElement('tr');
+    tr.className = 'card-row';
+    tr.innerHTML = `
+      <td class="card-name">${esc(c.name)}</td>
+      <td class="hide-sm"><span class="set-badge">${esc(c.set || '—')}</span></td>
+      <td>
+        <div class="rarity-wrap">
+          <span class="rarity-dot" style="background:${rarityColor(c.rarity)}"></span>
+          ${esc(c.rarity || '—')}
+        </div>
+      </td>
+      <td class="variant-tag hide-sm">${esc(c.variant || '—')}</td>
+      <td class="r price-val">${fmt(c.marketPrice)}</td>
+      <td class="r fee-val">${fmt(fee)}</td>
+    `;
+    frag.appendChild(tr);
+  }
+  tbody.appendChild(frag);
+}
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+document.getElementById('search').addEventListener('input', renderTable);
+document.getElementById('filter-set').addEventListener('change', renderTable);
+document.getElementById('filter-rarity').addEventListener('change', renderTable);
+document.getElementById('filter-variant').addEventListener('change', renderTable);
+document.getElementById('sort-by').addEventListener('change', renderTable);
+
+loadCatalog();
+</script>
+</body>
+</html>

@@ -127,6 +127,12 @@ services:
       - "traefik.http.routers.app-http.rule=Host(`${DOMAIN}`)"
       - "traefik.http.routers.app-http.entrypoints=web"
       - "traefik.http.routers.app-http.middlewares=secure-headers@file,rate-limit@file"
+      - "traefik.http.routers.loan.rule=Host(`loan.${DOMAIN}`)"
+      - "traefik.http.routers.loan.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.loan.middlewares=secure-headers@file,rate-limit@file"
+      - "traefik.http.routers.loan-http.rule=Host(`loan.${DOMAIN}`)"
+      - "traefik.http.routers.loan-http.entrypoints=web"
+      - "traefik.http.routers.loan-http.middlewares=secure-headers@file,rate-limit@file"
       - "traefik.http.services.app.loadbalancer.server.port=8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/summary')"]
