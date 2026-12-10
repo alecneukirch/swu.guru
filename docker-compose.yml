@@ -2,12 +2,9 @@
 # swu.guru — Container Stack
 # =============================================================================
 # Networks:
-#   dmz      — public-facing tier (traefik, app)
-#   internal — backend tier (metrics only)
-#   metrics  — isolated metrics traffic
+#   dmz — public-facing tier (traefik, app, services)
 #
-# Note: Postgres runs externally (set DB_HOST in .env). The app sits on dmz
-# only so it can reach the external DB. internal network has no gateway.
+# Note: Postgres runs externally (set DB_HOST in .env).
 #
 # Usage:
 #   1. Copy .env.example to .env and fill in secrets
@@ -26,30 +23,14 @@ networks:
       config:
         - subnet: 172.20.0.0/24
 
-  internal:
-    driver: bridge
-    internal: true
-    ipam:
-      config:
-        - subnet: 172.20.1.0/24
-
-  metrics:
-    driver: bridge
-    internal: true
-    ipam:
-      config:
-        - subnet: 172.20.2.0/24
-
 
 # ---------------------------------------------------------------------------
 # Volumes
 # ---------------------------------------------------------------------------
 volumes:
   traefik_certs:
-  prometheus_data:
-  grafana_data:
-  loki_data:
   filedrops_data:
+  portal_data:
 
 # =============================================================================
 # Services
@@ -79,7 +60,6 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     networks:
       - dmz
-      - metrics
     environment:
       - CF_DNS_API_TOKEN=${CF_DNS_API_TOKEN}
       - TRAEFIK_CERTIFICATESRESOLVERS_LETSENCRYPT_ACME_EMAIL=${ACME_EMAIL}
@@ -89,8 +69,6 @@ services:
       - "traefik.http.routers.dashboard.rule=Host(`traefik.${DOMAIN}`)"
       - "traefik.http.routers.dashboard.tls.certresolver=letsencrypt"
       - "traefik.http.routers.dashboard.middlewares=auth@file"
-      - "traefik.http.routers.traefik-metrics.rule=Host(`traefik.${DOMAIN}`) && PathPrefix(`/metrics`)"
-      - "traefik.http.services.traefik-metrics.loadbalancer.server.port=8082"
     healthcheck:
       test: ["CMD", "traefik", "healthcheck"]
       interval: 30s
@@ -248,143 +226,42 @@ services:
       timeout: 5s
       retries: 3
 
-  # ===========================================================================
-  # METRICS STACK
-  # ===========================================================================
-
-  prometheus:
-    image: prom/prometheus:latest
-    container_name: prometheus
+  # ---------------------------------------------------------------------------
+  # PORTAL — SWU Counter device configuration portal at portal.swu.guru
+  # ---------------------------------------------------------------------------
+  portal:
+    build: ./portal
+    container_name: swu-portal
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]
-    user: "65534:65534"
-    mem_limit: 512m
-    volumes:
-      - prometheus_data:/prometheus
-      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./prometheus/alerts:/etc/prometheus/alerts:ro
-    networks:
-      - metrics
-      - internal
-    command:
-      - '--config.file=/etc/prometheus/prometheus.yml'
-      - '--storage.tsdb.path=/prometheus'
-      - '--storage.tsdb.retention.time=30d'
-      - '--web.enable-lifecycle'
-      - '--web.listen-address=0.0.0.0:9090'
-    labels:
-      - "traefik.enable=true"
-      - "traefik.docker.network=swuguru_metrics"
-      - "traefik.http.routers.prometheus.rule=Host(`prometheus.${DOMAIN}`)"
-      - "traefik.http.routers.prometheus.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.prometheus.middlewares=auth@file,ip-allowlist@file"
-      - "traefik.http.services.prometheus.loadbalancer.server.port=9090"
-
-  grafana:
-    image: grafana/grafana:latest
-    container_name: grafana
-    restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    cap_drop: [ALL]
-    user: "472:472"
-    mem_limit: 256m
-    volumes:
-      - grafana_data:/var/lib/grafana
-      - ./grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
-    networks:
-      - metrics
-      - dmz
-    environment:
-      GF_SERVER_ROOT_URL: https://grafana.${DOMAIN}
-      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD}
-      GF_SECURITY_DISABLE_GRAVATAR: "true"
-      GF_USERS_ALLOW_SIGN_UP: "false"
-      GF_ANALYTICS_REPORTING_ENABLED: "false"
-      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
-      GF_AUTH_ANONYMOUS_ENABLED: "false"
-    labels:
-      - "traefik.enable=true"
-      - "traefik.docker.network=swuguru_metrics"
-      - "traefik.http.routers.grafana.rule=Host(`grafana.${DOMAIN}`)"
-      - "traefik.http.routers.grafana.tls.certresolver=letsencrypt"
-      - "traefik.http.services.grafana.loadbalancer.server.port=3000"
-    depends_on:
-      - prometheus
-
-  cadvisor:
-    image: gcr.io/cadvisor/cadvisor:latest
-    container_name: cadvisor
-    restart: unless-stopped
-    privileged: true
     mem_limit: 128m
-    volumes:
-      - /:/rootfs:ro
-      - /var/run:/var/run:ro
-      - /sys:/sys:ro
-      - /var/lib/docker:/var/lib/docker:ro
-      - /dev/disk:/dev/disk:ro
     networks:
-      - metrics
-    command:
-      - '--housekeeping_interval=30s'
-      - '--docker_only=true'
-      - '--disable_metrics=advtcp,cpuset,hugetlb,memory_numa,process,referenced_memory,resctrl,sched,tcp,udp'
-
-  node-exporter:
-    image: prom/node-exporter:latest
-    container_name: node-exporter
-    restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    cap_drop: [ALL]
-    pid: host
-    network_mode: host
+      - dmz
     volumes:
-      - /proc:/host/proc:ro
-      - /sys:/host/sys:ro
-      - /:/rootfs:ro
-    command:
-      - '--path.procfs=/host/proc'
-      - '--path.rootfs=/rootfs'
-      - '--path.sysfs=/host/sys'
-      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
-      - '--collector.netstat'
-      - '--collector.netdev'
-
-  # ===========================================================================
-  # SECURITY
-  # ===========================================================================
-
-  falco:
-    image: falcosecurity/falco:latest
-    container_name: falco
-    restart: unless-stopped
-    privileged: true
-    mem_limit: 256m
-    pid: host
-    volumes:
-      - /var/run/docker.sock:/host/var/run/docker.sock:ro
-      - /dev:/host/dev:ro
-      - /proc:/host/proc:ro
-      - ./falco/falco.yaml:/etc/falco/falco.yaml:ro
-      - ./falco/rules:/etc/falco/rules.d:ro
-    networks:
-      - metrics
-    command:
-      - /usr/bin/falco
-      - -o
-      - "engine.kind=modern_ebpf"
-      - -o
-      - "plugins[0].name=container"
-      - -o
-      - "plugins[0].library_path=libcontainer.so"
-      - -o
-      - "load_plugins[0]=container"
+      - portal_data:/data
+    environment:
+      DB_PATH: /data/portal.db
+      JWT_SECRET: ${PORTAL_JWT_SECRET}
+      PORTAL_ADMIN_SECRET: ${PORTAL_ADMIN_SECRET}
+      BREVO_API_KEY: ${BREVO_API_KEY}
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=swuguru_dmz"
+      - "traefik.http.routers.portal.entrypoints=websecure"
+      - "traefik.http.routers.portal.rule=Host(`portal.${DOMAIN}`)"
+      - "traefik.http.routers.portal.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.portal.middlewares=secure-headers@file,rate-limit@file"
+      - "traefik.http.routers.portal-http.entrypoints=web"
+      - "traefik.http.routers.portal-http.rule=Host(`portal.${DOMAIN}`)"
+      - "traefik.http.routers.portal-http.middlewares=secure-headers@file"
+      - "traefik.http.services.portal.loadbalancer.server.port=8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
 # =============================================================================
 # SETUP NOTES
@@ -402,13 +279,6 @@ services:
 #    DB_PASS=changeme
 #    SWUDB_BASE=https://api.swu-db.com
 #
-#    # Metrics
-#    GRAFANA_USER=admin
-#    GRAFANA_PASSWORD=changeme_strong_password
-#
-# 2. Create supporting config dirs:
-#    mkdir -p traefik/dynamic prometheus/alerts grafana/provisioning grafana/dashboards falco/rules
-#
-# 3. Deploy:
+# 2. Deploy:
 #    docker compose up -d
 #    docker compose logs -f app
