@@ -30,8 +30,6 @@
   --mono:     'Share Tech Mono', monospace;
   --display:  'Rajdhani', sans-serif;
   --body:     'Barlow', sans-serif;
-
-  --rate: 5; /* loan rate percent — change here */
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -244,6 +242,56 @@ select option { background: var(--surface); }
   white-space: nowrap;
 }
 
+/* ── Premier toggle ───────────────────────────────────────── */
+.toggle-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.toggle-wrap input[type=checkbox] { display: none; }
+
+.toggle-track {
+  width: 36px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  position: relative;
+  transition: background 0.2s, border-color 0.2s;
+  flex-shrink: 0;
+}
+
+.toggle-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--text2);
+  transition: transform 0.2s, background 0.2s;
+}
+
+.toggle-wrap input:checked + .toggle-track {
+  background: var(--gold);
+  border-color: var(--gold);
+}
+
+.toggle-wrap input:checked + .toggle-track::after {
+  transform: translateX(16px);
+  background: #000;
+}
+
+.toggle-label {
+  font-size: 13px;
+  color: var(--text2);
+  white-space: nowrap;
+}
+
 .results-count {
   margin-left: auto;
   font-size: 13px;
@@ -275,12 +323,8 @@ th {
   text-align: left;
   border-bottom: 1px solid var(--border2);
   white-space: nowrap;
-  cursor: pointer;
   user-select: none;
 }
-
-th:hover { color: var(--text); }
-th.sorted { color: var(--gold); }
 
 th.r, td.r { text-align: right; }
 
@@ -295,7 +339,6 @@ td {
 .card-name {
   font-weight: 500;
   color: var(--text);
-  max-width: 280px;
 }
 
 .set-badge {
@@ -332,11 +375,6 @@ td {
   font-size: 14px;
   color: var(--gold);
   font-weight: 600;
-}
-
-.variant-tag {
-  font-size: 12px;
-  color: var(--text2);
 }
 
 /* ── Empty / loading states ───────────────────────────────── */
@@ -389,7 +427,7 @@ td {
       <div class="bstat-label">singles available</div>
     </div>
     <div class="bstat">
-      <div class="bstat-val" id="stat-rate"><span id="rate-pct">5</span>%</div>
+      <div class="bstat-val"><span id="rate-pct">5</span>%</div>
       <div class="bstat-label">weekly rate</div>
     </div>
     <div class="bstat">
@@ -426,15 +464,17 @@ td {
   <select id="filter-set"><option value="">All sets</option></select>
   <span class="filter-label">Rarity</span>
   <select id="filter-rarity"><option value="">All rarities</option></select>
-  <span class="filter-label">Variant</span>
-  <select id="filter-variant"><option value="">All variants</option></select>
   <span class="filter-label">Sort</span>
   <select id="sort-by">
     <option value="name-asc">Name A→Z</option>
     <option value="price-desc">Price ↓</option>
     <option value="price-asc">Price ↑</option>
-    <option value="fee-desc">Fee ↓</option>
   </select>
+  <label class="toggle-wrap" title="Show only cards from currently-legal premier sets">
+    <input type="checkbox" id="toggle-premier" checked>
+    <span class="toggle-track"></span>
+    <span class="toggle-label">Premier only</span>
+  </label>
   <div class="results-count" id="results-count"></div>
 </div>
 
@@ -452,12 +492,11 @@ td {
   <table id="card-table" style="display:none">
     <thead>
       <tr>
-        <th data-col="name">Card</th>
-        <th data-col="set" class="hide-sm">Set</th>
-        <th data-col="rarity">Rarity</th>
-        <th data-col="variant" class="hide-sm">Variant</th>
-        <th data-col="price" class="r">Market Price</th>
-        <th data-col="fee" class="r">Weekly Fee</th>
+        <th>Card</th>
+        <th class="hide-sm">Set</th>
+        <th>Rarity</th>
+        <th class="r">Market Price</th>
+        <th class="r">Weekly Fee</th>
       </tr>
     </thead>
     <tbody id="card-tbody"></tbody>
@@ -478,77 +517,88 @@ const RARITY_COLORS = {
   'Token':      '#4b5563',
 };
 
-function rarityColor(r) {
-  return RARITY_COLORS[r] || '#4b5563';
+function rarityColor(r) { return RARITY_COLORS[r] || '#4b5563'; }
+function fmt(n) { return n == null ? '—' : '$' + n.toFixed(2); }
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
-function fmt(n) {
-  if (n == null) return '—';
-  return '$' + n.toFixed(2);
-}
+document.getElementById('rate-pct').textContent = LOAN_RATE_PCT + '%';
+document.getElementById('how-rate').textContent = LOAN_RATE_PCT + '%';
 
+// Cache both catalogs so toggling doesn't re-fetch
+const catalogCache = {};
 let allCards = [];
-let sortCol = 'name';
-let sortDir = 1;
-
-document.querySelectorAll('#rate-pct, #how-rate').forEach(el => el.textContent = LOAN_RATE_PCT + '%');
 
 async function loadCatalog() {
+  const premierOnly = document.getElementById('toggle-premier').checked;
+  const cacheKey = premierOnly ? 'premier' : 'all';
+
+  if (catalogCache[cacheKey]) {
+    applyData(catalogCache[cacheKey]);
+    return;
+  }
+
+  document.getElementById('state-loading').style.display = '';
+  document.getElementById('card-table').style.display = 'none';
+  document.getElementById('state-empty').style.display = 'none';
+
   try {
-    const res = await fetch('/api/loan/catalog');
+    const res = await fetch(`/api/loan/catalog?premier_only=${premierOnly}`);
     if (!res.ok) throw new Error(res.statusText);
     const data = await res.json();
-    allCards = data.cards;
-
-    document.getElementById('stat-cards').textContent = data.total.toLocaleString();
-    document.getElementById('stat-rate').innerHTML = `<span>${LOAN_RATE_PCT}%</span>`;
-    document.getElementById('stat-sets').textContent = data.filters.sets.length;
-
-    if (data.snapshotDate) {
-      document.getElementById('snapshot-note').textContent =
-        `Prices from Porgdepot · snapshot ${data.snapshotDate}`;
-    }
-
-    const setEl = document.getElementById('filter-set');
-    data.filters.sets.forEach(s => {
-      const o = document.createElement('option');
-      o.value = s; o.textContent = s;
-      setEl.appendChild(o);
-    });
-
-    const rarEl = document.getElementById('filter-rarity');
-    data.filters.rarities.forEach(r => {
-      const o = document.createElement('option');
-      o.value = r; o.textContent = r;
-      rarEl.appendChild(o);
-    });
-
-    const varEl = document.getElementById('filter-variant');
-    data.filters.variants.forEach(v => {
-      const o = document.createElement('option');
-      o.value = v; o.textContent = v;
-      varEl.appendChild(o);
-    });
-
-    document.getElementById('state-loading').style.display = 'none';
-    renderTable();
+    catalogCache[cacheKey] = data;
+    applyData(data);
   } catch (e) {
     document.getElementById('state-loading').innerHTML =
-      `<div class="big">!</div>Failed to load catalog: ${e.message}`;
+      `<div class="big">!</div>Failed to load catalog: ${esc(e.message)}`;
   }
 }
 
+function applyData(data) {
+  allCards = data.cards;
+
+  document.getElementById('stat-cards').textContent = data.total.toLocaleString();
+  document.getElementById('stat-sets').textContent = data.filters.sets.length;
+
+  if (data.snapshotDate) {
+    document.getElementById('snapshot-note').textContent =
+      `Prices from Porgdepot · snapshot ${data.snapshotDate} · Standard variants`;
+  }
+
+  const setEl = document.getElementById('filter-set');
+  const prevSet = setEl.value;
+  setEl.innerHTML = '<option value="">All sets</option>';
+  data.filters.sets.forEach(s => {
+    const o = document.createElement('option');
+    o.value = s; o.textContent = s;
+    if (s === prevSet) o.selected = true;
+    setEl.appendChild(o);
+  });
+
+  const rarEl = document.getElementById('filter-rarity');
+  const prevRar = rarEl.value;
+  rarEl.innerHTML = '<option value="">All rarities</option>';
+  data.filters.rarities.forEach(r => {
+    const o = document.createElement('option');
+    o.value = r; o.textContent = r;
+    if (r === prevRar) o.selected = true;
+    rarEl.appendChild(o);
+  });
+
+  document.getElementById('state-loading').style.display = 'none';
+  renderTable();
+}
+
 function getFiltered() {
-  const q = document.getElementById('search').value.toLowerCase().trim();
+  const q    = document.getElementById('search').value.toLowerCase().trim();
   const setF = document.getElementById('filter-set').value;
   const rarF = document.getElementById('filter-rarity').value;
-  const varF = document.getElementById('filter-variant').value;
 
   return allCards.filter(c => {
-    if (q && !c.name.toLowerCase().includes(q)) return false;
-    if (setF && c.set !== setF) return false;
-    if (rarF && c.rarity !== rarF) return false;
-    if (varF && c.variant !== varF) return false;
+    if (q    && !c.name.toLowerCase().includes(q)) return false;
+    if (setF && c.set    !== setF)                  return false;
+    if (rarF && c.rarity !== rarF)                  return false;
     return true;
   });
 }
@@ -557,10 +607,9 @@ function getSorted(cards) {
   const sortKey = document.getElementById('sort-by').value;
   const copy = [...cards];
   copy.sort((a, b) => {
-    if (sortKey === 'name-asc') return a.name.localeCompare(b.name);
+    if (sortKey === 'name-asc')   return a.name.localeCompare(b.name);
     if (sortKey === 'price-desc') return (b.marketPrice || 0) - (a.marketPrice || 0);
-    if (sortKey === 'price-asc') return (a.marketPrice || 0) - (b.marketPrice || 0);
-    if (sortKey === 'fee-desc') return (b.marketPrice || 0) - (a.marketPrice || 0);
+    if (sortKey === 'price-asc')  return (a.marketPrice || 0) - (b.marketPrice || 0);
     return 0;
   });
   return copy;
@@ -571,9 +620,9 @@ function renderTable() {
   const tbody = document.getElementById('card-tbody');
   const table = document.getElementById('card-table');
   const empty = document.getElementById('state-empty');
-  const count = document.getElementById('results-count');
 
-  count.textContent = `${filtered.length.toLocaleString()} card${filtered.length !== 1 ? 's' : ''}`;
+  document.getElementById('results-count').textContent =
+    `${filtered.length.toLocaleString()} card${filtered.length !== 1 ? 's' : ''}`;
 
   if (!filtered.length) {
     table.style.display = 'none';
@@ -584,9 +633,7 @@ function renderTable() {
   table.style.display = '';
   empty.style.display = 'none';
 
-  tbody.innerHTML = '';
   const frag = document.createDocumentFragment();
-
   for (const c of filtered) {
     const fee = c.marketPrice != null ? (c.marketPrice * LOAN_RATE_PCT / 100) : null;
     const tr = document.createElement('tr');
@@ -594,34 +641,21 @@ function renderTable() {
     tr.innerHTML = `
       <td class="card-name">${esc(c.name)}</td>
       <td class="hide-sm"><span class="set-badge">${esc(c.set || '—')}</span></td>
-      <td>
-        <div class="rarity-wrap">
-          <span class="rarity-dot" style="background:${rarityColor(c.rarity)}"></span>
-          ${esc(c.rarity || '—')}
-        </div>
-      </td>
-      <td class="variant-tag hide-sm">${esc(c.variant || '—')}</td>
+      <td><div class="rarity-wrap"><span class="rarity-dot" style="background:${rarityColor(c.rarity)}"></span>${esc(c.rarity || '—')}</div></td>
       <td class="r price-val">${fmt(c.marketPrice)}</td>
       <td class="r fee-val">${fmt(fee)}</td>
     `;
     frag.appendChild(tr);
   }
+  tbody.innerHTML = '';
   tbody.appendChild(frag);
-}
-
-function esc(s) {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }
 
 document.getElementById('search').addEventListener('input', renderTable);
 document.getElementById('filter-set').addEventListener('change', renderTable);
 document.getElementById('filter-rarity').addEventListener('change', renderTable);
-document.getElementById('filter-variant').addEventListener('change', renderTable);
 document.getElementById('sort-by').addEventListener('change', renderTable);
+document.getElementById('toggle-premier').addEventListener('change', loadCatalog);
 
 loadCatalog();
 </script>

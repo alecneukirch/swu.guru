@@ -6214,37 +6214,40 @@ async def pq_finder():
 #  LOAN CATALOG  — card prices for loan.swu.guru
 # =============================================================================
 
-_LOAN_CACHE: dict = {"ts": 0.0, "data": None}
+_LOAN_CACHE: dict = {}   # keyed by premier_only bool
 _LOAN_CACHE_TTL = 3600  # 1 hour
 
 
 @app.get("/api/loan/catalog")
-def loan_catalog():
+def loan_catalog(premier_only: bool = Query(True)):
     import time as _time
     now = _time.time()
-    if _LOAN_CACHE["data"] and now - _LOAN_CACHE["ts"] < _LOAN_CACHE_TTL:
-        return _LOAN_CACHE["data"]
+    cached = _LOAN_CACHE.get(premier_only)
+    if cached and now - cached["ts"] < _LOAN_CACHE_TTL:
+        return cached["data"]
 
-    rows = db.fetchall("""
-        SELECT DISTINCT ON (product_id)
-            product_id,
-            name,
-            ext_rarity,
-            set_label,
-            variant,
-            lowest_price,
-            market_price,
-            snapshot_date
-        FROM card_prices
-        WHERE ext_rarity IS DISTINCT FROM 'Sealed'
-          AND market_price IS NOT NULL
-          AND market_price > 0
-        ORDER BY product_id, snapshot_date DESC
+    premier_clause = "AND COALESCE(s.premier_legal, false)" if premier_only else ""
+    rows = db.fetchall(f"""
+        SELECT DISTINCT ON (cp.product_id)
+            cp.product_id,
+            cp.name,
+            cp.ext_rarity,
+            cp.set_label,
+            cp.lowest_price,
+            cp.market_price,
+            cp.snapshot_date
+        FROM card_prices cp
+        LEFT JOIN sets s ON s.code = cp.set_label
+        WHERE cp.ext_rarity IS DISTINCT FROM 'Sealed'
+          AND cp.variant = 'Standard'
+          AND cp.market_price IS NOT NULL
+          AND cp.market_price > 0
+          {premier_clause}
+        ORDER BY cp.product_id, cp.snapshot_date DESC
     """)
 
     sets = sorted({r["set_label"] for r in rows if r["set_label"]})
     rarities = sorted({r["ext_rarity"] for r in rows if r["ext_rarity"]})
-    variants = sorted({r["variant"] for r in rows if r["variant"]})
 
     snapshot = rows[0]["snapshot_date"].isoformat() if rows else None
     cards = [
@@ -6253,7 +6256,6 @@ def loan_catalog():
             "name":        r["name"],
             "rarity":      r["ext_rarity"],
             "set":         r["set_label"],
-            "variant":     r["variant"],
             "lowestPrice": float(r["lowest_price"]) if r["lowest_price"] else None,
             "marketPrice": float(r["market_price"]),
             "snapshotDate": snapshot,
@@ -6265,8 +6267,8 @@ def loan_catalog():
         "cards": cards,
         "total": len(cards),
         "snapshotDate": snapshot,
-        "filters": {"sets": sets, "rarities": rarities, "variants": variants},
+        "filters": {"sets": sets, "rarities": rarities},
     }
-    _LOAN_CACHE.update({"ts": now, "data": out})
+    _LOAN_CACHE[premier_only] = {"ts": now, "data": out}
     return out
 
