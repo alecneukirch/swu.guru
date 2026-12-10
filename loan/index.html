@@ -122,6 +122,20 @@ input[type=text]:focus, select:focus { border-color: var(--accent); }
 select option { background: var(--surface); }
 .filter-label { font-size: 11px; color: var(--text2); white-space: nowrap; }
 
+/* Generic toggle filter buttons (set / type / rarity) */
+.filter-btns { display: flex; gap: 3px; flex-wrap: wrap; align-items: center; }
+.filter-btn {
+  height: 26px; padding: 0 8px; border-radius: 4px;
+  background: var(--surface); border: 1px solid var(--border2);
+  color: var(--text2); font-family: var(--mono); font-size: 11px; font-weight: 700;
+  cursor: pointer; display: flex; align-items: center; gap: 3px;
+  transition: all 0.12s; white-space: nowrap;
+}
+.filter-btn:hover { border-color: rgba(255,255,255,0.3); color: var(--text); }
+.filter-btn.active { border-color: var(--gold); background: rgba(240,180,41,0.12); color: var(--gold); }
+/* Set buttons use their own color when active */
+.filter-btn.set-active { background: var(--set-bg,rgba(240,180,41,0.12)); border-color: var(--set-color,var(--gold)); color: var(--set-color,var(--gold)); }
+
 /* Cost filter buttons */
 .cost-filters { display: flex; gap: 3px; flex-wrap: wrap; align-items: center; }
 .cost-btn {
@@ -176,6 +190,12 @@ th {
   white-space: nowrap; user-select: none;
 }
 th.r, td.r { text-align: right; }
+th.c, td.c { text-align: center; }
+th.sortable { cursor: pointer; }
+th.sortable:hover { color: var(--text); }
+th.sorted { color: var(--gold); }
+th .sort-ind { margin-left: 3px; opacity: 0.6; font-size: 9px; }
+th.sorted .sort-ind { opacity: 1; }
 tr.card-row { border-bottom: 1px solid var(--border); }
 tr.card-row:hover { background: var(--surface); }
 td { padding: 8px 10px; vertical-align: middle; }
@@ -196,7 +216,7 @@ td { padding: 8px 10px; vertical-align: middle; }
 .set-badge {
   display: inline-block; padding: 2px 7px; border-radius: 4px;
   font-family: var(--mono); font-size: 11px; font-weight: 700;
-  background: var(--surface2); border: 1px solid var(--border2);
+  border: 1px solid;
 }
 
 /* Rarity dot */
@@ -273,14 +293,17 @@ td { padding: 8px 10px; vertical-align: middle; }
     <input type="text" id="search" placeholder="Search card name…" autocomplete="off">
   </div>
 
-  <span class="filter-label">Set</span>
-  <select id="filter-set"><option value="">All</option></select>
+  <!-- Set buttons — populated by JS -->
+  <span class="filter-label" id="set-label" style="display:none">Set</span>
+  <div class="filter-btns" id="set-filters"></div>
 
-  <span class="filter-label">Type</span>
-  <select id="filter-type"><option value="">All</option></select>
+  <!-- Type buttons — populated by JS -->
+  <span class="filter-label" id="type-label" style="display:none">Type</span>
+  <div class="filter-btns" id="type-filters"></div>
 
-  <span class="filter-label">Rarity</span>
-  <select id="filter-rarity"><option value="">All</option></select>
+  <!-- Rarity buttons — populated by JS -->
+  <span class="filter-label" id="rar-label" style="display:none">Rarity</span>
+  <div class="filter-btns" id="rar-filters"></div>
 
   <span class="filter-label">Min price</span>
   <select id="filter-min-price">
@@ -292,22 +315,13 @@ td { padding: 8px 10px; vertical-align: middle; }
     <option value="50">$50+</option>
   </select>
 
-  <span class="filter-label">Sort</span>
-  <select id="sort-by">
-    <option value="pop-desc">Popularity ↓</option>
-    <option value="name-asc">Name A→Z</option>
-    <option value="price-desc">Price ↓</option>
-    <option value="price-asc">Price ↑</option>
-    <option value="cost-asc">Cost ↑</option>
-  </select>
-
   <label class="toggle-wrap" title="Show only cards from currently-legal premier sets">
     <input type="checkbox" id="toggle-premier" checked>
     <span class="toggle-track"></span>
     <span class="toggle-label">Premier only</span>
   </label>
 
-  <!-- Aspect buttons — populated by JS -->
+  <!-- Aspect buttons — populated by JS (AND logic) -->
   <span class="filter-label" id="asp-label" style="display:none">Aspect</span>
   <div class="aspect-filters" id="aspect-filters"></div>
 
@@ -326,16 +340,16 @@ td { padding: 8px 10px; vertical-align: middle; }
   <table id="card-table" style="display:none">
     <thead>
       <tr>
-        <th style="width:22px"></th><!-- cost hex -->
-        <th>Card</th>
+        <th class="sortable" data-col="name">Card<span class="sort-ind"></span></th>
+        <th class="sortable c" data-col="cost">Cost<span class="sort-ind"></span></th>
         <th>Aspects</th>
-        <th class="hide-sm">Type</th>
-        <th class="hide-sm">Set</th>
-        <th class="hide-sm">Rarity</th>
-        <th>Popularity</th>
-        <th class="r hide-sm">Lowest</th>
-        <th class="r">Market</th>
-        <th class="r">Daily Fee</th>
+        <th class="sortable hide-sm" data-col="type">Type<span class="sort-ind"></span></th>
+        <th class="sortable c hide-sm" data-col="set">Set<span class="sort-ind"></span></th>
+        <th class="sortable hide-sm" data-col="rarity">Rarity<span class="sort-ind"></span></th>
+        <th class="sortable" data-col="pop">Popularity<span class="sort-ind"></span></th>
+        <th class="r sortable hide-sm" data-col="lowest">Lowest<span class="sort-ind"></span></th>
+        <th class="r sortable" data-col="market">Market<span class="sort-ind"></span></th>
+        <th class="r sortable" data-col="fee">Daily Fee<span class="sort-ind"></span></th>
       </tr>
     </thead>
     <tbody id="card-tbody"></tbody>
@@ -398,8 +412,13 @@ function aspectIconsHtml(aspects, size=18) {
 const catalogCache = {};
 let allCards = [];
 let maxDeckCount = 1;
-let selectedAspect = '';
-let selectedCosts = new Set();
+let selectedAspects = new Set();  // AND logic
+let selectedSets     = new Set();
+let selectedTypes    = new Set();
+let selectedRarities = new Set();
+let selectedCosts    = new Set();
+let sortCol = 'pop';
+let sortDir = 'desc';
 
 // ── Data loading ───────────────────────────────────────────
 
@@ -437,9 +456,9 @@ function applyData(data) {
       `Prices from Porgdepot · snapshot ${data.snapshotDate} · Standard variants · popularity scoped to current meta`;
   }
 
-  populateSelect('filter-set',    data.filters.sets,     v => v);
-  populateSelect('filter-type',   data.filters.types,    v => v);
-  populateSelect('filter-rarity', data.filters.rarities, v => v);
+  buildSetButtons(data.filters.sets);
+  buildTypeButtons(data.filters.types);
+  buildRarityButtons(data.filters.rarities);
   buildAspectButtons(data.filters.aspects);
   buildCostButtons(data.filters.costs);
 
@@ -447,16 +466,60 @@ function applyData(data) {
   renderTable();
 }
 
-function populateSelect(id, values, label) {
-  const el = document.getElementById(id);
-  const prev = el.value;
-  el.innerHTML = '<option value="">All</option>';
+function buildToggleButtons(containerId, labelId, values, selectedSet, colorFn, labelFn) {
+  const wrap  = document.getElementById(containerId);
+  const label = document.getElementById(labelId);
+  if (!values.length) return;
+  label.style.display = '';
+  wrap.innerHTML = '';
   values.forEach(v => {
-    const o = document.createElement('option');
-    o.value = v; o.textContent = label(v);
-    if (v === prev) o.selected = true;
-    el.appendChild(o);
+    const btn = document.createElement('button');
+    btn.className = 'filter-btn';
+    btn.dataset.val = v;
+    btn.innerHTML = labelFn ? labelFn(v) : esc(v);
+    if (colorFn) {
+      const col = colorFn(v);
+      if (col) btn.style.setProperty('--set-color', col);
+    }
+    btn.addEventListener('click', () => {
+      if (selectedSet.has(v)) selectedSet.delete(v);
+      else selectedSet.add(v);
+      updateToggleButtons(wrap, selectedSet, colorFn);
+      renderTable();
+    });
+    wrap.appendChild(btn);
   });
+}
+
+function updateToggleButtons(wrap, selectedSet, colorFn) {
+  wrap.querySelectorAll('.filter-btn').forEach(btn => {
+    const v = btn.dataset.val;
+    const active = selectedSet.has(v);
+    if (colorFn && colorFn(v)) {
+      btn.classList.toggle('set-active', active);
+      btn.classList.remove('active');
+    } else {
+      btn.classList.toggle('active', active);
+    }
+  });
+}
+
+function buildSetButtons(sets) {
+  buildToggleButtons('set-filters', 'set-label', sets, selectedSets,
+    v => SET_COLORS[v] || null,
+    v => esc(v)
+  );
+}
+
+function buildTypeButtons(types) {
+  buildToggleButtons('type-filters', 'type-label', types, selectedTypes, null, null);
+}
+
+function buildRarityButtons(rarities) {
+  buildToggleButtons('rar-filters', 'rar-label', rarities, selectedRarities,
+    null,
+    v => `<span class="rarity-dot" style="background:${rarityColor(v)}"></span>${esc(v)}`
+  );
 }
 
 function buildAspectButtons(aspects) {
@@ -472,8 +535,9 @@ function buildAspectButtons(aspects) {
     const src = ASPECT_ICONS[a];
     btn.innerHTML = src ? `<img src="${esc(src)}" alt="${esc(a)}"><span>${esc(a)}</span>` : esc(a);
     btn.addEventListener('click', () => {
-      selectedAspect = selectedAspect === a ? '' : a;
-      wrap.querySelectorAll('.asp-btn').forEach(b => b.classList.toggle('active', b.dataset.asp === selectedAspect));
+      if (selectedAspects.has(a)) selectedAspects.delete(a);
+      else selectedAspects.add(a);
+      wrap.querySelectorAll('.asp-btn').forEach(b => b.classList.toggle('active', selectedAspects.has(b.dataset.asp)));
       renderTable();
     });
     wrap.appendChild(btn);
@@ -495,15 +559,15 @@ function buildCostButtons(costs) {
     return Number(a) - Number(b);
   });
 
-  buckets.forEach(label => {
+  buckets.forEach(lbl => {
     const btn = document.createElement('button');
     btn.className = 'cost-btn';
-    btn.dataset.cost = label;
-    btn.textContent = label;
+    btn.dataset.cost = lbl;
+    btn.textContent = lbl;
     btn.addEventListener('click', () => {
-      if (selectedCosts.has(label)) selectedCosts.delete(label);
-      else selectedCosts.add(label);
-      btn.classList.toggle('active', selectedCosts.has(label));
+      if (selectedCosts.has(lbl)) selectedCosts.delete(lbl);
+      else selectedCosts.add(lbl);
+      btn.classList.toggle('active', selectedCosts.has(lbl));
       renderTable();
     });
     wrap.appendChild(btn);
@@ -519,36 +583,55 @@ function costBucket(c) {
 
 function getFiltered() {
   const q        = document.getElementById('search').value.toLowerCase().trim();
-  const setF     = document.getElementById('filter-set').value;
-  const typeF    = document.getElementById('filter-type').value;
-  const rarF     = document.getElementById('filter-rarity').value;
   const minPrice = parseFloat(document.getElementById('filter-min-price').value) || 0;
 
   return allCards.filter(c => {
-    if (q        && !c.name.toLowerCase().includes(q))    return false;
-    if (setF     && c.set    !== setF)                     return false;
-    if (typeF    && c.type   !== typeF)                    return false;
-    if (rarF     && c.rarity !== rarF)                     return false;
-    if (minPrice && (c.marketPrice || 0) < minPrice)       return false;
-    if (selectedAspect && !(c.aspects||[]).includes(selectedAspect)) return false;
-    if (selectedCosts.size && !selectedCosts.has(costBucket(c.cost))) return false;
+    if (q        && !c.name.toLowerCase().includes(q))                     return false;
+    if (minPrice && (c.marketPrice || 0) < minPrice)                       return false;
+    if (selectedSets.size     && !selectedSets.has(c.set))                 return false;
+    if (selectedTypes.size    && !selectedTypes.has(c.type))               return false;
+    if (selectedRarities.size && !selectedRarities.has(c.rarity))          return false;
+    if (selectedCosts.size    && !selectedCosts.has(costBucket(c.cost)))   return false;
+    // Aspects: AND — card must include every selected aspect
+    if (selectedAspects.size  && ![...selectedAspects].every(a => (c.aspects||[]).includes(a))) return false;
     return true;
   });
 }
 
 function getSorted(cards) {
-  const sortKey = document.getElementById('sort-by').value;
-  return [...cards].sort((a,b) => {
-    if (sortKey === 'pop-desc')   return (b.deckCount||0) - (a.deckCount||0);
-    if (sortKey === 'name-asc')   return a.name.localeCompare(b.name);
-    if (sortKey === 'price-desc') return (b.marketPrice||0) - (a.marketPrice||0);
-    if (sortKey === 'price-asc')  return (a.marketPrice||0) - (b.marketPrice||0);
-    if (sortKey === 'cost-asc')   return (a.cost??99) - (b.cost??99);
-    return 0;
+  const asc = sortDir === 'asc';
+  return [...cards].sort((a, b) => {
+    let v;
+    switch (sortCol) {
+      case 'name':   v = a.name.localeCompare(b.name); break;
+      case 'cost':   v = (a.cost ?? 99) - (b.cost ?? 99); break;
+      case 'type':   v = (a.type||'').localeCompare(b.type||''); break;
+      case 'set':    v = (a.set||'').localeCompare(b.set||''); break;
+      case 'rarity': v = (a.rarity||'').localeCompare(b.rarity||''); break;
+      case 'pop':    v = (a.deckCount||0) - (b.deckCount||0); break;
+      case 'lowest': v = (a.lowestPrice||0) - (b.lowestPrice||0); break;
+      case 'market': v = (a.marketPrice||0) - (b.marketPrice||0); break;
+      case 'fee': {
+        const fa = a.lowestPrice != null ? (a.lowestPrice*0.6+a.marketPrice*0.4) : a.marketPrice;
+        const fb = b.lowestPrice != null ? (b.lowestPrice*0.6+b.marketPrice*0.4) : b.marketPrice;
+        v = (fa||0) - (fb||0); break;
+      }
+      default: v = 0;
+    }
+    return asc ? v : -v;
   });
 }
 
 // ── Rendering ─────────────────────────────────────────────
+
+function updateSortHeaders() {
+  document.querySelectorAll('#card-table th[data-col]').forEach(th => {
+    const col = th.dataset.col;
+    const ind = th.querySelector('.sort-ind');
+    th.classList.toggle('sorted', col === sortCol);
+    if (ind) ind.textContent = col === sortCol ? (sortDir === 'asc' ? '↑' : '↓') : '';
+  });
+}
 
 function renderTable() {
   const filtered = getSorted(getFiltered());
@@ -558,6 +641,8 @@ function renderTable() {
 
   document.getElementById('results-count').textContent =
     `${filtered.length.toLocaleString()} card${filtered.length !== 1 ? 's' : ''}`;
+
+  updateSortHeaders();
 
   if (!filtered.length) { table.style.display = 'none'; empty.style.display = ''; return; }
 
@@ -573,6 +658,13 @@ function renderTable() {
     const pct  = c.deckCount ? (c.inclusionRate * 100).toFixed(1) : null;
     const barW = c.deckCount ? Math.round(c.deckCount / maxDeckCount * 100) : 0;
     const setColor = SET_COLORS[c.set] || '#9ca3af';
+    // Convert hex color to rgba for set badge background (15% opacity)
+    const setColorHex = setColor.replace('#','');
+    const r = parseInt(setColorHex.substring(0,2),16);
+    const g = parseInt(setColorHex.substring(2,4),16);
+    const b = parseInt(setColorHex.substring(4,6),16);
+    const setBg = `rgba(${r},${g},${b},0.15)`;
+    const setBorder = `rgba(${r},${g},${b},0.4)`;
     const costHtml = c.cost != null
       ? `<div class="cost-hex">${c.cost}</div>`
       : `<div class="cost-none"></div>`;
@@ -583,11 +675,11 @@ function renderTable() {
     const tr = document.createElement('tr');
     tr.className = 'card-row';
     tr.innerHTML = `
-      <td>${costHtml}</td>
       <td class="card-name">${esc(c.name)}</td>
+      <td class="c">${costHtml}</td>
       <td><div class="aspects-cell">${aspectIconsHtml(c.aspects)}</div></td>
       <td class="hide-sm" style="color:var(--text2);font-size:12px">${esc(c.type||'—')}</td>
-      <td class="hide-sm"><span class="set-badge" style="color:${setColor}">${esc(c.set||'—')}</span></td>
+      <td class="c hide-sm"><span class="set-badge" style="color:${setColor};background:${setBg};border-color:${setBorder}">${esc(c.set||'—')}</span></td>
       <td class="hide-sm"><div class="rarity-wrap"><span class="rarity-dot" style="background:${rarityColor(c.rarity)}"></span>${esc(c.rarity||'—')}</div></td>
       <td>${popHtml}</td>
       <td class="r price-val hide-sm">${fmt(c.lowestPrice)}</td>
@@ -603,12 +695,23 @@ function renderTable() {
 // ── Event listeners ────────────────────────────────────────
 
 document.getElementById('search').addEventListener('input', renderTable);
-document.getElementById('filter-set').addEventListener('change', renderTable);
-document.getElementById('filter-type').addEventListener('change', renderTable);
-document.getElementById('filter-rarity').addEventListener('change', renderTable);
 document.getElementById('filter-min-price').addEventListener('change', renderTable);
-document.getElementById('sort-by').addEventListener('change', renderTable);
 document.getElementById('toggle-premier').addEventListener('change', loadCatalog);
+
+// Column header sort
+document.getElementById('card-table').addEventListener('click', e => {
+  const th = e.target.closest('th[data-col]');
+  if (!th) return;
+  const col = th.dataset.col;
+  if (col === sortCol) {
+    sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+  } else {
+    sortCol = col;
+    // Default direction: desc for numeric/popularity, asc for text columns
+    sortDir = ['name','type','set','rarity'].includes(col) ? 'asc' : 'desc';
+  }
+  renderTable();
+});
 
 loadCatalog();
 </script>
