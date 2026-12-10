@@ -6228,6 +6228,22 @@ def loan_catalog(premier_only: bool = Query(True)):
 
     premier_clause = "AND COALESCE(s.premier_legal, false)" if premier_only else ""
     rows = db.fetchall(f"""
+        WITH card_counts AS (
+            SELECT
+                dc.card_name,
+                COUNT(DISTINCT dc.standing_id)::INT AS deck_count
+            FROM decklist_cards dc
+            JOIN standings st ON st.id = dc.standing_id
+            WHERE dc.is_sideboard = false
+              AND st.placement IS NOT NULL
+              AND st.leader IS NOT NULL
+            GROUP BY dc.card_name
+        ),
+        total_decks AS (
+            SELECT COUNT(DISTINCT id)::INT AS n
+            FROM standings
+            WHERE placement IS NOT NULL AND leader IS NOT NULL
+        )
         SELECT DISTINCT ON (cp.product_id)
             cp.product_id,
             cp.name,
@@ -6235,9 +6251,16 @@ def loan_catalog(premier_only: bool = Query(True)):
             cp.set_label,
             cp.lowest_price,
             cp.market_price,
-            cp.snapshot_date
+            cp.snapshot_date,
+            COALESCE(cc.deck_count, 0) AS deck_count,
+            CASE WHEN td.n > 0 AND cc.deck_count IS NOT NULL
+                 THEN ROUND(cc.deck_count::numeric / td.n, 4)
+                 ELSE 0::numeric END AS inclusion_rate
         FROM card_prices cp
+        CROSS JOIN total_decks td
         LEFT JOIN sets s ON s.code = cp.set_label
+        LEFT JOIN card_counts cc ON cc.card_name =
+            REGEXP_REPLACE(REGEXP_REPLACE(cp.name, ' \\(.*\\)$', ''), ' - ', ' | ')
         WHERE cp.ext_rarity IS DISTINCT FROM 'Sealed'
           AND cp.variant = 'Standard'
           AND cp.market_price IS NOT NULL
@@ -6246,18 +6269,22 @@ def loan_catalog(premier_only: bool = Query(True)):
         ORDER BY cp.product_id, cp.snapshot_date DESC
     """)
 
+    rows.sort(key=lambda r: r["deck_count"] or 0, reverse=True)
+
     sets = sorted({r["set_label"] for r in rows if r["set_label"]})
     rarities = sorted({r["ext_rarity"] for r in rows if r["ext_rarity"]})
 
     snapshot = rows[0]["snapshot_date"].isoformat() if rows else None
     cards = [
         {
-            "productId":   r["product_id"],
-            "name":        r["name"],
-            "rarity":      r["ext_rarity"],
-            "set":         r["set_label"],
-            "lowestPrice": float(r["lowest_price"]) if r["lowest_price"] else None,
-            "marketPrice": float(r["market_price"]),
+            "productId":    r["product_id"],
+            "name":         r["name"],
+            "rarity":       r["ext_rarity"],
+            "set":          r["set_label"],
+            "lowestPrice":  float(r["lowest_price"]) if r["lowest_price"] else None,
+            "marketPrice":  float(r["market_price"]),
+            "deckCount":    r["deck_count"],
+            "inclusionRate": float(r["inclusion_rate"]) if r["inclusion_rate"] else 0.0,
             "snapshotDate": snapshot,
         }
         for r in rows

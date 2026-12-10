@@ -377,6 +377,37 @@ td {
   font-weight: 600;
 }
 
+.pop-bar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 80px;
+}
+
+.pop-bar-bg {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface2);
+  overflow: hidden;
+}
+
+.pop-bar-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width 0.2s;
+}
+
+.pop-pct {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text2);
+  white-space: nowrap;
+  min-width: 36px;
+  text-align: right;
+}
+
 /* ── Empty / loading states ───────────────────────────────── */
 .state-msg {
   text-align: center;
@@ -466,6 +497,7 @@ td {
   <select id="filter-rarity"><option value="">All rarities</option></select>
   <span class="filter-label">Sort</span>
   <select id="sort-by">
+    <option value="pop-desc">Popularity ↓</option>
     <option value="name-asc">Name A→Z</option>
     <option value="price-desc">Price ↓</option>
     <option value="price-asc">Price ↑</option>
@@ -495,6 +527,7 @@ td {
         <th>Card</th>
         <th class="hide-sm">Set</th>
         <th>Rarity</th>
+        <th>Popularity</th>
         <th class="r">Market Price</th>
         <th class="r">Weekly Fee</th>
       </tr>
@@ -557,6 +590,7 @@ async function loadCatalog() {
 
 function applyData(data) {
   allCards = data.cards;
+  maxDeckCount = Math.max(1, ...allCards.map(c => c.deckCount || 0));
 
   document.getElementById('stat-cards').textContent = data.total.toLocaleString();
   document.getElementById('stat-sets').textContent = data.filters.sets.length;
@@ -603,10 +637,13 @@ function getFiltered() {
   });
 }
 
+let maxDeckCount = 1;
+
 function getSorted(cards) {
   const sortKey = document.getElementById('sort-by').value;
   const copy = [...cards];
   copy.sort((a, b) => {
+    if (sortKey === 'pop-desc')   return (b.deckCount || 0) - (a.deckCount || 0);
     if (sortKey === 'name-asc')   return a.name.localeCompare(b.name);
     if (sortKey === 'price-desc') return (b.marketPrice || 0) - (a.marketPrice || 0);
     if (sortKey === 'price-asc')  return (a.marketPrice || 0) - (b.marketPrice || 0);
@@ -638,10 +675,17 @@ function renderTable() {
     const fee = c.marketPrice != null ? (c.marketPrice * LOAN_RATE_PCT / 100) : null;
     const tr = document.createElement('tr');
     tr.className = 'card-row';
+    const pct = c.deckCount ? (c.inclusionRate * 100).toFixed(1) : null;
+    const barW = c.deckCount ? Math.round(c.deckCount / maxDeckCount * 100) : 0;
     tr.innerHTML = `
       <td class="card-name">${esc(c.name)}</td>
       <td class="hide-sm"><span class="set-badge">${esc(c.set || '—')}</span></td>
       <td><div class="rarity-wrap"><span class="rarity-dot" style="background:${rarityColor(c.rarity)}"></span>${esc(c.rarity || '—')}</div></td>
+      <td>
+        ${pct !== null
+          ? `<div class="pop-bar-wrap"><div class="pop-bar-bg"><div class="pop-bar-fill" style="width:${barW}%"></div></div><span class="pop-pct">${pct}%</span></div>`
+          : '<span class="pop-pct" style="color:var(--surface2)">—</span>'}
+      </td>
       <td class="r price-val">${fmt(c.marketPrice)}</td>
       <td class="r fee-val">${fmt(fee)}</td>
     `;
