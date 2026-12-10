@@ -772,6 +772,7 @@ let selectedTypes    = new Set();
 let selectedRarities = new Set();
 let selectedCosts    = new Set();
 let sortCol = 'pop', sortDir = 'desc';
+let renderedCards = [];  // current sorted+filtered list, indexed by tr data-idx
 
 let currentUser = null;    // {email, isAdmin} or null
 let cartItems   = [];      // [{cardName, cardSet, rarity, marketPrice, dailyFee}]
@@ -1357,7 +1358,9 @@ function renderTable() {
   const inCart = inCartSet();
   const frag = document.createDocumentFragment();
 
-  for (const c of filtered) {
+  renderedCards = filtered;
+
+  filtered.forEach((c, idx) => {
     const blended = c.lowestPrice != null ? c.lowestPrice*0.6+c.marketPrice*0.4 : c.marketPrice;
     const fee = blended != null ? blended * LOAN_RATE_PCT / 100 : null;
     const pct  = c.deckCount ? (c.inclusionRate * 100).toFixed(1) : null;
@@ -1374,11 +1377,11 @@ function renderTable() {
       : '<span class="pop-pct" style="color:var(--surface2)">—</span>';
     const isInCart = inCart.has(c.name);
     const cartBtnHtml = `<button class="add-cart-btn${isInCart?' in-cart':''}"
-      onclick="event.stopPropagation();${isInCart?`removeFromCart(${JSON.stringify(c.name)})`:`addToCart(${JSON.stringify({name:c.name,set:c.set,rarity:c.rarity,marketPrice:c.marketPrice,lowestPrice:c.lowestPrice})})`}"
       title="${isInCart?'Remove from cart':'Add to cart'}">${isInCart?'✓ In Cart':'+ Add'}</button>`;
 
     const tr = document.createElement('tr');
     tr.className = 'card-row';
+    tr.dataset.idx = idx;
     tr.innerHTML = `
       <td class="card-name">${esc(c.name)}</td>
       <td class="c">${costHtml}</td>
@@ -1392,12 +1395,25 @@ function renderTable() {
       <td class="r fee-val">${fmt(fee)}</td>
       <td>${cartBtnHtml}</td>`;
     frag.appendChild(tr);
-  }
+  });
   tbody.innerHTML = '';
   tbody.appendChild(frag);
 }
 
 // ── Event listeners ────────────────────────────────────────
+
+// Delegated cart button clicks — avoids JSON-in-HTML-attribute issues
+document.getElementById('card-tbody').addEventListener('click', e => {
+  const btn = e.target.closest('.add-cart-btn');
+  if (!btn) return;
+  e.stopPropagation();
+  const tr = btn.closest('tr[data-idx]');
+  if (!tr) return;
+  const c = renderedCards[parseInt(tr.dataset.idx)];
+  if (!c) return;
+  if (btn.classList.contains('in-cart')) removeFromCart(c.name);
+  else addToCart(c);
+});
 
 document.getElementById('search').addEventListener('input', renderTable);
 document.getElementById('filter-min-price').addEventListener('change', renderTable);
