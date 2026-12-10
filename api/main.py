@@ -15,13 +15,10 @@ import json
 import os
 import re
 import secrets
-import smtplib
 import time as _time
 import traceback
 from collections import defaultdict
 from datetime import datetime, timedelta
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
 from pathlib import Path
 from typing import Optional
 
@@ -6352,26 +6349,24 @@ def loan_catalog(premier_only: bool = Query(True)):
 
 LOAN_ADMINS = {"alecneukirch@gmail.com", "jakesgregg@gmail.com"}
 
-_SMTP_HOST = os.getenv("SMTP_HOST", "smtp-relay.brevo.com")
-_SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
-_SMTP_USER = os.getenv("SMTP_USER", "")
-_SMTP_PASS = os.getenv("SMTP_PASS", "")
-_SMTP_FROM = os.getenv("SMTP_FROM", "files@swu.guru")
+_BREVO_API_KEY = os.getenv("BREVO_API_KEY", "")
+_LOAN_FROM_EMAIL = os.getenv("SMTP_FROM", "files@swu.guru")
 
 
 def _loan_send_email(to: str, subject: str, html: str, text: str = ""):
-    msg = MIMEMultipart("alternative")
-    msg["Subject"] = subject
-    msg["From"]    = f"SWU Loans <{_SMTP_FROM}>"
-    msg["To"]      = to
-    if text:
-        msg.attach(MIMEText(text, "plain"))
-    msg.attach(MIMEText(html, "html"))
-    with smtplib.SMTP(_SMTP_HOST, _SMTP_PORT) as s:
-        s.ehlo()
-        s.starttls()
-        s.login(_SMTP_USER, _SMTP_PASS)
-        s.sendmail(_SMTP_FROM, to, msg.as_string())
+    resp = httpx.post(
+        "https://api.brevo.com/v3/smtp/email",
+        headers={"api-key": _BREVO_API_KEY, "Content-Type": "application/json"},
+        json={
+            "sender":      {"name": "SWU Loans", "email": _LOAN_FROM_EMAIL},
+            "to":          [{"email": to}],
+            "subject":     subject,
+            "htmlContent": html,
+            "textContent": text or subject,
+        },
+        timeout=10,
+    )
+    resp.raise_for_status()
 
 
 def _loan_session_email(request: Request) -> str | None:
