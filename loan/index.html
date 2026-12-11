@@ -1346,14 +1346,15 @@ function renderTable() {
     const inCartQty = cartItem?.quantity || 0;
     const avail = c.availableQty ?? 0;
     const pendingQty = rowQty.get(c.name) || 0;
+    const maxPending = Math.max(0, Math.min(avail, 3) - inCartQty);
+    const noStock = avail === 0 || maxPending === 0;
     const availHtml = avail > 0
       ? `<span style="font-family:var(--mono);font-size:13px">${avail}</span>`
       : `<span style="font-family:var(--mono);font-size:12px;color:var(--red)">0</span>`;
-    const noStock = avail === 0;
     const qtyCtrlHtml = `<div class="row-qty-ctrl">
       <button class="row-qty-btn" data-action="row-dec"${pendingQty===0||noStock?' disabled':''}>−</button>
       <span class="row-qty-num">${pendingQty}</span>
-      <button class="row-qty-btn" data-action="row-inc"${pendingQty>=avail||noStock?' disabled':''}>+</button>
+      <button class="row-qty-btn" data-action="row-inc"${pendingQty>=maxPending||noStock?' disabled':''}>+</button>
     </div>`;
     const cartBtnHtml = `<button class="add-cart-btn${inCartQty?' in-cart':''}" data-action="row-add"${pendingQty===0||noStock?' disabled':''}>${inCartQty?`✓ ${inCartQty>1?inCartQty+'× ':''}In Cart`:'+ Add'}</button>`;
 
@@ -1395,22 +1396,24 @@ document.getElementById('card-tbody').addEventListener('click', async e => {
 
   if (action === 'row-inc') {
     const cur = rowQty.get(c.name) || 0;
-    const avail = c.availableQty ?? 0;
-    if (cur >= avail) return;
+    const inCart = cartItems.find(i => i.cardName === c.name)?.quantity || 0;
+    const maxPending = Math.max(0, Math.min(c.availableQty ?? 0, 3) - inCart);
+    if (cur >= maxPending) return;
     rowQty.set(c.name, cur + 1);
     tr.querySelector('.row-qty-num').textContent = cur + 1;
     tr.querySelector('[data-action="row-add"]').disabled = false;
     tr.querySelector('[data-action="row-dec"]').disabled = false;
-    if (cur + 1 >= avail) tr.querySelector('[data-action="row-inc"]').disabled = true;
+    if (cur + 1 >= maxPending) tr.querySelector('[data-action="row-inc"]').disabled = true;
   } else if (action === 'row-dec') {
     const cur = rowQty.get(c.name) || 0;
     if (cur > 0) {
-      const avail = c.availableQty ?? 0;
+      const inCart = cartItems.find(i => i.cardName === c.name)?.quantity || 0;
+      const maxPending = Math.max(0, Math.min(c.availableQty ?? 0, 3) - inCart);
       rowQty.set(c.name, cur - 1);
       tr.querySelector('.row-qty-num').textContent = cur - 1;
       if (cur - 1 === 0) tr.querySelector('[data-action="row-add"]').disabled = true;
       tr.querySelector('[data-action="row-dec"]').disabled = cur - 1 === 0;
-      if (cur - 1 < avail) tr.querySelector('[data-action="row-inc"]').disabled = false;
+      if (cur - 1 < maxPending) tr.querySelector('[data-action="row-inc"]').disabled = false;
     }
   } else if (action === 'row-add') {
     if (!currentUser) { openLoginModal(); return; }

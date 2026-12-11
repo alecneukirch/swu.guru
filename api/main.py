@@ -6508,14 +6508,14 @@ def loan_cart_add(body: dict, request: Request):
     name = (body.get("cardName") or "").strip()
     if not name:
         raise HTTPException(400, "cardName required")
-    qty = max(1, int(body.get("quantity") or 1))
+    qty = max(1, min(int(body.get("quantity") or 1), 3))
     db.execute(
         """INSERT INTO loan_cart_items(email, card_name, card_set, rarity, market_price, daily_fee, quantity)
            VALUES (%s, %s, %s, %s, %s, %s, %s)
            ON CONFLICT (email, card_name) DO UPDATE
              SET market_price = EXCLUDED.market_price,
                  daily_fee    = EXCLUDED.daily_fee,
-                 quantity     = loan_cart_items.quantity + EXCLUDED.quantity""",
+                 quantity     = LEAST(loan_cart_items.quantity + EXCLUDED.quantity, 3)""",
         [email, name, body.get("cardSet"), body.get("rarity"),
          body.get("marketPrice"), body.get("dailyFee"), qty],
     )
