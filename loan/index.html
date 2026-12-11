@@ -672,6 +672,7 @@ td { padding: 8px 10px; vertical-align: middle; }
         <th class="r sortable hide-sm" data-col="lowest">Lowest<span class="sort-ind"></span></th>
         <th class="r sortable" data-col="market">Market<span class="sort-ind"></span></th>
         <th class="r sortable" data-col="fee">Daily Fee<span class="sort-ind"></span></th>
+        <th class="c hide-sm" style="width:60px">Avail</th>
         <th class="c" style="width:76px">Qty</th>
         <th style="width:90px"></th>
       </tr>
@@ -1343,13 +1344,18 @@ function renderTable() {
       : '<span class="pop-pct" style="color:var(--surface2)">—</span>';
     const cartItem = cartItems.find(i => i.cardName === c.name);
     const inCartQty = cartItem?.quantity || 0;
+    const avail = c.availableQty ?? 0;
     const pendingQty = rowQty.get(c.name) || 0;
+    const availHtml = avail > 0
+      ? `<span style="font-family:var(--mono);font-size:13px">${avail}</span>`
+      : `<span style="font-family:var(--mono);font-size:12px;color:var(--red)">0</span>`;
+    const noStock = avail === 0;
     const qtyCtrlHtml = `<div class="row-qty-ctrl">
-      <button class="row-qty-btn" data-action="row-dec">−</button>
+      <button class="row-qty-btn" data-action="row-dec"${pendingQty===0||noStock?' disabled':''}>−</button>
       <span class="row-qty-num">${pendingQty}</span>
-      <button class="row-qty-btn" data-action="row-inc">+</button>
+      <button class="row-qty-btn" data-action="row-inc"${pendingQty>=avail||noStock?' disabled':''}>+</button>
     </div>`;
-    const cartBtnHtml = `<button class="add-cart-btn${inCartQty?' in-cart':''}" data-action="row-add"${pendingQty===0?' disabled':''}>${inCartQty?`✓ ${inCartQty>1?inCartQty+'× ':''}In Cart`:'+ Add'}</button>`;
+    const cartBtnHtml = `<button class="add-cart-btn${inCartQty?' in-cart':''}" data-action="row-add"${pendingQty===0||noStock?' disabled':''}>${inCartQty?`✓ ${inCartQty>1?inCartQty+'× ':''}In Cart`:'+ Add'}</button>`;
 
     const tr = document.createElement('tr');
     tr.className = 'card-row';
@@ -1365,6 +1371,7 @@ function renderTable() {
       <td class="r price-val hide-sm">${fmt(c.lowestPrice)}</td>
       <td class="r price-val">${fmt(c.marketPrice)}</td>
       <td class="r fee-val">${fmt(fee)}</td>
+      <td class="c hide-sm">${availHtml}</td>
       <td class="c">${qtyCtrlHtml}</td>
       <td>${cartBtnHtml}</td>`;
     frag.appendChild(tr);
@@ -1388,15 +1395,22 @@ document.getElementById('card-tbody').addEventListener('click', async e => {
 
   if (action === 'row-inc') {
     const cur = rowQty.get(c.name) || 0;
+    const avail = c.availableQty ?? 0;
+    if (cur >= avail) return;
     rowQty.set(c.name, cur + 1);
     tr.querySelector('.row-qty-num').textContent = cur + 1;
     tr.querySelector('[data-action="row-add"]').disabled = false;
+    tr.querySelector('[data-action="row-dec"]').disabled = false;
+    if (cur + 1 >= avail) tr.querySelector('[data-action="row-inc"]').disabled = true;
   } else if (action === 'row-dec') {
     const cur = rowQty.get(c.name) || 0;
     if (cur > 0) {
+      const avail = c.availableQty ?? 0;
       rowQty.set(c.name, cur - 1);
       tr.querySelector('.row-qty-num').textContent = cur - 1;
       if (cur - 1 === 0) tr.querySelector('[data-action="row-add"]').disabled = true;
+      tr.querySelector('[data-action="row-dec"]').disabled = cur - 1 === 0;
+      if (cur - 1 < avail) tr.querySelector('[data-action="row-inc"]').disabled = false;
     }
   } else if (action === 'row-add') {
     if (!currentUser) { openLoginModal(); return; }

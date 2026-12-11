@@ -6280,7 +6280,8 @@ def loan_catalog(premier_only: bool = Query(True)):
                  ELSE 0::numeric END AS inclusion_rate,
             cd.type,
             cd.cost,
-            cd.aspects
+            cd.aspects,
+            GREATEST(0, COALESCE(li.quantity, 0)) AS available_qty
         FROM card_prices cp
         CROSS JOIN total_decks td
         LEFT JOIN sets s ON s.code = cp.set_label
@@ -6295,6 +6296,7 @@ def loan_catalog(premier_only: bool = Query(True)):
         ) cd ON
             cd.name = SPLIT_PART(REGEXP_REPLACE(cp.name, ' \\(.*\\)$', ''), ' - ', 1)
             AND COALESCE(cd.subtitle,'') = SPLIT_PART(REGEXP_REPLACE(cp.name, ' \\(.*\\)$', ''), ' - ', 2)
+        LEFT JOIN loan_inventory li ON li.card_name = cp.name
         WHERE cp.ext_rarity IS DISTINCT FROM 'Sealed'
           AND cp.variant = 'Standard'
           AND cp.market_price IS NOT NULL
@@ -6330,6 +6332,7 @@ def loan_catalog(premier_only: bool = Query(True)):
             "type":         r["type"],
             "cost":         r["cost"],
             "aspects":      list(r["aspects"]) if r["aspects"] else [],
+            "availableQty": int(r["available_qty"]),
             "snapshotDate": snapshot,
         }
         for r in rows
@@ -6409,14 +6412,14 @@ def loan_auth_request_link(body: dict, request: Request):
     host = request.headers.get("host", "loan.swu.guru")
     verify_url = f"https://{host}/api/loan/auth/verify?token={token}"
     html = f"""
-    <div style="background:#f4f4f4;padding:32px 16px;font-family:sans-serif">
-      <div style="max-width:480px;margin:0 auto;background:#ffffff;border:2px solid #f0b429;
+    <div style="background:#1a1a1a;padding:32px 16px;font-family:sans-serif">
+      <div style="max-width:480px;margin:0 auto;background:#1e1e1e;border:2px solid #f0b429;
                   border-radius:10px;padding:36px 32px">
         <h2 style="color:#f0b429;font-family:sans-serif;margin:0 0 10px">SWU // LOANS</h2>
-        <p style="color:#374151;margin:0 0 28px;font-size:15px">Click below to sign in. This link expires in 15 minutes.</p>
+        <p style="color:#e5e7eb;margin:0 0 28px;font-size:15px">Click below to sign in. This link expires in 15 minutes.</p>
         <a href="{verify_url}" style="display:inline-block;background:#f0b429;color:#000;font-weight:700;
            padding:13px 30px;border-radius:6px;text-decoration:none;font-size:15px">Sign In</a>
-        <p style="color:#9ca3af;font-size:12px;margin:28px 0 0">If you didn't request this, ignore this email.</p>
+        <p style="color:#6b7280;font-size:12px;margin:28px 0 0">If you didn't request this, ignore this email.</p>
       </div>
     </div>"""
     text = f"Sign in to SWU Loans:\n\n{verify_url}\n\nExpires in 15 minutes."
@@ -6591,13 +6594,13 @@ def loan_orders_submit(body: dict, request: Request):
     total_cards = sum(i["quantity"] for i in cart)
     items_li = "".join(f"<li>{i['card_name']} ×{i['quantity']}</li>" for i in cart)
     notif_html = f"""
-    <div style="background:#f4f4f4;padding:32px 16px;font-family:sans-serif">
-      <div style="max-width:480px;margin:0 auto;background:#ffffff;border:2px solid #f0b429;
+    <div style="background:#1a1a1a;padding:32px 16px;font-family:sans-serif">
+      <div style="max-width:480px;margin:0 auto;background:#1e1e1e;border:2px solid #f0b429;
                   border-radius:10px;padding:36px 32px">
         <h2 style="color:#f0b429;margin:0 0 16px">New Loan Request #{oid}</h2>
-        <p style="margin:0 0 6px;color:#374151"><strong>From:</strong> {email}</p>
-        <p style="margin:0 0 12px;color:#374151"><strong>{total_cards} card(s) across {len(cart)} unique title(s):</strong></p>
-        <ul style="margin:0 0 24px;padding-left:20px;color:#374151">{items_li}</ul>
+        <p style="margin:0 0 6px;color:#e5e7eb"><strong style="color:#f1f1f1">From:</strong> {email}</p>
+        <p style="margin:0 0 12px;color:#e5e7eb"><strong style="color:#f1f1f1">{total_cards} card(s) across {len(cart)} unique title(s):</strong></p>
+        <ul style="margin:0 0 24px;padding-left:20px;color:#d1d5db">{items_li}</ul>
         <a href="https://loan.swu.guru/admin"
            style="display:inline-block;background:#f0b429;color:#000;padding:11px 24px;
                   border-radius:6px;text-decoration:none;font-weight:700;font-size:14px">
