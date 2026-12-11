@@ -288,16 +288,25 @@ td { padding: 8px 10px; vertical-align: middle; }
 .pop-bar-fill { height: 100%; border-radius: 2px; background: var(--accent); }
 .pop-pct { font-family: var(--mono); font-size: 11px; color: var(--text2); white-space: nowrap; min-width: 32px; text-align: right; }
 
+/* Row qty picker */
+.row-qty-ctrl { display:flex; align-items:center; gap:3px; justify-content:center; }
+.row-qty-btn {
+  width:20px; height:20px; border-radius:3px; border:1px solid var(--border2);
+  background:var(--surface); color:var(--text2); font-size:14px; line-height:1;
+  cursor:pointer; padding:0; display:flex; align-items:center; justify-content:center;
+}
+.row-qty-btn:hover { border-color:var(--gold); color:var(--gold); }
+.row-qty-num { min-width:16px; text-align:center; font-size:13px; font-family:var(--mono); }
+
 /* Add to cart button */
 .add-cart-btn {
-  opacity: 0; transition: opacity 0.12s;
   background: var(--surface2); border: 1px solid var(--border2);
-  color: var(--text2); border-radius: 4px; padding: 3px 8px;
+  color: var(--text2); border-radius: 4px; padding: 4px 10px;
   font-size: 11px; cursor: pointer; white-space: nowrap;
 }
-tr.card-row:hover .add-cart-btn { opacity: 1; }
-.add-cart-btn:hover { border-color: var(--gold); color: var(--gold); }
-.add-cart-btn.in-cart { opacity: 1; border-color: var(--green); color: var(--green); }
+.add-cart-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.add-cart-btn:not(:disabled):hover { border-color: var(--gold); color: var(--gold); }
+.add-cart-btn.in-cart { border-color: var(--green); color: var(--green); }
 
 /* ── States ───────────────────────────────────────────────── */
 .state-msg { text-align: center; padding: 80px 24px; color: var(--text2); font-size: 15px; }
@@ -598,7 +607,7 @@ tr.card-row:hover .add-cart-btn { opacity: 1; }
 <div class="how-bar">
   <div class="how-step"><div class="how-num">1</div><span>Add cards to your cart below</span></div>
   <div class="how-step"><div class="how-num">2</div><span>Sign in and submit a request</span></div>
-  <div class="how-step"><div class="how-num">3</div><span>Pay <strong>1%</strong> of blended value per day · card ships next day</span></div>
+  <div class="how-step"><div class="how-num">3</div><span>Pay <strong>1%</strong> of blended (Porgdepot low + market) or <strong>1.5%</strong> of market if no low price available · per day</span></div>
   <div class="how-contact">
     <a class="btn btn-gold" href="mailto:alecneukirch@gmail.com?subject=SWU Card Loan Request">Contact Us</a>
   </div>
@@ -663,7 +672,8 @@ tr.card-row:hover .add-cart-btn { opacity: 1; }
         <th class="r sortable hide-sm" data-col="lowest">Lowest<span class="sort-ind"></span></th>
         <th class="r sortable" data-col="market">Market<span class="sort-ind"></span></th>
         <th class="r sortable" data-col="fee">Daily Fee<span class="sort-ind"></span></th>
-        <th style="width:90px"></th><!-- add to cart -->
+        <th class="c" style="width:76px">Qty</th>
+        <th style="width:90px"></th>
       </tr>
     </thead>
     <tbody id="card-tbody"></tbody>
@@ -754,7 +764,11 @@ tr.card-row:hover .add-cart-btn { opacity: 1; }
 <div class="toast" id="toast"></div>
 
 <script>
-const LOAN_RATE_PCT = 1;
+function calcFee(marketPrice, lowestPrice) {
+  if (marketPrice == null) return null;
+  if (lowestPrice != null) return (lowestPrice * 0.6 + marketPrice * 0.4) * 0.01;
+  return marketPrice * 0.015;
+}
 
 const SET_COLORS = {
   SOR: '#e10600', SHD: '#3b3fb6', TWI: '#7c2529', JTL: '#f2a900',
@@ -805,6 +819,7 @@ let renderedCards = [];  // current sorted+filtered list, indexed by tr data-idx
 
 let currentUser = null;    // {email, isAdmin} or null
 let cartItems   = [];      // [{cardName, cardSet, rarity, marketPrice, dailyFee, quantity}]
+const rowQty    = new Map(); // pending qty per cardName in catalog rows
 
 // ── Auth ───────────────────────────────────────────────────
 
@@ -914,18 +929,12 @@ function updateCartBadge() {
   badge.style.display = total ? '' : 'none';
 }
 
-async function addToCart(card) {
+async function addNToCart(card, qty) {
   if (!currentUser) { openLoginModal(); return; }
-  const blended = card.lowestPrice != null
-    ? card.lowestPrice * 0.6 + card.marketPrice * 0.4
-    : card.marketPrice;
-  const fee = blended != null ? blended * LOAN_RATE_PCT / 100 : null;
+  const fee = calcFee(card.marketPrice, card.lowestPrice);
   const item = {
-    cardName: card.name,
-    cardSet: card.set,
-    rarity: card.rarity,
-    marketPrice: card.marketPrice,
-    dailyFee: fee,
+    cardName: card.name, cardSet: card.set, rarity: card.rarity,
+    marketPrice: card.marketPrice, dailyFee: fee, quantity: qty,
   };
   await fetch('/api/loan/cart', {
     method: 'POST', headers: {'Content-Type':'application/json'},
@@ -933,14 +942,14 @@ async function addToCart(card) {
   });
   const existing = cartItems.find(i => i.cardName === card.name);
   if (existing) {
-    existing.quantity = (existing.quantity || 1) + 1;
+    existing.quantity = (existing.quantity || 0) + qty;
+    existing.dailyFee = fee;
   } else {
-    cartItems.push({...item, quantity: 1});
+    cartItems.push({...item});
   }
   updateCartBadge();
   renderCartDrawer();
-  renderTable();
-  showToast(`Added: ${card.name}`);
+  showToast(`Added ${qty}× ${card.name}`);
 }
 
 async function updateCartQty(cardName, newQty) {
@@ -953,7 +962,6 @@ async function updateCartQty(cardName, newQty) {
   if (item) item.quantity = newQty;
   updateCartBadge();
   renderCartDrawer();
-  renderTable();
 }
 
 async function removeFromCart(cardName) {
@@ -1320,8 +1328,7 @@ function renderTable() {
   renderedCards = filtered;
 
   filtered.forEach((c, idx) => {
-    const blended = c.lowestPrice != null ? c.lowestPrice*0.6+c.marketPrice*0.4 : c.marketPrice;
-    const fee = blended != null ? blended * LOAN_RATE_PCT / 100 : null;
+    const fee = calcFee(c.marketPrice, c.lowestPrice);
     const pct  = c.deckCount ? (c.inclusionRate * 100).toFixed(1) : null;
     const barW = c.deckCount ? Math.round(c.deckCount / maxDeckCount * 100) : 0;
     const setColor = SET_COLORS[c.set] || '#9ca3af';
@@ -1335,10 +1342,14 @@ function renderTable() {
       ? `<div class="pop-bar-wrap"><div class="pop-bar-bg"><div class="pop-bar-fill" style="width:${barW}%"></div></div><span class="pop-pct">${pct}%</span></div>`
       : '<span class="pop-pct" style="color:var(--surface2)">—</span>';
     const cartItem = cartItems.find(i => i.cardName === c.name);
-    const isInCart = !!cartItem;
-    const qty = cartItem?.quantity || 1;
-    const cartBtnHtml = `<button class="add-cart-btn${isInCart?' in-cart':''}"
-      title="${isInCart?'Add another copy':'Add to cart'}">${isInCart?`✓ ${qty>1?qty+'× ':''}In Cart`:'+ Add'}</button>`;
+    const inCartQty = cartItem?.quantity || 0;
+    const pendingQty = rowQty.get(c.name) || 0;
+    const qtyCtrlHtml = `<div class="row-qty-ctrl">
+      <button class="row-qty-btn" data-action="row-dec">−</button>
+      <span class="row-qty-num">${pendingQty}</span>
+      <button class="row-qty-btn" data-action="row-inc">+</button>
+    </div>`;
+    const cartBtnHtml = `<button class="add-cart-btn${inCartQty?' in-cart':''}" data-action="row-add"${pendingQty===0?' disabled':''}>${inCartQty?`✓ ${inCartQty>1?inCartQty+'× ':''}In Cart`:'+ Add'}</button>`;
 
     const tr = document.createElement('tr');
     tr.className = 'card-row';
@@ -1354,6 +1365,7 @@ function renderTable() {
       <td class="r price-val hide-sm">${fmt(c.lowestPrice)}</td>
       <td class="r price-val">${fmt(c.marketPrice)}</td>
       <td class="r fee-val">${fmt(fee)}</td>
+      <td class="c">${qtyCtrlHtml}</td>
       <td>${cartBtnHtml}</td>`;
     frag.appendChild(tr);
   });
@@ -1363,17 +1375,43 @@ function renderTable() {
 
 // ── Event listeners ────────────────────────────────────────
 
-// Delegated cart button clicks — avoids JSON-in-HTML-attribute issues
-document.getElementById('card-tbody').addEventListener('click', e => {
-  const btn = e.target.closest('.add-cart-btn');
+// Delegated catalog row controls
+document.getElementById('card-tbody').addEventListener('click', async e => {
+  const btn = e.target.closest('[data-action]');
   if (!btn) return;
   e.stopPropagation();
   const tr = btn.closest('tr[data-idx]');
   if (!tr) return;
   const c = renderedCards[parseInt(tr.dataset.idx)];
   if (!c) return;
-  if (btn.classList.contains('in-cart')) addToCart(c);
-  else addToCart(c);
+  const action = btn.dataset.action;
+
+  if (action === 'row-inc') {
+    const cur = rowQty.get(c.name) || 0;
+    rowQty.set(c.name, cur + 1);
+    tr.querySelector('.row-qty-num').textContent = cur + 1;
+    tr.querySelector('[data-action="row-add"]').disabled = false;
+  } else if (action === 'row-dec') {
+    const cur = rowQty.get(c.name) || 0;
+    if (cur > 0) {
+      rowQty.set(c.name, cur - 1);
+      tr.querySelector('.row-qty-num').textContent = cur - 1;
+      if (cur - 1 === 0) tr.querySelector('[data-action="row-add"]').disabled = true;
+    }
+  } else if (action === 'row-add') {
+    if (!currentUser) { openLoginModal(); return; }
+    const qty = rowQty.get(c.name) || 0;
+    if (qty < 1) return;
+    await addNToCart(c, qty);
+    rowQty.delete(c.name);
+    tr.querySelector('.row-qty-num').textContent = '0';
+    const addBtn = tr.querySelector('[data-action="row-add"]');
+    addBtn.disabled = true;
+    const ci = cartItems.find(i => i.cardName === c.name);
+    const inQty = ci?.quantity || 0;
+    addBtn.textContent = inQty ? (inQty > 1 ? `✓ ${inQty}× In Cart` : '✓ In Cart') : '+ Add';
+    addBtn.className = `add-cart-btn${inQty ? ' in-cart' : ''}`;
+  }
 });
 
 // Delegated cart drawer controls

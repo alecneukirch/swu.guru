@@ -6409,12 +6409,15 @@ def loan_auth_request_link(body: dict, request: Request):
     host = request.headers.get("host", "loan.swu.guru")
     verify_url = f"https://{host}/api/loan/auth/verify?token={token}"
     html = f"""
-    <div style="font-family:sans-serif;max-width:500px;margin:0 auto;padding:24px">
-      <h2 style="color:#f0b429;font-family:sans-serif;margin-bottom:8px">SWU // LOANS</h2>
-      <p style="color:#374151;margin-bottom:24px">Click below to sign in. This link expires in 15 minutes.</p>
-      <a href="{verify_url}" style="display:inline-block;background:#f0b429;color:#000;font-weight:700;
-         padding:12px 28px;border-radius:6px;text-decoration:none;font-size:15px">Sign In</a>
-      <p style="color:#9ca3af;font-size:12px;margin-top:24px">If you didn't request this, ignore this email.</p>
+    <div style="background:#f4f4f4;padding:32px 16px;font-family:sans-serif">
+      <div style="max-width:480px;margin:0 auto;background:#ffffff;border:2px solid #f0b429;
+                  border-radius:10px;padding:36px 32px">
+        <h2 style="color:#f0b429;font-family:sans-serif;margin:0 0 10px">SWU // LOANS</h2>
+        <p style="color:#374151;margin:0 0 28px;font-size:15px">Click below to sign in. This link expires in 15 minutes.</p>
+        <a href="{verify_url}" style="display:inline-block;background:#f0b429;color:#000;font-weight:700;
+           padding:13px 30px;border-radius:6px;text-decoration:none;font-size:15px">Sign In</a>
+        <p style="color:#9ca3af;font-size:12px;margin:28px 0 0">If you didn't request this, ignore this email.</p>
+      </div>
     </div>"""
     text = f"Sign in to SWU Loans:\n\n{verify_url}\n\nExpires in 15 minutes."
 
@@ -6502,15 +6505,16 @@ def loan_cart_add(body: dict, request: Request):
     name = (body.get("cardName") or "").strip()
     if not name:
         raise HTTPException(400, "cardName required")
+    qty = max(1, int(body.get("quantity") or 1))
     db.execute(
         """INSERT INTO loan_cart_items(email, card_name, card_set, rarity, market_price, daily_fee, quantity)
-           VALUES (%s, %s, %s, %s, %s, %s, 1)
+           VALUES (%s, %s, %s, %s, %s, %s, %s)
            ON CONFLICT (email, card_name) DO UPDATE
              SET market_price = EXCLUDED.market_price,
                  daily_fee    = EXCLUDED.daily_fee,
-                 quantity     = loan_cart_items.quantity + 1""",
+                 quantity     = loan_cart_items.quantity + EXCLUDED.quantity""",
         [email, name, body.get("cardSet"), body.get("rarity"),
-         body.get("marketPrice"), body.get("dailyFee")],
+         body.get("marketPrice"), body.get("dailyFee"), qty],
     )
     return {"ok": True}
 
