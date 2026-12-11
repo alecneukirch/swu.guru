@@ -6478,7 +6478,7 @@ def loan_cart_get(request: Request):
     if not email:
         raise HTTPException(401, "Not authenticated")
     rows = db.fetchall(
-        "SELECT card_name, card_set, rarity, market_price, daily_fee FROM loan_cart_items WHERE email = %s ORDER BY added_at",
+        "SELECT card_name, card_set, rarity, market_price, daily_fee, quantity FROM loan_cart_items WHERE email = %s ORDER BY added_at",
         [email],
     )
     return [
@@ -6488,6 +6488,7 @@ def loan_cart_get(request: Request):
             "rarity":      r["rarity"],
             "marketPrice": float(r["market_price"]) if r["market_price"] else None,
             "dailyFee":    float(r["daily_fee"])    if r["daily_fee"]    else None,
+            "quantity":    r["quantity"],
         }
         for r in rows
     ]
@@ -6502,14 +6503,31 @@ def loan_cart_add(body: dict, request: Request):
     if not name:
         raise HTTPException(400, "cardName required")
     db.execute(
-        """INSERT INTO loan_cart_items(email, card_name, card_set, rarity, market_price, daily_fee)
-           VALUES (%s, %s, %s, %s, %s, %s)
+        """INSERT INTO loan_cart_items(email, card_name, card_set, rarity, market_price, daily_fee, quantity)
+           VALUES (%s, %s, %s, %s, %s, %s, 1)
            ON CONFLICT (email, card_name) DO UPDATE
              SET market_price = EXCLUDED.market_price,
-                 daily_fee    = EXCLUDED.daily_fee""",
+                 daily_fee    = EXCLUDED.daily_fee,
+                 quantity     = loan_cart_items.quantity + 1""",
         [email, name, body.get("cardSet"), body.get("rarity"),
          body.get("marketPrice"), body.get("dailyFee")],
     )
+    return {"ok": True}
+
+
+@app.patch("/api/loan/cart/{card_name:path}")
+def loan_cart_update_qty(card_name: str, body: dict, request: Request):
+    email = _loan_session_email(request)
+    if not email:
+        raise HTTPException(401, "Not authenticated")
+    qty = int(body.get("quantity", 1))
+    if qty <= 0:
+        db.execute("DELETE FROM loan_cart_items WHERE email = %s AND card_name = %s", [email, card_name])
+    else:
+        db.execute(
+            "UPDATE loan_cart_items SET quantity = %s WHERE email = %s AND card_name = %s",
+            [qty, email, card_name],
+        )
     return {"ok": True}
 
 
@@ -6543,7 +6561,7 @@ def loan_orders_submit(body: dict, request: Request):
         raise HTTPException(401, "Not authenticated")
 
     cart = db.fetchall(
-        "SELECT card_name, card_set, rarity, market_price, daily_fee FROM loan_cart_items WHERE email = %s",
+        "SELECT card_name, card_set, rarity, market_price, daily_fee, quantity FROM loan_cart_items WHERE email = %s",
         [email],
     )
     if not cart:
@@ -6558,23 +6576,24 @@ def loan_orders_submit(body: dict, request: Request):
 
     for item in cart:
         db.execute(
-            """INSERT INTO loan_order_items(order_id, card_name, card_set, rarity, market_price, daily_fee)
-               VALUES (%s, %s, %s, %s, %s, %s)""",
+            """INSERT INTO loan_order_items(order_id, card_name, card_set, rarity, market_price, daily_fee, quantity)
+               VALUES (%s, %s, %s, %s, %s, %s, %s)""",
             [oid, item["card_name"], item["card_set"], item["rarity"],
-             item["market_price"], item["daily_fee"]],
+             item["market_price"], item["daily_fee"], item["quantity"]],
         )
 
     db.execute("DELETE FROM loan_cart_items WHERE email = %s", [email])
 
-    items_li = "".join(f"<li>{i['card_name']}</li>" for i in cart)
+    total_cards = sum(i["quantity"] for i in cart)
+    items_li = "".join(f"<li>{i['card_name']} ×{i['quantity']}</li>" for i in cart)
     notif_html = f"""
     <div style="font-family:sans-serif;max-width:500px">
       <h2 style="color:#f0b429">New Loan Request #{oid}</h2>
       <p><strong>From:</strong> {email}</p>
-      <p><strong>{len(cart)} card(s):</strong></p>
+      <p><strong>{total_cards} card(s) across {len(cart)} unique title(s):</strong></p>
       <ul>{items_li}</ul>
       <p style="margin-top:16px">
-        <a href="https://loan.swu.guru/?admin=1"
+        <a href="https://loan.swu.guru/admin"
            style="background:#f0b429;color:#000;padding:8px 18px;border-radius:5px;text-decoration:none;font-weight:700">
           View in Admin
         </a>
@@ -6674,7 +6693,7 @@ def _loan_format_orders(orders: list, include_email: bool = False) -> list:
     result = []
     for o in orders:
         items = db.fetchall(
-            "SELECT card_name, card_set, rarity, market_price, daily_fee FROM loan_order_items WHERE order_id = %s ORDER BY id",
+            "SELECT card_name, card_set, rarity, market_price, daily_fee, quantity FROM loan_order_items WHERE order_id = %s ORDER BY id",
             [o["id"]],
         )
         entry = {
@@ -6690,6 +6709,7 @@ def _loan_format_orders(orders: list, include_email: bool = False) -> list:
                     "cardName":    i["card_name"],
                     "cardSet":     i["card_set"],
                     "rarity":      i["rarity"],
+                    "quantity":    i["quantity"],
                     "marketPrice": float(i["market_price"]) if i["market_price"] else None,
                     "dailyFee":    float(i["daily_fee"])    if i["daily_fee"]    else None,
                 }
@@ -6806,4 +6826,12 @@ def loan_admin_inventory_upload(body: dict, request: Request):
         )
 
     return {"ok": True, "processed": len(rows)}
+
+
+@app.get("/admin")
+def loan_admin_page(request: Request):
+    host = request.headers.get("host", "")
+    if not host.startswith("loan."):
+        raise HTTPException(404)
+    return FileResponse(LOAN_DIR / "admin.html")
 

@@ -386,6 +386,14 @@ tr.card-row:hover .add-cart-btn { opacity: 1; }
   font-size: 16px; padding: 2px; line-height: 1; flex-shrink: 0;
 }
 .cart-remove:hover { color: var(--red); }
+.cart-qty-ctrl { display:flex; align-items:center; gap:4px; flex-shrink:0; }
+.qty-btn {
+  width:22px; height:22px; border-radius:4px; border:1px solid var(--border2);
+  background:var(--surface); color:var(--text2); font-size:15px; line-height:1;
+  cursor:pointer; padding:0; display:flex; align-items:center; justify-content:center;
+}
+.qty-btn:hover { border-color:var(--gold); color:var(--gold); }
+.qty-num { min-width:20px; text-align:center; font-size:13px; font-family:var(--mono); }
 .drawer-footer {
   padding: 16px 20px; border-top: 1px solid var(--border2);
   background: var(--bg2);
@@ -560,7 +568,7 @@ tr.card-row:hover .add-cart-btn { opacity: 1; }
       </button>
       <div class="user-menu" id="user-menu">
         <button class="user-menu-item" onclick="showOrdersPanel(); closeUserMenu()">My Orders</button>
-        <button class="user-menu-item admin-item" id="admin-menu-item" style="display:none" onclick="showAdminPanel(); closeUserMenu()">Admin</button>
+        <a class="user-menu-item admin-item" id="admin-menu-item" style="display:none" href="/admin">Admin</a>
         <button class="user-menu-item" onclick="doLogout()">Sign Out</button>
       </div>
     </div>
@@ -669,82 +677,6 @@ tr.card-row:hover .add-cart-btn { opacity: 1; }
     <button class="panel-close" onclick="hideOrdersPanel()">← Back to catalog</button>
   </div>
   <div id="orders-list"><div class="state-msg"><div class="big">···</div>Loading…</div></div>
-</div>
-
-<!-- Admin panel (shows over catalog) -->
-<div class="panel-overlay" id="admin-panel">
-  <div class="panel-header">
-    <h2>Admin</h2>
-    <div class="admin-tabs">
-      <button class="admin-tab active" id="tab-orders" onclick="switchAdminTab('orders')">Orders</button>
-      <button class="admin-tab" id="tab-inventory" onclick="switchAdminTab('inventory')">Inventory</button>
-    </div>
-    <button class="panel-close" onclick="hideAdminPanel()">← Back to catalog</button>
-  </div>
-
-  <!-- Orders tab -->
-  <div id="admin-tab-orders">
-    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
-      <select id="admin-status-filter" onchange="renderAdminOrders()" style="font-size:13px">
-        <option value="">All statuses</option>
-        <option value="pending">Pending</option>
-        <option value="confirmed">Confirmed</option>
-        <option value="active">Active</option>
-        <option value="returned">Returned</option>
-        <option value="cancelled">Cancelled</option>
-      </select>
-    </div>
-    <div id="admin-orders-list"><div class="state-msg"><div class="big">···</div>Loading…</div></div>
-  </div>
-
-  <!-- Inventory tab -->
-  <div id="admin-tab-inventory" style="display:none">
-    <!-- Stats -->
-    <div class="inv-stats" id="inv-stats">
-      <div class="inv-stat"><div class="inv-stat-val" id="inv-unique">—</div><div class="inv-stat-label">Unique cards</div></div>
-      <div class="inv-stat"><div class="inv-stat-val" id="inv-total">—</div><div class="inv-stat-label">Total copies</div></div>
-      <div class="inv-stat"><div class="inv-stat-val" id="inv-loaned">—</div><div class="inv-stat-label">Currently loaned</div></div>
-    </div>
-
-    <!-- Currently checked out -->
-    <div class="inv-section">
-      <h3>Currently on Loan</h3>
-      <div id="inv-checkout-wrap">
-        <div class="state-msg" style="padding:24px"><div class="big" style="font-size:24px">···</div>Loading…</div>
-      </div>
-    </div>
-
-    <!-- Upload CSV -->
-    <div class="inv-section">
-      <h3>Upload Collection CSV</h3>
-      <p style="font-size:13px;color:var(--text2);margin-bottom:12px">
-        Expected columns: <code style="background:var(--surface);padding:1px 5px;border-radius:3px">Set, Number, Card, Subtitle, Aspects, Printing, Rarity, Quantity</code><br>
-        Only Standard-printing rows are imported. Non-Standard rows are skipped.
-      </p>
-      <div class="inv-upload-row">
-        <div class="form-group">
-          <label class="form-label">CSV file</label>
-          <input type="file" id="inv-csv-file" accept=".csv,text/csv" style="font-size:13px">
-        </div>
-        <div class="form-group">
-          <label class="form-label">Mode</label>
-          <select id="inv-upload-mode" class="inv-mode-select">
-            <option value="add">Add to existing counts</option>
-            <option value="replace">Replace all inventory</option>
-          </select>
-        </div>
-        <button class="inv-upload-btn" id="inv-upload-btn" onclick="uploadInventoryCsv()">Upload</button>
-      </div>
-      <div id="inv-upload-status" style="font-size:13px;margin-top:10px;color:var(--text2)"></div>
-    </div>
-
-    <!-- Clear inventory -->
-    <div class="inv-section">
-      <h3>Danger Zone</h3>
-      <button class="inv-clear-btn" onclick="clearInventory()">Clear All Inventory</button>
-      <span style="font-size:12px;color:var(--text2);margin-left:10px">Removes all quantity records. Cards on loan are unaffected.</span>
-    </div>
-  </div>
 </div>
 
 <!-- Login modal -->
@@ -872,8 +804,7 @@ let sortCol = 'pop', sortDir = 'desc';
 let renderedCards = [];  // current sorted+filtered list, indexed by tr data-idx
 
 let currentUser = null;    // {email, isAdmin} or null
-let cartItems   = [];      // [{cardName, cardSet, rarity, marketPrice, dailyFee}]
-let adminOrders = [];
+let cartItems   = [];      // [{cardName, cardSet, rarity, marketPrice, dailyFee, quantity}]
 
 // ── Auth ───────────────────────────────────────────────────
 
@@ -978,8 +909,9 @@ async function loadCart() {
 
 function updateCartBadge() {
   const badge = document.getElementById('cart-badge');
-  badge.textContent = cartItems.length;
-  badge.style.display = cartItems.length ? '' : 'none';
+  const total = cartItems.reduce((s, i) => s + (i.quantity || 1), 0);
+  badge.textContent = total;
+  badge.style.display = total ? '' : 'none';
 }
 
 async function addToCart(card) {
@@ -999,11 +931,29 @@ async function addToCart(card) {
     method: 'POST', headers: {'Content-Type':'application/json'},
     body: JSON.stringify(item),
   });
-  if (!cartItems.find(i => i.cardName === card.name)) cartItems.push(item);
+  const existing = cartItems.find(i => i.cardName === card.name);
+  if (existing) {
+    existing.quantity = (existing.quantity || 1) + 1;
+  } else {
+    cartItems.push({...item, quantity: 1});
+  }
   updateCartBadge();
   renderCartDrawer();
   renderTable();
   showToast(`Added: ${card.name}`);
+}
+
+async function updateCartQty(cardName, newQty) {
+  if (newQty < 1) { removeFromCart(cardName); return; }
+  await fetch(`/api/loan/cart/${encodeURIComponent(cardName)}`, {
+    method: 'PATCH', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({quantity: newQty}),
+  });
+  const item = cartItems.find(i => i.cardName === cardName);
+  if (item) item.quantity = newQty;
+  updateCartBadge();
+  renderCartDrawer();
+  renderTable();
 }
 
 async function removeFromCart(cardName) {
@@ -1031,15 +981,21 @@ function renderCartDrawer() {
 
   let totalMarket = 0, totalFee = 0;
   const rows = cartItems.map(item => {
-    totalMarket += item.marketPrice || 0;
-    totalFee    += item.dailyFee    || 0;
-    return `<div class="cart-item">
+    const qty = item.quantity || 1;
+    totalMarket += (item.marketPrice || 0) * qty;
+    totalFee    += (item.dailyFee    || 0) * qty;
+    return `<div class="cart-item" data-card="${esc(item.cardName)}">
       <div class="cart-item-info">
         <div class="cart-item-name" title="${esc(item.cardName)}">${esc(item.cardName)}</div>
         <div class="cart-item-meta">${esc(item.cardSet||'')}${item.rarity ? ' · ' + esc(item.rarity) : ''}</div>
       </div>
+      <div class="cart-qty-ctrl">
+        <button class="qty-btn" data-action="dec">−</button>
+        <span class="qty-num">${qty}</span>
+        <button class="qty-btn" data-action="inc">+</button>
+      </div>
       <div class="cart-item-fee">${fmt(item.dailyFee)}/day</div>
-      <button class="cart-remove" title="Remove" onclick="removeFromCart(${JSON.stringify(item.cardName)})">✕</button>
+      <button class="cart-remove" data-action="remove" title="Remove">✕</button>
     </div>`;
   });
 
@@ -1105,7 +1061,6 @@ async function submitOrder() {
 
 async function showOrdersPanel() {
   document.getElementById('orders-panel').classList.add('open');
-  document.getElementById('admin-panel').classList.remove('open');
   document.getElementById('main-catalog').style.display = 'none';
 
   const el = document.getElementById('orders-list');
@@ -1118,7 +1073,7 @@ async function showOrdersPanel() {
       el.innerHTML = '<div class="state-msg"><div class="big">∅</div>No orders yet.</div>';
       return;
     }
-    el.innerHTML = orders.map(o => renderOrderCard(o, false)).join('');
+    el.innerHTML = orders.map(o => renderOrderCard(o)).join('');
   } catch {
     el.innerHTML = '<div class="state-msg">Failed to load orders.</div>';
   }
@@ -1129,133 +1084,12 @@ function hideOrdersPanel() {
   document.getElementById('main-catalog').style.display = '';
 }
 
-// ── Admin panel ────────────────────────────────────────────
-
-let _adminTab = 'orders';
-
-function switchAdminTab(tab) {
-  _adminTab = tab;
-  document.getElementById('admin-tab-orders').style.display    = tab === 'orders'    ? '' : 'none';
-  document.getElementById('admin-tab-inventory').style.display = tab === 'inventory' ? '' : 'none';
-  document.getElementById('tab-orders').classList.toggle('active', tab === 'orders');
-  document.getElementById('tab-inventory').classList.toggle('active', tab === 'inventory');
-  if (tab === 'inventory') loadInventoryStats();
-}
-
-async function showAdminPanel() {
-  document.getElementById('admin-panel').classList.add('open');
-  document.getElementById('orders-panel').classList.remove('open');
-  document.getElementById('main-catalog').style.display = 'none';
-
-  const el = document.getElementById('admin-orders-list');
-  el.innerHTML = '<div class="state-msg"><div class="big">···</div>Loading…</div>';
-
-  try {
-    const r = await fetch('/api/loan/admin/orders');
-    adminOrders = await r.json();
-    renderAdminOrders();
-  } catch {
-    el.innerHTML = '<div class="state-msg">Failed to load.</div>';
-  }
-}
-
-function renderAdminOrders() {
-  const filter = document.getElementById('admin-status-filter').value;
-  const el = document.getElementById('admin-orders-list');
-  const list = filter ? adminOrders.filter(o => o.status === filter) : adminOrders;
-  if (!list.length) { el.innerHTML = '<div class="state-msg"><div class="big">∅</div>No orders.</div>'; return; }
-  el.innerHTML = list.map(o => renderOrderCard(o, true)).join('');
-}
-
-function hideAdminPanel() {
-  document.getElementById('admin-panel').classList.remove('open');
-  document.getElementById('main-catalog').style.display = '';
-}
-
-// ── Inventory ──────────────────────────────────────────────
-
-async function loadInventoryStats() {
-  try {
-    const r = await fetch('/api/loan/admin/inventory/stats');
-    const d = await r.json();
-    document.getElementById('inv-unique').textContent = d.uniqueCards.toLocaleString();
-    document.getElementById('inv-total').textContent  = d.totalCopies.toLocaleString();
-    document.getElementById('inv-loaned').textContent = d.loanedOut.toLocaleString();
-    renderCheckoutTable(d.checkedOut);
-  } catch {
-    document.getElementById('inv-checkout-wrap').innerHTML = '<div style="color:var(--text2);font-size:13px">Failed to load.</div>';
-  }
-}
-
-function renderCheckoutTable(rows) {
-  const wrap = document.getElementById('inv-checkout-wrap');
-  if (!rows.length) {
-    wrap.innerHTML = '<div style="color:var(--text2);font-size:13px;padding:8px 0">No cards currently on loan.</div>';
-    return;
-  }
-  wrap.innerHTML = `<table class="checkout-table">
-    <thead><tr>
-      <th>User</th><th>Card</th><th>Set</th><th>Order</th><th>Checked Out</th>
-    </tr></thead>
-    <tbody>${rows.map(r => `<tr>
-      <td style="color:var(--accent)">${esc(r.email)}</td>
-      <td>${esc(r.cardName)}</td>
-      <td><span class="set-badge" style="color:${SET_COLORS[r.cardSet]||'#9ca3af'}">${esc(r.cardSet||'—')}</span></td>
-      <td><span class="order-id">#${r.orderId}</span></td>
-      <td style="color:var(--text2);font-size:12px">${new Date(r.checkedOutAt).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</td>
-    </tr>`).join('')}</tbody>
-  </table>`;
-}
-
-async function uploadInventoryCsv() {
-  const fileInput = document.getElementById('inv-csv-file');
-  const mode = document.getElementById('inv-upload-mode').value;
-  const statusEl = document.getElementById('inv-upload-status');
-  const btn = document.getElementById('inv-upload-btn');
-
-  if (!fileInput.files.length) { statusEl.textContent = 'Please choose a CSV file first.'; return; }
-
-  const file = fileInput.files[0];
-  const csv  = await file.text();
-
-  btn.disabled = true; statusEl.textContent = 'Uploading…';
-  try {
-    const r = await fetch('/api/loan/admin/inventory/upload', {
-      method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({mode, csv}),
-    });
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.detail || 'Upload failed');
-    statusEl.style.color = 'var(--green)';
-    statusEl.textContent = `✓ Processed ${d.processed.toLocaleString()} rows (${mode === 'replace' ? 'replaced all' : 'added to existing'}).`;
-    fileInput.value = '';
-    loadInventoryStats();
-  } catch (e) {
-    statusEl.style.color = 'var(--red)';
-    statusEl.textContent = `✗ ${e.message}`;
-  } finally {
-    btn.disabled = false;
-  }
-}
-
-async function clearInventory() {
-  if (!confirm('Clear ALL inventory records? This cannot be undone.\n\nCards currently on loan are unaffected.')) return;
-  try {
-    const r = await fetch('/api/loan/admin/inventory', {method:'DELETE'});
-    if (!r.ok) throw new Error();
-    showToast('Inventory cleared');
-    loadInventoryStats();
-  } catch {
-    showToast('Failed to clear inventory');
-  }
-}
-
-function renderOrderCard(o, isAdmin) {
+function renderOrderCard(o) {
   const dateStr = new Date(o.createdAt).toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'});
-  const totalFee = o.items.reduce((s, i) => s + (i.dailyFee||0), 0);
+  const totalFee = o.items.reduce((s, i) => s + (i.dailyFee||0) * (i.quantity||1), 0);
   const itemsHtml = o.items.map(i =>
     `<div class="order-item-row">
-      <span class="order-item-name">${esc(i.cardName)}${i.cardSet ? ` <span style="color:var(--text2);font-size:11px">${esc(i.cardSet)}</span>` : ''}</span>
+      <span class="order-item-name">${esc(i.cardName)}${i.cardSet ? ` <span style="color:var(--text2);font-size:11px">${esc(i.cardSet)}</span>` : ''}${(i.quantity||1)>1?` <span style="color:var(--gold);font-size:11px">×${i.quantity}</span>`:''}</span>
       <span class="order-item-fee">${fmt(i.dailyFee)}/day</span>
     </div>`
   ).join('');
@@ -1267,81 +1101,23 @@ function renderOrderCard(o, isAdmin) {
     o.notes      ? `<div style="font-size:12px;color:var(--text2);margin-top:4px">Notes: ${esc(o.notes)}</div>` : '',
   ].filter(Boolean).join('');
 
-  const adminEdit = isAdmin ? `
-    <div class="admin-edit-form" id="admin-form-${o.id}">
-      <div class="form-group">
-        <label class="form-label">Status</label>
-        <select style="width:100%;font-size:12px" id="af-status-${o.id}">
-          ${['pending','confirmed','active','returned','cancelled'].map(s =>
-            `<option value="${s}"${o.status===s?' selected':''}>${s}</option>`).join('')}
-        </select>
-      </div>
-      <div class="form-group">
-        <label class="form-label">Days</label>
-        <input type="number" style="width:100%;font-size:12px" id="af-days-${o.id}" value="${o.days||''}" min="1">
-      </div>
-      <div class="form-group">
-        <label class="form-label">Event date</label>
-        <input type="date" style="width:100%;font-size:12px" id="af-event-${o.id}" value="${o.eventDate||''}">
-      </div>
-      <div class="form-group">
-        <label class="form-label">Return date</label>
-        <input type="date" style="width:100%;font-size:12px" id="af-return-${o.id}" value="${o.returnDate||''}">
-      </div>
-      <div class="form-group full">
-        <label class="form-label">Notes</label>
-        <textarea style="width:100%;font-size:12px;min-height:50px" id="af-notes-${o.id}">${esc(o.notes||'')}</textarea>
-      </div>
-      <button class="admin-save-btn" onclick="saveAdminOrder(${o.id})">Save Changes</button>
-    </div>` : '';
-
   return `
     <div class="order-card" id="order-card-${o.id}">
       <div class="order-card-header" onclick="toggleOrderCard(${o.id})">
         <span class="order-id">#${o.id}</span>
         <span class="status-badge status-${esc(o.status)}">${esc(o.status)}</span>
-        ${isAdmin ? `<span class="order-email">${esc(o.email)}</span>` : ''}
         <span class="order-date">${esc(dateStr)}</span>
         <span class="order-cards-count">${o.items.length} card${o.items.length!==1?'s':''} · ${fmt(totalFee)}/day</span>
       </div>
       <div class="order-card-body" id="order-body-${o.id}">
         <div class="order-items-list">${itemsHtml}</div>
         ${detailRows}
-        ${adminEdit}
       </div>
     </div>`;
 }
 
 function toggleOrderCard(id) {
   document.getElementById(`order-body-${id}`).classList.toggle('open');
-}
-
-async function saveAdminOrder(id) {
-  const body = {
-    status:     document.getElementById(`af-status-${id}`).value,
-    days:       parseInt(document.getElementById(`af-days-${id}`).value)   || null,
-    eventDate:  document.getElementById(`af-event-${id}`).value  || null,
-    returnDate: document.getElementById(`af-return-${id}`).value || null,
-    notes:      document.getElementById(`af-notes-${id}`).value.trim() || null,
-  };
-  try {
-    const r = await fetch(`/api/loan/admin/orders/${id}`, {
-      method: 'PATCH', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify(body),
-    });
-    if (!r.ok) throw new Error();
-    // Update local data
-    const o = adminOrders.find(x => x.id === id);
-    if (o) Object.assign(o, {status: body.status, days: body.days, eventDate: body.eventDate, returnDate: body.returnDate, notes: body.notes});
-    // Re-render just this card
-    const el = document.getElementById(`order-card-${id}`);
-    if (el) {
-      const wasOpen = document.getElementById(`order-body-${id}`)?.classList.contains('open');
-      el.outerHTML = renderOrderCard(o, true);
-      if (wasOpen) document.getElementById(`order-body-${id}`)?.classList.add('open');
-    }
-    showToast('Saved');
-  } catch { showToast('Save failed'); }
 }
 
 // ── Toast ──────────────────────────────────────────────────
@@ -1525,8 +1301,6 @@ function updateSortHeaders() {
   });
 }
 
-const inCartSet = () => new Set(cartItems.map(i => i.cardName));
-
 function renderTable() {
   const filtered = getSorted(getFiltered());
   const tbody = document.getElementById('card-tbody');
@@ -1541,7 +1315,6 @@ function renderTable() {
   if (!filtered.length) { table.style.display='none'; empty.style.display=''; return; }
   table.style.display=''; empty.style.display='none';
 
-  const inCart = inCartSet();
   const frag = document.createDocumentFragment();
 
   renderedCards = filtered;
@@ -1561,9 +1334,11 @@ function renderTable() {
     const popHtml = pct !== null
       ? `<div class="pop-bar-wrap"><div class="pop-bar-bg"><div class="pop-bar-fill" style="width:${barW}%"></div></div><span class="pop-pct">${pct}%</span></div>`
       : '<span class="pop-pct" style="color:var(--surface2)">—</span>';
-    const isInCart = inCart.has(c.name);
+    const cartItem = cartItems.find(i => i.cardName === c.name);
+    const isInCart = !!cartItem;
+    const qty = cartItem?.quantity || 1;
     const cartBtnHtml = `<button class="add-cart-btn${isInCart?' in-cart':''}"
-      title="${isInCart?'Remove from cart':'Add to cart'}">${isInCart?'✓ In Cart':'+ Add'}</button>`;
+      title="${isInCart?'Add another copy':'Add to cart'}">${isInCart?`✓ ${qty>1?qty+'× ':''}In Cart`:'+ Add'}</button>`;
 
     const tr = document.createElement('tr');
     tr.className = 'card-row';
@@ -1597,8 +1372,23 @@ document.getElementById('card-tbody').addEventListener('click', e => {
   if (!tr) return;
   const c = renderedCards[parseInt(tr.dataset.idx)];
   if (!c) return;
-  if (btn.classList.contains('in-cart')) removeFromCart(c.name);
+  if (btn.classList.contains('in-cart')) addToCart(c);
   else addToCart(c);
+});
+
+// Delegated cart drawer controls
+document.getElementById('cart-drawer-body').addEventListener('click', e => {
+  const item = e.target.closest('.cart-item[data-card]');
+  if (!item) return;
+  const btn = e.target.closest('[data-action]');
+  if (!btn) return;
+  const cardName = item.dataset.card;
+  const ci = cartItems.find(i => i.cardName === cardName);
+  const qty = ci ? (ci.quantity || 1) : 1;
+  const action = btn.dataset.action;
+  if (action === 'remove') removeFromCart(cardName);
+  else if (action === 'dec') updateCartQty(cardName, qty - 1);
+  else if (action === 'inc') updateCartQty(cardName, qty + 1);
 });
 
 document.getElementById('search').addEventListener('input', renderTable);
@@ -1626,12 +1416,7 @@ if (_magic) {
   else                 { banner.className='magic-banner err'; banner.textContent='That sign-in link has expired or already been used. Please request a new one.'; }
   history.replaceState(null,'','/');
 }
-// Open admin panel if ?admin=1
-if (_params.get('admin') === '1') history.replaceState(null,'','/');
-
-checkAuth().then(() => {
-  if (_params.get('admin') === '1' && currentUser?.isAdmin) showAdminPanel();
-});
+checkAuth().then(() => {});
 loadCatalog();
 </script>
 </body>

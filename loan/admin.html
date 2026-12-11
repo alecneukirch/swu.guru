@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SWU Loans — Admin</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&family=Barlow:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:       #0e0e0e;
+  --bg2:      #161616;
+  --surface:  #1c1c1c;
+  --surface2: #242424;
+  --border:   rgba(255,255,255,0.08);
+  --border2:  rgba(255,255,255,0.14);
+  --text:     #f1f1f1;
+  --text2:    #9ca3af;
+  --gold:     #f0b429;
+  --accent:   #60a5fa;
+  --green:    #2ecc71;
+  --red:      #e74c3c;
+  --mono:     'Share Tech Mono', monospace;
+  --display:  'Rajdhani', sans-serif;
+  --body:     'Barlow', sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 16px; }
+body { background: var(--bg); color: var(--text); font-family: var(--body); min-height: 100vh; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+header {
+  background: var(--bg2); border-bottom: 1px solid var(--border2);
+  padding: 0 24px; display: flex; align-items: center; gap: 16px;
+  height: 56px; position: sticky; top: 0; z-index: 200;
+}
+.logo { font-family: var(--display); font-size: 22px; font-weight: 700; color: var(--gold); letter-spacing: 1px; white-space: nowrap; }
+.logo span { color: var(--text2); font-weight: 400; font-size: 15px; margin-left: 10px; }
+.header-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.user-info { font-size: 13px; color: var(--text2); }
+.logout-btn {
+  background: none; border: 1px solid var(--border2); color: var(--text2);
+  border-radius: 6px; padding: 5px 12px; font-size: 13px; cursor: pointer;
+  font-family: var(--body); transition: color 0.12s, border-color 0.12s;
+}
+.logout-btn:hover { color: var(--text); border-color: var(--border2); }
+.back-link { font-size: 13px; color: var(--text2); }
+.back-link:hover { color: var(--text); text-decoration: none; }
+
+.page-wrap { max-width: 1100px; margin: 0 auto; padding: 28px 24px 60px; }
+
+.page-header {
+  display: flex; align-items: center; gap: 12px;
+  margin-bottom: 24px;
+}
+.page-header h1 { font-family: var(--display); font-size: 26px; color: var(--text); flex: 1; }
+
+.admin-tabs { display: flex; gap: 4px; }
+.admin-tab {
+  padding: 7px 18px; border-radius: 6px; border: 1px solid var(--border2);
+  background: none; color: var(--text2); font-family: var(--body); font-size: 14px;
+  cursor: pointer; transition: all 0.12s;
+}
+.admin-tab:hover { color: var(--text); }
+.admin-tab.active { background: var(--gold); border-color: var(--gold); color: #000; font-weight: 600; }
+
+/* ── Orders ─────────────────────────────────────────────── */
+.filter-row { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.filter-row select {
+  background: var(--surface); border: 1px solid var(--border2); color: var(--text);
+  border-radius: 6px; padding: 6px 10px; font-size: 13px; font-family: var(--body);
+}
+
+.order-card {
+  background: var(--surface); border: 1px solid var(--border2); border-radius: 8px;
+  margin-bottom: 10px; overflow: hidden;
+}
+.order-card-header {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 16px; cursor: pointer; user-select: none;
+}
+.order-card-header:hover { background: var(--surface2); }
+.order-id { font-family: var(--mono); font-size: 12px; color: var(--text2); }
+.order-date { font-size: 12px; color: var(--text2); }
+.order-email { font-size: 12px; color: var(--accent); }
+.order-cards-count { font-size: 12px; color: var(--text2); margin-left: auto; }
+.status-badge {
+  font-family: var(--mono); font-size: 10px; font-weight: 700;
+  padding: 2px 8px; border-radius: 4px; text-transform: uppercase;
+}
+.status-pending   { background: rgba(240,180,41,0.15);  color: var(--gold); }
+.status-confirmed { background: rgba(96,165,250,0.15);  color: var(--accent); }
+.status-active    { background: rgba(46,204,113,0.15);  color: var(--green); }
+.status-returned  { background: rgba(156,163,175,0.1);  color: var(--text2); }
+.status-cancelled { background: rgba(231,76,60,0.12);   color: var(--red); }
+.order-card-body { display: none; padding: 0 16px 14px; border-top: 1px solid var(--border); }
+.order-card-body.open { display: block; }
+.order-items-list { margin: 10px 0; }
+.order-item-row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.order-item-row:last-child { border-bottom: none; }
+.order-item-name { color: var(--text); }
+.order-item-fee { font-family: var(--mono); color: var(--gold); }
+
+.admin-edit-form {
+  margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+}
+.admin-edit-form .form-group { margin-bottom: 0; }
+.admin-edit-form .form-group.full { grid-column: 1 / -1; }
+.form-group { margin-bottom: 12px; }
+.form-label { display: block; font-size: 12px; color: var(--text2); margin-bottom: 5px; }
+.form-group input, .form-group select, .form-group textarea {
+  width: 100%; background: var(--bg); border: 1px solid var(--border2); color: var(--text);
+  border-radius: 6px; padding: 7px 10px; font-size: 13px; font-family: var(--body);
+}
+.form-group textarea { resize: vertical; min-height: 50px; }
+.admin-save-btn {
+  grid-column: 1 / -1; padding: 8px; background: var(--gold); color: #000;
+  border: none; border-radius: 6px; font-family: var(--display); font-size: 14px;
+  font-weight: 700; cursor: pointer; transition: opacity 0.15s;
+}
+.admin-save-btn:hover { opacity: 0.85; }
+
+/* ── Inventory ───────────────────────────────────────────── */
+.inv-stats { display: flex; gap: 20px; margin-bottom: 24px; flex-wrap: wrap; }
+.inv-stat { background: var(--surface); border: 1px solid var(--border2); border-radius: 8px; padding: 12px 20px; text-align: center; }
+.inv-stat-val { font-family: var(--display); font-size: 26px; font-weight: 700; color: var(--gold); }
+.inv-stat-label { font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.5px; margin-top: 2px; }
+.inv-section { margin-bottom: 28px; }
+.inv-section h3 { font-family: var(--display); font-size: 17px; color: var(--text); margin-bottom: 12px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+.inv-upload-row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.inv-upload-row .form-group { margin-bottom: 0; }
+.inv-mode-select { font-size: 13px; }
+.inv-upload-btn {
+  padding: 7px 16px; background: var(--accent); color: #000; border: none;
+  border-radius: 6px; font-family: var(--display); font-size: 14px; font-weight: 700;
+  cursor: pointer; transition: opacity 0.15s; white-space: nowrap;
+}
+.inv-upload-btn:hover { opacity: 0.85; }
+.inv-upload-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.inv-clear-btn {
+  padding: 7px 16px; background: none; color: var(--red);
+  border: 1px solid var(--red); border-radius: 6px; font-family: var(--body);
+  font-size: 13px; cursor: pointer; transition: opacity 0.15s;
+}
+.inv-clear-btn:hover { opacity: 0.75; }
+.checkout-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.checkout-table th { font-family: var(--mono); font-size: 10px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.5px; padding: 6px 10px; border-bottom: 1px solid var(--border2); text-align: left; }
+.checkout-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); }
+.checkout-table tr:hover td { background: var(--surface); }
+.set-badge { font-family: var(--mono); font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; border: 1px solid; white-space: nowrap; }
+
+/* ── State / Toast ───────────────────────────────────────── */
+.state-msg { text-align: center; padding: 48px 24px; color: var(--text2); }
+.state-msg .big { font-family: var(--display); font-size: 48px; color: var(--surface2); margin-bottom: 8px; }
+.auth-gate { text-align: center; padding: 80px 24px; }
+.auth-gate h2 { font-family: var(--display); font-size: 24px; margin-bottom: 10px; color: var(--text2); }
+#toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(80px);
+  background: var(--surface2); border: 1px solid var(--border2); border-radius: 8px;
+  padding: 10px 20px; font-size: 14px; color: var(--text);
+  transition: transform 0.2s; z-index: 9999; white-space: nowrap; pointer-events: none;
+}
+#toast.show { transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">SWU // LOANS <span>admin</span></div>
+  <div class="header-right">
+    <span class="user-info" id="user-info"></span>
+    <button class="logout-btn" onclick="doLogout()">Sign Out</button>
+    <a class="back-link" href="/">← Loan catalog</a>
+  </div>
+</header>
+
+<div class="page-wrap" id="page-wrap" style="display:none">
+  <div class="page-header">
+    <h1>Admin</h1>
+    <div class="admin-tabs">
+      <button class="admin-tab active" id="tab-orders" onclick="switchTab('orders')">Orders</button>
+      <button class="admin-tab" id="tab-inventory" onclick="switchTab('inventory')">Inventory</button>
+    </div>
+  </div>
+
+  <!-- Orders tab -->
+  <div id="tab-orders-pane">
+    <div class="filter-row">
+      <label style="font-size:13px;color:var(--text2)">Status:</label>
+      <select id="status-filter" onchange="renderOrders()">
+        <option value="">All</option>
+        <option value="pending">Pending</option>
+        <option value="confirmed">Confirmed</option>
+        <option value="active">Active</option>
+        <option value="returned">Returned</option>
+        <option value="cancelled">Cancelled</option>
+      </select>
+    </div>
+    <div id="orders-list"><div class="state-msg"><div class="big">···</div>Loading…</div></div>
+  </div>
+
+  <!-- Inventory tab -->
+  <div id="tab-inventory-pane" style="display:none">
+    <div class="inv-stats">
+      <div class="inv-stat"><div class="inv-stat-val" id="inv-unique">—</div><div class="inv-stat-label">Unique cards</div></div>
+      <div class="inv-stat"><div class="inv-stat-val" id="inv-total">—</div><div class="inv-stat-label">Total copies</div></div>
+      <div class="inv-stat"><div class="inv-stat-val" id="inv-loaned">—</div><div class="inv-stat-label">Currently loaned</div></div>
+    </div>
+
+    <div class="inv-section">
+      <h3>Currently on Loan</h3>
+      <div id="inv-checkout-wrap">
+        <div class="state-msg" style="padding:16px 0"><div class="big" style="font-size:28px">···</div>Loading…</div>
+      </div>
+    </div>
+
+    <div class="inv-section">
+      <h3>Upload Collection CSV</h3>
+      <p style="font-size:13px;color:var(--text2);margin-bottom:12px">
+        Expected columns: <code style="background:var(--surface);padding:1px 5px;border-radius:3px">Set, Number, Card, Subtitle, Aspects, Printing, Rarity, Quantity</code><br>
+        Only Standard-printing rows are imported.
+      </p>
+      <div class="inv-upload-row">
+        <div class="form-group">
+          <label class="form-label">CSV file</label>
+          <input type="file" id="inv-csv-file" accept=".csv,text/csv" style="font-size:13px;background:var(--bg);border:1px solid var(--border2);border-radius:6px;padding:5px 8px;color:var(--text)">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Mode</label>
+          <select id="inv-upload-mode" class="inv-mode-select">
+            <option value="add">Add to existing counts</option>
+            <option value="replace">Replace all inventory</option>
+          </select>
+        </div>
+        <button class="inv-upload-btn" id="inv-upload-btn" onclick="uploadInventoryCsv()">Upload</button>
+      </div>
+      <div id="inv-upload-status" style="font-size:13px;margin-top:10px;color:var(--text2)"></div>
+    </div>
+
+    <div class="inv-section">
+      <h3>Danger Zone</h3>
+      <button class="inv-clear-btn" onclick="clearInventory()">Clear All Inventory</button>
+      <span style="font-size:12px;color:var(--text2);margin-left:10px">Removes all quantity records. Cards on loan are unaffected.</span>
+    </div>
+  </div>
+</div>
+
+<div class="auth-gate" id="auth-gate" style="display:none">
+  <h2>Access Denied</h2>
+  <p style="color:var(--text2);font-size:14px">This page is restricted to admins.<br><a href="/">← Back to loan catalog</a></p>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const SET_COLORS = {
+  SOR:'#c0392b', SHD:'#8e44ad', TWI:'#2980b9', JTL:'#27ae60',
+  LOF:'#e67e22', SWH:'#16a085', HMW:'#d4ac0d',
+};
+
+function esc(s) {
+  if (s == null) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+function fmt(v) {
+  if (v == null || v === '') return '—';
+  return '$' + Number(v).toFixed(2);
+}
+
+let allOrders = [];
+let currentEmail = null;
+
+// ── Auth ──────────────────────────────────────────────────
+
+async function checkAuth() {
+  try {
+    const r = await fetch('/api/loan/auth/me');
+    if (!r.ok) { showAuthGate(); return; }
+    const user = await r.json();
+    if (!user.isAdmin) { showAuthGate(); return; }
+    currentEmail = user.email;
+    document.getElementById('user-info').textContent = user.email;
+    document.getElementById('page-wrap').style.display = '';
+    loadOrders();
+  } catch { showAuthGate(); }
+}
+
+function showAuthGate() {
+  document.getElementById('auth-gate').style.display = '';
+}
+
+async function doLogout() {
+  await fetch('/api/loan/auth/logout', {method:'POST'});
+  location.href = '/';
+}
+
+// ── Tabs ──────────────────────────────────────────────────
+
+function switchTab(tab) {
+  document.getElementById('tab-orders-pane').style.display    = tab === 'orders'    ? '' : 'none';
+  document.getElementById('tab-inventory-pane').style.display = tab === 'inventory' ? '' : 'none';
+  document.getElementById('tab-orders').classList.toggle('active', tab === 'orders');
+  document.getElementById('tab-inventory').classList.toggle('active', tab === 'inventory');
+  if (tab === 'inventory') loadInventoryStats();
+}
+
+// ── Orders ────────────────────────────────────────────────
+
+async function loadOrders() {
+  const el = document.getElementById('orders-list');
+  el.innerHTML = '<div class="state-msg"><div class="big">···</div>Loading…</div>';
+  try {
+    const r = await fetch('/api/loan/admin/orders');
+    if (!r.ok) throw new Error();
+    allOrders = await r.json();
+    renderOrders();
+  } catch {
+    el.innerHTML = '<div class="state-msg">Failed to load orders.</div>';
+  }
+}
+
+function renderOrders() {
+  const filter = document.getElementById('status-filter').value;
+  const el = document.getElementById('orders-list');
+  const list = filter ? allOrders.filter(o => o.status === filter) : allOrders;
+  if (!list.length) {
+    el.innerHTML = '<div class="state-msg"><div class="big">∅</div>No orders.</div>';
+    return;
+  }
+  el.innerHTML = list.map(o => renderOrderCard(o)).join('');
+}
+
+function renderOrderCard(o) {
+  const dateStr = new Date(o.createdAt).toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'});
+  const totalFee = o.items.reduce((s, i) => s + (i.dailyFee||0) * (i.quantity||1), 0);
+  const itemsHtml = o.items.map(i =>
+    `<div class="order-item-row">
+      <span class="order-item-name">${esc(i.cardName)}${i.cardSet ? ` <span style="color:var(--text2);font-size:11px">${esc(i.cardSet)}</span>` : ''}${(i.quantity||1)>1?` <span style="color:var(--gold);font-size:11px">×${i.quantity}</span>`:''}</span>
+      <span class="order-item-fee">${fmt(i.dailyFee)}/day</span>
+    </div>`
+  ).join('');
+
+  const detailRows = [
+    o.eventDate  ? `<div style="font-size:12px;color:var(--text2);margin-top:6px">Event date: <strong>${esc(o.eventDate)}</strong></div>` : '',
+    o.returnDate ? `<div style="font-size:12px;color:var(--text2)">Return by: <strong>${esc(o.returnDate)}</strong></div>` : '',
+    o.days       ? `<div style="font-size:12px;color:var(--text2)">Days: <strong>${o.days}</strong> · est. total: <strong>${fmt(totalFee * o.days)}</strong></div>` : '',
+    o.notes      ? `<div style="font-size:12px;color:var(--text2);margin-top:4px">Notes: ${esc(o.notes)}</div>` : '',
+  ].filter(Boolean).join('');
+
+  return `
+    <div class="order-card" id="order-card-${o.id}">
+      <div class="order-card-header" onclick="toggleOrderCard(${o.id})">
+        <span class="order-id">#${o.id}</span>
+        <span class="status-badge status-${esc(o.status)}">${esc(o.status)}</span>
+        <span class="order-email">${esc(o.email)}</span>
+        <span class="order-date">${esc(dateStr)}</span>
+        <span class="order-cards-count">${o.items.length} card${o.items.length!==1?'s':''} · ${fmt(totalFee)}/day</span>
+      </div>
+      <div class="order-card-body" id="order-body-${o.id}">
+        <div class="order-items-list">${itemsHtml}</div>
+        ${detailRows}
+        <div class="admin-edit-form" id="admin-form-${o.id}">
+          <div class="form-group">
+            <label class="form-label">Status</label>
+            <select id="af-status-${o.id}">
+              ${['pending','confirmed','active','returned','cancelled'].map(s =>
+                `<option value="${s}"${o.status===s?' selected':''}>${s}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Days</label>
+            <input type="number" id="af-days-${o.id}" value="${o.days||''}" min="1">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Event date</label>
+            <input type="date" id="af-event-${o.id}" value="${o.eventDate||''}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Return date</label>
+            <input type="date" id="af-return-${o.id}" value="${o.returnDate||''}">
+          </div>
+          <div class="form-group full">
+            <label class="form-label">Notes</label>
+            <textarea id="af-notes-${o.id}">${esc(o.notes||'')}</textarea>
+          </div>
+          <button class="admin-save-btn" onclick="saveOrder(${o.id})">Save Changes</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function toggleOrderCard(id) {
+  document.getElementById(`order-body-${id}`).classList.toggle('open');
+}
+
+async function saveOrder(id) {
+  const body = {
+    status:     document.getElementById(`af-status-${id}`).value,
+    days:       parseInt(document.getElementById(`af-days-${id}`).value)   || null,
+    eventDate:  document.getElementById(`af-event-${id}`).value  || null,
+    returnDate: document.getElementById(`af-return-${id}`).value || null,
+    notes:      document.getElementById(`af-notes-${id}`).value.trim() || null,
+  };
+  try {
+    const r = await fetch(`/api/loan/admin/orders/${id}`, {
+      method: 'PATCH', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(body),
+    });
+    if (!r.ok) throw new Error();
+    const o = allOrders.find(x => x.id === id);
+    if (o) Object.assign(o, {status: body.status, days: body.days, eventDate: body.eventDate, returnDate: body.returnDate, notes: body.notes});
+    const el = document.getElementById(`order-card-${id}`);
+    if (el) {
+      const wasOpen = document.getElementById(`order-body-${id}`)?.classList.contains('open');
+      el.outerHTML = renderOrderCard(o);
+      if (wasOpen) document.getElementById(`order-body-${id}`)?.classList.add('open');
+    }
+    showToast('Saved');
+  } catch { showToast('Save failed'); }
+}
+
+// ── Inventory ─────────────────────────────────────────────
+
+async function loadInventoryStats() {
+  try {
+    const r = await fetch('/api/loan/admin/inventory/stats');
+    const d = await r.json();
+    document.getElementById('inv-unique').textContent = d.uniqueCards.toLocaleString();
+    document.getElementById('inv-total').textContent  = d.totalCopies.toLocaleString();
+    document.getElementById('inv-loaned').textContent = d.loanedOut.toLocaleString();
+    renderCheckoutTable(d.checkedOut);
+  } catch {
+    document.getElementById('inv-checkout-wrap').innerHTML = '<div style="color:var(--text2);font-size:13px">Failed to load.</div>';
+  }
+}
+
+function renderCheckoutTable(rows) {
+  const wrap = document.getElementById('inv-checkout-wrap');
+  if (!rows.length) {
+    wrap.innerHTML = '<div style="color:var(--text2);font-size:13px;padding:8px 0">No cards currently on loan.</div>';
+    return;
+  }
+  wrap.innerHTML = `<table class="checkout-table">
+    <thead><tr>
+      <th>User</th><th>Card</th><th>Set</th><th>Order</th><th>Checked Out</th>
+    </tr></thead>
+    <tbody>${rows.map(r => {
+      const setColor = SET_COLORS[r.cardSet] || '#9ca3af';
+      const h = parseInt((setColor.replace('#','')).substring(0,2),16);
+      const g2 = parseInt((setColor.replace('#','')).substring(2,4),16);
+      const b2 = parseInt((setColor.replace('#','')).substring(4,6),16);
+      return `<tr>
+        <td style="color:var(--accent)">${esc(r.email)}</td>
+        <td>${esc(r.cardName)}</td>
+        <td><span class="set-badge" style="color:${setColor};background:rgba(${h},${g2},${b2},0.15);border-color:rgba(${h},${g2},${b2},0.4)">${esc(r.cardSet||'—')}</span></td>
+        <td><span style="font-family:var(--mono);font-size:12px;color:var(--text2)">#${r.orderId}</span></td>
+        <td style="color:var(--text2);font-size:12px">${new Date(r.checkedOutAt).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</td>
+      </tr>`;
+    }).join('')}</tbody>
+  </table>`;
+}
+
+async function uploadInventoryCsv() {
+  const fileInput = document.getElementById('inv-csv-file');
+  const mode = document.getElementById('inv-upload-mode').value;
+  const statusEl = document.getElementById('inv-upload-status');
+  const btn = document.getElementById('inv-upload-btn');
+
+  statusEl.style.color = 'var(--text2)';
+  if (!fileInput.files.length) { statusEl.textContent = 'Please choose a CSV file first.'; return; }
+
+  const csv = await fileInput.files[0].text();
+  btn.disabled = true; statusEl.textContent = 'Uploading…';
+  try {
+    const r = await fetch('/api/loan/admin/inventory/upload', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({mode, csv}),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || 'Upload failed');
+    statusEl.style.color = 'var(--green)';
+    statusEl.textContent = `✓ Processed ${d.processed.toLocaleString()} rows (${mode === 'replace' ? 'replaced all' : 'added to existing'}).`;
+    fileInput.value = '';
+    loadInventoryStats();
+  } catch (e) {
+    statusEl.style.color = 'var(--red)';
+    statusEl.textContent = `✗ ${e.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function clearInventory() {
+  if (!confirm('Clear ALL inventory records? This cannot be undone.\n\nCards currently on loan are unaffected.')) return;
+  try {
+    const r = await fetch('/api/loan/admin/inventory', {method:'DELETE'});
+    if (!r.ok) throw new Error();
+    showToast('Inventory cleared');
+    loadInventoryStats();
+  } catch {
+    showToast('Failed to clear inventory');
+  }
+}
+
+// ── Toast ─────────────────────────────────────────────────
+
+let _toastTimer;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+// ── Init ──────────────────────────────────────────────────
+
+checkAuth();
+</script>
+</body>
+</html>
