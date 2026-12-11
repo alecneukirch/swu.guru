@@ -6580,7 +6580,7 @@ def loan_orders_submit(body: dict, request: Request):
     if days is None and start_date and end_date:
         from datetime import date as _date
         try:
-            days = (_date.fromisoformat(end_date) - _date.fromisoformat(start_date)).days + 1
+            days = (_date.fromisoformat(end_date) - _date.fromisoformat(start_date)).days
             if days < 1:
                 days = None
         except ValueError:

@@ -1030,7 +1030,7 @@ function calcOrderDays() {
   const e = document.getElementById('order-end-date').value;
   const el = document.getElementById('order-days-display');
   if (s && e) {
-    const diff = Math.round((new Date(e) - new Date(s)) / 86400000) + 1;
+    const diff = Math.round((new Date(e) - new Date(s)) / 86400000);
     el.textContent = diff > 0 ? `${diff} day${diff !== 1 ? 's' : ''}` : 'End date must be after start date';
     el.style.color = diff > 0 ? 'var(--gold)' : 'var(--red)';
   } else {

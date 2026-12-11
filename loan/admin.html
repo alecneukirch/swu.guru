@@ -402,7 +402,7 @@ function calcAdminDays(id) {
   const e = document.getElementById(`af-return-${id}`).value;
   const daysEl = document.getElementById(`af-days-${id}`);
   if (s && e) {
-    const diff = Math.round((new Date(e) - new Date(s)) / 86400000) + 1;
+    const diff = Math.round((new Date(e) - new Date(s)) / 86400000);
     daysEl.value = diff > 0 ? diff : '';
   } else {
     daysEl.value = '';
