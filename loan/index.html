@@ -600,6 +600,7 @@ td { padding: 8px 10px; vertical-align: middle; }
   <div class="banner-stats">
     <div class="bstat"><div class="bstat-val" id="stat-cards">—</div><div class="bstat-label">singles available</div></div>
     <div class="bstat"><div class="bstat-val">1%</div><div class="bstat-label">daily rate</div></div>
+    <div class="bstat"><div class="bstat-val">5%</div><div class="bstat-label">per week</div></div>
     <div class="bstat"><div class="bstat-val" id="stat-sets">—</div><div class="bstat-label">sets</div></div>
   </div>
 </div>
@@ -607,7 +608,7 @@ td { padding: 8px 10px; vertical-align: middle; }
 <div class="how-bar">
   <div class="how-step"><div class="how-num">1</div><span>Add cards to your cart below</span></div>
   <div class="how-step"><div class="how-num">2</div><span>Sign in and submit a request</span></div>
-  <div class="how-step"><div class="how-num">3</div><span>Pay <strong>2%</strong> of lowest listing (or market price if no low available) · per day</span></div>
+  <div class="how-step"><div class="how-num">3</div><span>Pay <strong>1%</strong> + transaction fee per day · <strong>5%</strong> per week</span></div>
   <div class="how-contact">
     <a class="btn btn-gold" href="mailto:alecneukirch@gmail.com?subject=SWU Card Loan Request">Contact Us</a>
   </div>
@@ -769,7 +770,7 @@ td { padding: 8px 10px; vertical-align: middle; }
 function calcFee(marketPrice, lowestPrice) {
   const base = lowestPrice ?? marketPrice;
   if (base == null) return null;
-  return base * 0.02;
+  return base * 0.012;
 }
 
 const SET_COLORS = {
