@@ -345,8 +345,8 @@ function renderOrderCard(o) {
   ).join('');
 
   const detailRows = [
-    o.eventDate  ? `<div style="font-size:12px;color:var(--text2);margin-top:6px">Event date: <strong>${esc(o.eventDate)}</strong></div>` : '',
-    o.returnDate ? `<div style="font-size:12px;color:var(--text2)">Return by: <strong>${esc(o.returnDate)}</strong></div>` : '',
+    o.eventDate  ? `<div style="font-size:12px;color:var(--text2);margin-top:6px">Start: <strong>${esc(o.eventDate)}</strong></div>` : '',
+    o.returnDate ? `<div style="font-size:12px;color:var(--text2)">End: <strong>${esc(o.returnDate)}</strong></div>` : '',
     o.days       ? `<div style="font-size:12px;color:var(--text2)">Days: <strong>${o.days}</strong> · est. total: <strong>${fmt(totalFee * o.days)}</strong></div>` : '',
     o.notes      ? `<div style="font-size:12px;color:var(--text2);margin-top:4px">Notes: ${esc(o.notes)}</div>` : '',
   ].filter(Boolean).join('');
@@ -372,16 +372,16 @@ function renderOrderCard(o) {
             </select>
           </div>
           <div class="form-group">
-            <label class="form-label">Days</label>
-            <input type="number" id="af-days-${o.id}" value="${o.days||''}" min="1">
+            <label class="form-label">Days (auto)</label>
+            <input type="number" id="af-days-${o.id}" value="${o.days||''}" min="1" style="color:var(--gold)" readonly>
           </div>
           <div class="form-group">
-            <label class="form-label">Event date</label>
-            <input type="date" id="af-event-${o.id}" value="${o.eventDate||''}">
+            <label class="form-label">Start date</label>
+            <input type="date" id="af-event-${o.id}" value="${o.eventDate||''}" oninput="calcAdminDays(${o.id})">
           </div>
           <div class="form-group">
-            <label class="form-label">Return date</label>
-            <input type="date" id="af-return-${o.id}" value="${o.returnDate||''}">
+            <label class="form-label">End date</label>
+            <input type="date" id="af-return-${o.id}" value="${o.returnDate||''}" oninput="calcAdminDays(${o.id})">
           </div>
           <div class="form-group full">
             <label class="form-label">Notes</label>
@@ -397,12 +397,31 @@ function toggleOrderCard(id) {
   document.getElementById(`order-body-${id}`).classList.toggle('open');
 }
 
+function calcAdminDays(id) {
+  const s = document.getElementById(`af-event-${id}`).value;
+  const e = document.getElementById(`af-return-${id}`).value;
+  const daysEl = document.getElementById(`af-days-${id}`);
+  if (s && e) {
+    const diff = Math.round((new Date(e) - new Date(s)) / 86400000) + 1;
+    daysEl.value = diff > 0 ? diff : '';
+  } else {
+    daysEl.value = '';
+  }
+}
+
 async function saveOrder(id) {
+  const startDate  = document.getElementById(`af-event-${id}`).value  || null;
+  const endDate    = document.getElementById(`af-return-${id}`).value || null;
+  let days = parseInt(document.getElementById(`af-days-${id}`).value) || null;
+  if (!days && startDate && endDate) {
+    const diff = Math.round((new Date(endDate) - new Date(startDate)) / 86400000) + 1;
+    if (diff > 0) days = diff;
+  }
   const body = {
     status:     document.getElementById(`af-status-${id}`).value,
-    days:       parseInt(document.getElementById(`af-days-${id}`).value)   || null,
-    eventDate:  document.getElementById(`af-event-${id}`).value  || null,
-    returnDate: document.getElementById(`af-return-${id}`).value || null,
+    days,
+    eventDate:  startDate,
+    returnDate: endDate,
     notes:      document.getElementById(`af-notes-${id}`).value.trim() || null,
   };
   try {

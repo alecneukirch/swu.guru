@@ -736,13 +736,14 @@ td { padding: 8px 10px; vertical-align: middle; }
     <!-- Order form -->
     <div class="order-form" id="order-form">
       <div class="form-group">
-        <label class="form-label">Event date (optional)</label>
-        <input type="date" id="order-event-date">
+        <label class="form-label">Start date</label>
+        <input type="date" id="order-start-date" oninput="calcOrderDays()">
       </div>
       <div class="form-group">
-        <label class="form-label">Estimated days needed</label>
-        <input type="number" id="order-days" min="1" max="30" placeholder="e.g. 3">
+        <label class="form-label">End date</label>
+        <input type="date" id="order-end-date" oninput="calcOrderDays()">
       </div>
+      <div id="order-days-display" style="font-size:12px;color:var(--text2);margin:-6px 0 10px;text-align:center"></div>
       <div class="form-group">
         <label class="form-label">Notes / special requests</label>
         <textarea id="order-notes" placeholder="Any extra info…"></textarea>
@@ -1023,6 +1024,19 @@ function closeCartDrawer() {
   document.getElementById('cart-drawer').classList.remove('open');
 }
 
+function calcOrderDays() {
+  const s = document.getElementById('order-start-date').value;
+  const e = document.getElementById('order-end-date').value;
+  const el = document.getElementById('order-days-display');
+  if (s && e) {
+    const diff = Math.round((new Date(e) - new Date(s)) / 86400000) + 1;
+    el.textContent = diff > 0 ? `${diff} day${diff !== 1 ? 's' : ''}` : 'End date must be after start date';
+    el.style.color = diff > 0 ? 'var(--gold)' : 'var(--red)';
+  } else {
+    el.textContent = '';
+  }
+}
+
 function startOrderForm() {
   document.getElementById('cart-footer-items').style.display = 'none';
   document.getElementById('order-form').classList.add('show');
@@ -1044,10 +1058,18 @@ function resetCartDrawer() {
 }
 
 async function submitOrder() {
+  const startDate = document.getElementById('order-start-date').value || null;
+  const endDate   = document.getElementById('order-end-date').value   || null;
+  let days = null;
+  if (startDate && endDate) {
+    const diff = Math.round((new Date(endDate) - new Date(startDate)) / 86400000) + 1;
+    if (diff > 0) days = diff;
+  }
   const body = {
-    eventDate: document.getElementById('order-event-date').value || null,
-    days:      parseInt(document.getElementById('order-days').value) || null,
-    notes:     document.getElementById('order-notes').value.trim() || null,
+    startDate,
+    endDate,
+    days,
+    notes: document.getElementById('order-notes').value.trim() || null,
   };
   try {
     const r = await fetch('/api/loan/orders', {
@@ -1104,8 +1126,8 @@ function renderOrderCard(o) {
   ).join('');
 
   const detailRows = [
-    o.eventDate  ? `<div style="font-size:12px;color:var(--text2);margin-top:6px">Event date: <strong>${esc(o.eventDate)}</strong></div>` : '',
-    o.returnDate ? `<div style="font-size:12px;color:var(--text2)">Return by: <strong>${esc(o.returnDate)}</strong></div>` : '',
+    o.eventDate  ? `<div style="font-size:12px;color:var(--text2);margin-top:6px">Start: <strong>${esc(o.eventDate)}</strong></div>` : '',
+    o.returnDate ? `<div style="font-size:12px;color:var(--text2)">End: <strong>${esc(o.returnDate)}</strong></div>` : '',
     o.days       ? `<div style="font-size:12px;color:var(--text2)">Days: <strong>${o.days}</strong> · est. total: <strong>${fmt(totalFee * o.days)}</strong></div>` : '',
     o.notes      ? `<div style="font-size:12px;color:var(--text2);margin-top:4px">Notes: ${esc(o.notes)}</div>` : '',
   ].filter(Boolean).join('');

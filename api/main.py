@@ -6574,10 +6574,22 @@ def loan_orders_submit(body: dict, request: Request):
     if not cart:
         raise HTTPException(400, "Cart is empty")
 
+    start_date  = body.get("startDate")  or body.get("eventDate")  or None
+    end_date    = body.get("endDate")    or body.get("returnDate") or None
+    days        = body.get("days") or None
+    if days is None and start_date and end_date:
+        from datetime import date as _date
+        try:
+            days = (_date.fromisoformat(end_date) - _date.fromisoformat(start_date)).days + 1
+            if days < 1:
+                days = None
+        except ValueError:
+            pass
+
     order = db.fetchone(
-        """INSERT INTO loan_orders(email, notes, event_date, days)
-           VALUES (%s, %s, %s, %s) RETURNING id""",
-        [email, body.get("notes"), body.get("eventDate") or None, body.get("days") or None],
+        """INSERT INTO loan_orders(email, notes, event_date, return_date, days)
+           VALUES (%s, %s, %s, %s, %s) RETURNING id""",
+        [email, body.get("notes"), start_date, end_date, days],
     )
     oid = order["id"]
 
