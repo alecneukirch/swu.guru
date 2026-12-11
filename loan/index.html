@@ -1063,7 +1063,7 @@ async function submitOrder() {
   const endDate   = document.getElementById('order-end-date').value   || null;
   let days = null;
   if (startDate && endDate) {
-    const diff = Math.round((new Date(endDate) - new Date(startDate)) / 86400000) + 1;
+    const diff = Math.round((new Date(endDate) - new Date(startDate)) / 86400000);
     if (diff > 0) days = diff;
   }
   const body = {
