@@ -6682,25 +6682,28 @@ def loan_admin_order_update(order_id: int, body: dict, request: Request):
     # Inventory transitions
     if new_status and new_status != old_status:
         items = db.fetchall(
-            "SELECT card_name, card_set, rarity FROM loan_order_items WHERE order_id = %s",
+            "SELECT card_name, card_set, rarity, quantity FROM loan_order_items WHERE order_id = %s",
             [order_id],
         )
         if new_status == "active" and old_status != "active":
             for item in items:
+                qty = item["quantity"] or 1
                 db.execute(
-                    "UPDATE loan_inventory SET quantity = GREATEST(0, quantity - 1) WHERE card_name = %s",
-                    [item["card_name"]],
+                    "UPDATE loan_inventory SET quantity = GREATEST(0, quantity - %s) WHERE card_name = %s",
+                    [qty, item["card_name"]],
                 )
                 db.execute(
-                    """INSERT INTO loan_user_inventory(email, card_name, card_set, rarity, order_id)
-                       VALUES (%s, %s, %s, %s, %s) ON CONFLICT (order_id, card_name) DO NOTHING""",
-                    [cur["email"], item["card_name"], item["card_set"], item["rarity"], order_id],
+                    """INSERT INTO loan_user_inventory(email, card_name, card_set, rarity, order_id, quantity)
+                       VALUES (%s, %s, %s, %s, %s, %s)
+                       ON CONFLICT (order_id, card_name) DO UPDATE SET quantity = EXCLUDED.quantity""",
+                    [cur["email"], item["card_name"], item["card_set"], item["rarity"], order_id, qty],
                 )
         elif new_status == "returned" and old_status == "active":
             for item in items:
+                qty = item["quantity"] or 1
                 db.execute(
-                    "UPDATE loan_inventory SET quantity = quantity + 1 WHERE card_name = %s",
-                    [item["card_name"]],
+                    "UPDATE loan_inventory SET quantity = quantity + %s WHERE card_name = %s",
+                    [qty, item["card_name"]],
                 )
             db.execute(
                 "UPDATE loan_user_inventory SET returned_at = NOW() WHERE order_id = %s AND returned_at IS NULL",
@@ -6757,13 +6760,13 @@ def loan_admin_inventory_stats(request: Request):
         FROM loan_inventory
     """)
     loaned = db.fetchone("""
-        SELECT COUNT(*) AS loaned_out
+        SELECT COALESCE(SUM(quantity), 0) AS loaned_out
         FROM loan_user_inventory
         WHERE returned_at IS NULL
     """)
     checked_out = db.fetchall("""
         SELECT uv.email, uv.card_name, uv.card_set, uv.rarity,
-               uv.order_id, uv.checked_out_at
+               uv.order_id, uv.quantity, uv.checked_out_at
         FROM loan_user_inventory uv
         WHERE uv.returned_at IS NULL
         ORDER BY uv.checked_out_at DESC
@@ -6778,6 +6781,7 @@ def loan_admin_inventory_stats(request: Request):
                 "cardName":     r["card_name"],
                 "cardSet":      r["card_set"],
                 "rarity":       r["rarity"],
+                "quantity":     r["quantity"],
                 "orderId":      r["order_id"],
                 "checkedOutAt": r["checked_out_at"].isoformat(),
             }
