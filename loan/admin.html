@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#161616">
 <title>SWU Loans — Admin</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -165,6 +166,65 @@ header {
   transition: transform 0.2s; z-index: 9999; white-space: nowrap; pointer-events: none;
 }
 #toast.show { transform: translateX(-50%) translateY(0); }
+
+/* Quick status actions */
+.quick-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.quick-btn {
+  padding: 8px 14px; border-radius: 6px; border: 1px solid var(--border2); background: var(--surface2);
+  color: var(--text); font-family: var(--body); font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.quick-btn.go { background: var(--gold); border-color: var(--gold); color: #000; }
+.quick-btn.danger { color: var(--red); border-color: rgba(231,76,60,0.5); background: none; }
+.status-counts { font-size: 12px; color: var(--text2); margin-left: auto; }
+
+/* ── Phone layout ────────────────────────────────────────── */
+@media (max-width: 700px) {
+  input, select, textarea { font-size: 16px !important; }   /* stop iOS zoom on focus */
+  header { padding: 0 14px; height: 52px; }
+  .logo { font-size: 20px; }
+  .logo span, .user-info { display: none; }
+  .logout-btn { padding: 8px 12px; }
+
+  .page-wrap { padding: 14px 10px calc(40px + env(safe-area-inset-bottom, 0px)); }
+  .page-header { flex-wrap: wrap; margin-bottom: 14px; }
+  .page-header h1 { display: none; }
+  .admin-tabs { width: 100%; }
+  .admin-tab { flex: 1; padding: 11px 0; font-size: 15px; }
+
+  .filter-row { flex-wrap: wrap; }
+  .filter-row select { flex: 1; height: 42px; }
+  .status-counts { width: 100%; margin-left: 0; }
+
+  .order-card-header { flex-wrap: wrap; gap: 6px 10px; padding: 12px; }
+  .order-email { flex: 1 1 100%; order: 5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .order-cards-count { order: 6; margin-left: 0; flex: 1 1 100%; }
+  .order-card-body { padding: 0 12px 14px; }
+  .order-item-row { font-size: 14px; gap: 10px; }
+
+  .admin-edit-form { grid-template-columns: 1fr; }
+  .form-group input, .form-group select, .form-group textarea { padding: 10px 12px; }
+  .admin-save-btn { padding: 13px; font-size: 16px; }
+  .quick-btn { flex: 1 1 auto; padding: 12px 14px; font-size: 14px; }
+
+  .inv-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .inv-stat { padding: 10px 6px; }
+  .inv-stat-val { font-size: 22px; }
+  .inv-stat-label { font-size: 10px; }
+  .inv-upload-row { flex-direction: column; align-items: stretch; }
+  .inv-upload-row .form-group input, .inv-upload-row select { width: 100%; }
+  .inv-upload-btn, .inv-clear-btn { padding: 12px; font-size: 15px; width: 100%; }
+  .danger-note { display: block; margin: 8px 0 0 !important; }
+
+  /* Checkout table becomes stacked cards */
+  .checkout-table thead { display: none; }
+  .checkout-table, .checkout-table tbody, .checkout-table tr, .checkout-table td { display: block; width: 100%; }
+  .checkout-table tr { background: var(--surface); border: 1px solid var(--border2); border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; }
+  .checkout-table td { border: none; padding: 3px 0; text-align: left !important; }
+  .checkout-table td[data-l]::before { content: attr(data-l); display: inline-block; min-width: 92px; font-family: var(--mono); font-size: 10px; color: var(--text2); text-transform: uppercase; }
+  .checkout-table tr:hover td { background: none; }
+
+  #toast { white-space: normal; max-width: calc(100% - 32px); text-align: center; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+}
 </style>
 </head>
 <body>
@@ -199,6 +259,7 @@ header {
         <option value="returned">Returned</option>
         <option value="cancelled">Cancelled</option>
       </select>
+      <span class="status-counts" id="status-counts"></span>
     </div>
     <div id="orders-list"><div class="state-msg"><div class="big">···</div>Loading…</div></div>
   </div>
@@ -244,7 +305,7 @@ header {
     <div class="inv-section">
       <h3>Danger Zone</h3>
       <button class="inv-clear-btn" onclick="clearInventory()">Clear All Inventory</button>
-      <span style="font-size:12px;color:var(--text2);margin-left:10px">Removes all quantity records. Cards on loan are unaffected.</span>
+      <span class="danger-note" style="font-size:12px;color:var(--text2);margin-left:10px">Removes all quantity records. Cards on loan are unaffected.</span>
     </div>
   </div>
 </div>
@@ -258,8 +319,18 @@ header {
 
 <script>
 const SET_COLORS = {
-  SOR:'#c0392b', SHD:'#8e44ad', TWI:'#2980b9', JTL:'#27ae60',
-  LOF:'#e67e22', SWH:'#16a085', HMW:'#d4ac0d',
+  SOR:'#e10600', SHD:'#3b3fb6', TWI:'#7c2529', JTL:'#f2a900',
+  LOF:'#00a3e0', SEC:'#68177f', LAW:'#ff6900', ASH:'#425563', HMW:'#007a3e',
+};
+// Weekly discount (same as the catalog): each full week costs 5 days; leftover days capped at 5.
+const billedDays = d => (!d || d <= 0) ? 0 : Math.floor(d / 7) * 5 + Math.min(d % 7, 5);
+// One-tap next steps for each status
+const NEXT_STEPS = {
+  pending:   [['confirmed', 'Confirm', 'go'], ['cancelled', 'Cancel', 'danger']],
+  confirmed: [['active', 'Hand out (active)', 'go'], ['cancelled', 'Cancel', 'danger']],
+  active:    [['returned', 'Mark returned', 'go']],
+  returned:  [],
+  cancelled: [['pending', 'Reopen', '']],
 };
 
 function esc(s) {
@@ -327,6 +398,10 @@ function renderOrders() {
   const filter = document.getElementById('status-filter').value;
   const el = document.getElementById('orders-list');
   const list = filter ? allOrders.filter(o => o.status === filter) : allOrders;
+  const counts = {};
+  allOrders.forEach(o => counts[o.status] = (counts[o.status] || 0) + 1);
+  document.getElementById('status-counts').textContent =
+    ['pending', 'confirmed', 'active'].filter(s => counts[s]).map(s => `${counts[s]} ${s}`).join(' · ');
   if (!list.length) {
     el.innerHTML = '<div class="state-msg"><div class="big">∅</div>No orders.</div>';
     return;
@@ -347,7 +422,7 @@ function renderOrderCard(o) {
   const detailRows = [
     o.eventDate  ? `<div style="font-size:12px;color:var(--text2);margin-top:6px">Start: <strong>${esc(o.eventDate)}</strong></div>` : '',
     o.returnDate ? `<div style="font-size:12px;color:var(--text2)">End: <strong>${esc(o.returnDate)}</strong></div>` : '',
-    o.days       ? `<div style="font-size:12px;color:var(--text2)">Days: <strong>${o.days}</strong> · est. total: <strong>${fmt(totalFee * o.days)}</strong></div>` : '',
+    o.days       ? `<div style="font-size:12px;color:var(--text2)">Days: <strong>${o.days}</strong> · est. total: <strong>${fmt(totalFee * billedDays(o.days))}</strong></div>` : '',
     o.notes      ? `<div style="font-size:12px;color:var(--text2);margin-top:4px">Notes: ${esc(o.notes)}</div>` : '',
   ].filter(Boolean).join('');
 
@@ -363,6 +438,9 @@ function renderOrderCard(o) {
       <div class="order-card-body" id="order-body-${o.id}">
         <div class="order-items-list">${itemsHtml}</div>
         ${detailRows}
+        <div style="font-size:12px;margin-top:6px"><a href="mailto:${esc(o.email)}?subject=${encodeURIComponent('SWU loan request #' + o.id)}">Email borrower</a></div>
+        ${(NEXT_STEPS[o.status] || []).length ? `<div class="quick-actions">${NEXT_STEPS[o.status].map(([s, label, cls]) =>
+          `<button class="quick-btn ${cls}" onclick="quickStatus(${o.id}, '${s}')">${label}</button>`).join('')}</div>` : ''}
         <div class="admin-edit-form" id="admin-form-${o.id}">
           <div class="form-group">
             <label class="form-label">Status</label>
@@ -412,14 +490,13 @@ function calcAdminDays(id) {
 async function saveOrder(id) {
   const startDate  = document.getElementById(`af-event-${id}`).value  || null;
   const endDate    = document.getElementById(`af-return-${id}`).value || null;
-  let days = parseInt(document.getElementById(`af-days-${id}`).value) || null;
-  if (!days && startDate && endDate) {
-    const diff = Math.round((new Date(endDate) - new Date(startDate)) / 86400000) + 1;
-    if (diff > 0) days = diff;
+  let days = null;
+  if (startDate && endDate) {
+    days = Math.round((new Date(endDate) - new Date(startDate)) / 86400000);
+    if (days < 1) { showToast('End date must be after start date'); return; }
   }
   const body = {
     status:     document.getElementById(`af-status-${id}`).value,
-    days,
     eventDate:  startDate,
     returnDate: endDate,
     notes:      document.getElementById(`af-notes-${id}`).value.trim() || null,
@@ -429,17 +506,20 @@ async function saveOrder(id) {
       method: 'PATCH', headers: {'Content-Type':'application/json'},
       body: JSON.stringify(body),
     });
-    if (!r.ok) throw new Error();
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || '');
     const o = allOrders.find(x => x.id === id);
-    if (o) Object.assign(o, {status: body.status, days: body.days, eventDate: body.eventDate, returnDate: body.returnDate, notes: body.notes});
-    const el = document.getElementById(`order-card-${id}`);
-    if (el) {
-      const wasOpen = document.getElementById(`order-body-${id}`)?.classList.contains('open');
-      el.outerHTML = renderOrderCard(o);
-      if (wasOpen) document.getElementById(`order-body-${id}`)?.classList.add('open');
-    }
+    if (o) Object.assign(o, {status: body.status, days, eventDate: body.eventDate, returnDate: body.returnDate, notes: body.notes});
+    renderOrders();
+    document.getElementById(`order-body-${id}`)?.classList.add('open');
     showToast('Saved');
-  } catch { showToast('Save failed'); }
+  } catch (e) { showToast(e.message ? `Save failed: ${e.message}` : 'Save failed'); }
+}
+
+async function quickStatus(id, status) {
+  if (status === 'cancelled' && !confirm(`Cancel order #${id}?`)) return;
+  const sel = document.getElementById(`af-status-${id}`);
+  if (sel) sel.value = status;
+  await saveOrder(id);
 }
 
 // ── Inventory ─────────────────────────────────────────────
@@ -447,6 +527,7 @@ async function saveOrder(id) {
 async function loadInventoryStats() {
   try {
     const r = await fetch('/api/loan/admin/inventory/stats');
+    if (!r.ok) throw new Error();
     const d = await r.json();
     document.getElementById('inv-unique').textContent = d.uniqueCards.toLocaleString();
     document.getElementById('inv-total').textContent  = d.totalCopies.toLocaleString();
@@ -473,12 +554,12 @@ function renderCheckoutTable(rows) {
       const g2 = parseInt((setColor.replace('#','')).substring(2,4),16);
       const b2 = parseInt((setColor.replace('#','')).substring(4,6),16);
       return `<tr>
-        <td style="color:var(--accent)">${esc(r.email)}</td>
-        <td>${esc(r.cardName)}</td>
-        <td style="font-family:var(--mono);font-size:12px;color:var(--gold);text-align:center">${r.quantity||1}</td>
-        <td><span class="set-badge" style="color:${setColor};background:rgba(${h},${g2},${b2},0.15);border-color:rgba(${h},${g2},${b2},0.4)">${esc(r.cardSet||'—')}</span></td>
-        <td><span style="font-family:var(--mono);font-size:12px;color:var(--text2)">#${r.orderId}</span></td>
-        <td style="color:var(--text2);font-size:12px">${new Date(r.checkedOutAt).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</td>
+        <td data-l="User" style="color:var(--accent);overflow-wrap:anywhere">${esc(r.email)}</td>
+        <td data-l="Card">${esc(r.cardName)}</td>
+        <td data-l="Qty" style="font-family:var(--mono);font-size:12px;color:var(--gold);text-align:center">${r.quantity||1}</td>
+        <td data-l="Set"><span class="set-badge" style="color:${setColor};background:rgba(${h},${g2},${b2},0.15);border-color:rgba(${h},${g2},${b2},0.4)">${esc(r.cardSet||'—')}</span></td>
+        <td data-l="Order"><span style="font-family:var(--mono);font-size:12px;color:var(--text2)">#${r.orderId}</span></td>
+        <td data-l="Checked out" style="color:var(--text2);font-size:12px">${new Date(r.checkedOutAt).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</td>
       </tr>`;
     }).join('')}</tbody>
   </table>`;

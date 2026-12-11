@@ -6721,6 +6721,20 @@ def loan_admin_order_update(order_id: int, body: dict, request: Request):
         raise HTTPException(404, "Order not found")
     old_status = cur["status"]
     new_status = body.get("status")
+    if new_status is not None and new_status not in _LOAN_STATUSES:
+        raise HTTPException(400, "Invalid status")
+
+    # Days always follow the dates, whatever the client sent.
+    from datetime import date as _date
+    if "eventDate" in body or "returnDate" in body:
+        try:
+            sd = _date.fromisoformat(body["eventDate"]) if body.get("eventDate") else None
+            ed = _date.fromisoformat(body["returnDate"]) if body.get("returnDate") else None
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Invalid date")
+        if sd and ed and (ed - sd).days < 1:
+            raise HTTPException(400, "End date must be after start date")
+        body["days"] = (ed - sd).days if sd and ed else None
 
     sets, params = [], []
     for field, col in [("status", "status"), ("notes", "notes"),
@@ -6750,10 +6764,12 @@ def loan_admin_order_update(order_id: int, body: dict, request: Request):
                 db.execute(
                     """INSERT INTO loan_user_inventory(email, card_name, card_set, rarity, order_id, quantity)
                        VALUES (%s, %s, %s, %s, %s, %s)
-                       ON CONFLICT (order_id, card_name) DO UPDATE SET quantity = EXCLUDED.quantity""",
+                       ON CONFLICT (order_id, card_name) DO UPDATE
+                         SET quantity = EXCLUDED.quantity, returned_at = NULL, checked_out_at = NOW()""",
                     [cur["email"], item["card_name"], item["card_set"], item["rarity"], order_id, qty],
                 )
-        elif new_status == "returned" and old_status == "active":
+        elif old_status == "active":
+            # Leaving "active" by any route (returned, cancelled, or reverted) puts the cards back.
             for item in items:
                 qty = item["quantity"] or 1
                 db.execute(
@@ -6766,6 +6782,9 @@ def loan_admin_order_update(order_id: int, body: dict, request: Request):
             )
 
     return {"ok": True}
+
+
+_LOAN_STATUSES = {"pending", "confirmed", "active", "returned", "cancelled"}
 
 
 def _loan_format_orders(orders: list, include_email: bool = False) -> list:
