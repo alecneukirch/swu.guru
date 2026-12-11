@@ -849,6 +849,12 @@ function calcFee(marketPrice, lowestPrice) {
   return base * 0.01;
 }
 
+// Weekly discount: each full week costs 5 days' fee; leftover days are capped at 5 too.
+function billedDays(days) {
+  if (!days || days <= 0) return 0;
+  return Math.floor(days / 7) * 5 + Math.min(days % 7, 5);
+}
+
 const SET_COLORS = {
   SOR: '#e10600', SHD: '#3b3fb6', TWI: '#7c2529', JTL: '#f2a900',
   LOF: '#00a3e0', SEC: '#68177f', LAW: '#ff6900', ASH: '#425563', HMW: '#007a3e',
@@ -1107,7 +1113,15 @@ function calcOrderDays() {
   const el = document.getElementById('order-days-display');
   if (s && e) {
     const diff = Math.round((new Date(e) - new Date(s)) / 86400000);
-    el.textContent = diff > 0 ? `${diff} day${diff !== 1 ? 's' : ''}` : 'End date must be after start date';
+    if (diff > 0) {
+      const daily = cartItems.reduce((t, i) => t + (i.dailyFee || 0) * (i.quantity || 1), 0);
+      const billed = billedDays(diff);
+      const saved = diff - billed;
+      el.textContent = `${diff} day${diff !== 1 ? 's' : ''} · est. total ${fmt(daily * billed)}` +
+        (saved > 0 ? ` (weekly discount: ${saved} day${saved !== 1 ? 's' : ''} free)` : '');
+    } else {
+      el.textContent = 'End date must be after start date';
+    }
     el.style.color = diff > 0 ? 'var(--gold)' : 'var(--red)';
   } else {
     el.textContent = '';
@@ -1205,7 +1219,7 @@ function renderOrderCard(o) {
   const detailRows = [
     o.eventDate  ? `<div style="font-size:12px;color:var(--text2);margin-top:6px">Start: <strong>${esc(o.eventDate)}</strong></div>` : '',
     o.returnDate ? `<div style="font-size:12px;color:var(--text2)">End: <strong>${esc(o.returnDate)}</strong></div>` : '',
-    o.days       ? `<div style="font-size:12px;color:var(--text2)">Days: <strong>${o.days}</strong> · est. total: <strong>${fmt(totalFee * o.days)}</strong></div>` : '',
+    o.days       ? `<div style="font-size:12px;color:var(--text2)">Days: <strong>${o.days}</strong> · est. total: <strong>${fmt(totalFee * billedDays(o.days))}</strong></div>` : '',
     o.notes      ? `<div style="font-size:12px;color:var(--text2);margin-top:4px">Notes: ${esc(o.notes)}</div>` : '',
   ].filter(Boolean).join('');
 
