@@ -684,7 +684,7 @@ td { padding: 8px 10px; vertical-align: middle; }
 <div class="how-bar">
   <div class="how-step"><div class="how-num">1</div><span>Add cards to your cart below</span></div>
   <div class="how-step"><div class="how-num">2</div><span>Sign in and submit a request</span></div>
-  <div class="how-step"><div class="how-num">3</div><span>Pay <strong>1%</strong> + transaction fee per day · <strong>5%</strong> per week</span></div>
+  <div class="how-step"><div class="how-num">3</div><span>Pay <strong>1%</strong> per day · <strong>5%</strong> per week</span></div>
   <div class="how-contact">
     <a class="btn btn-gold" href="mailto:alecneukirch@gmail.com?subject=SWU Card Loan Request">Contact Us</a>
   </div>
@@ -846,7 +846,7 @@ td { padding: 8px 10px; vertical-align: middle; }
 function calcFee(marketPrice, lowestPrice) {
   const base = lowestPrice ?? marketPrice;
   if (base == null) return null;
-  return base * 0.011;
+  return base * 0.01;
 }
 
 const SET_COLORS = {
