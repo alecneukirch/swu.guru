@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SWU // LOANS</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<meta property="og:title" content="SWU // LOANS">
+<meta property="og:description" content="Borrow Star Wars Unlimited singles for your next tournament. Low daily rate based on current market value.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#161616">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Share+Tech+Mono&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0e0e0e; --bg2: #161616; --surface: #1c1c1c; --surface2: #262626;
+  --border: rgba(255,255,255,0.08); --border2: rgba(255,255,255,0.14);
+  --text: #f1f1f1; --text2: #9ca3af; --gold: #f0b429; --accent: #60a5fa;
+  --green: #2ecc71; --red: #e74c3c;
+  --mono: 'Share Tech Mono', monospace; --display: 'Rajdhani', sans-serif; --body: 'Barlow', sans-serif;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html { font-size: 16px; -webkit-text-size-adjust: 100%; }
+body { background: var(--bg); color: var(--text); font-family: var(--body); min-height: 100dvh; padding-bottom: calc(84px + var(--safe-b)); overscroll-behavior-y: none; }
+body.sheet-open { overflow: hidden; }
+a { color: var(--accent); text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+input, select, textarea { font: inherit; font-size: 16px; color: var(--text); }
+
+/* Header */
+header { position: sticky; top: 0; z-index: 50; background: var(--bg2); border-bottom: 1px solid var(--border2); }
+.top { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 14px; }
+.logo { font-family: var(--display); font-size: 21px; font-weight: 700; color: var(--gold); letter-spacing: 1px; }
+.top-right { margin-left: auto; display: flex; gap: 6px; }
+.icon-btn { height: 38px; min-width: 38px; padding: 0 12px; border-radius: 19px; border: 1px solid var(--border2); background: var(--surface); font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.icon-btn.gold { background: var(--gold); color: #000; border-color: var(--gold); }
+.searchrow { display: flex; gap: 8px; padding: 0 14px 10px; }
+.search { flex: 1; position: relative; }
+.search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text2); pointer-events: none; }
+.search input { width: 100%; height: 42px; border-radius: 10px; border: 1px solid var(--border2); background: var(--surface); padding: 0 36px 0 36px; outline: none; }
+.search input:focus { border-color: var(--gold); }
+.search .clear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; color: var(--text2); display: none; }
+.filter-btn { height: 42px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--border2); background: var(--surface); font-weight: 600; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; position: relative; }
+.filter-btn .dot { min-width: 18px; height: 18px; border-radius: 9px; background: var(--gold); color: #000; font-size: 11px; font-weight: 700; display: none; align-items: center; justify-content: center; padding: 0 5px; }
+
+/* Hero */
+.hero { padding: 16px 14px 6px; }
+.hero h1 { font-family: var(--display); font-size: 24px; font-weight: 700; line-height: 1.1; }
+.hero p { color: var(--text2); font-size: 14px; margin-top: 6px; line-height: 1.4; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.stat { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px; text-align: center; }
+.stat b { display: block; font-family: var(--mono); font-size: 20px; color: var(--gold); font-weight: 400; }
+.stat span { font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: .5px; }
+
+.magic { margin: 10px 14px 0; padding: 10px 12px; border-radius: 8px; font-size: 14px; display: none; }
+.magic.ok { display: block; background: rgba(46,204,113,.12); border: 1px solid rgba(46,204,113,.4); color: var(--green); }
+.magic.err { display: block; background: rgba(231,76,60,.12); border: 1px solid rgba(231,76,60,.4); color: var(--red); }
+
+.listhead { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 8px; font-size: 13px; color: var(--text2); }
+.listhead select { background: var(--surface); border: 1px solid var(--border2); border-radius: 8px; height: 34px; padding: 0 8px; font-size: 14px; }
+
+/* Card list */
+.list { padding: 0 10px; display: flex; flex-direction: column; gap: 8px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; content-visibility: auto; contain-intrinsic-size: auto 112px; }
+.card.out { opacity: .55; }
+.card-name { font-weight: 600; font-size: 15px; line-height: 1.25; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--text2); grid-column: 1; }
+.set { font-family: var(--mono); font-size: 11px; padding: 1px 6px; border-radius: 4px; border: 1px solid; }
+.rdot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.cost { font-family: var(--mono); background: var(--surface2); border-radius: 4px; padding: 0 5px; color: var(--text); }
+.meta img { width: 16px; height: 16px; vertical-align: middle; }
+.price { grid-column: 2; grid-row: 1 / span 2; text-align: right; }
+.price .fee { font-family: var(--mono); font-size: 18px; color: var(--gold); }
+.price .fee small { font-size: 11px; color: var(--text2); }
+.price .mkt { font-size: 12px; color: var(--text2); margin-top: 2px; }
+.actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+.avail { font-size: 12px; color: var(--text2); margin-right: auto; }
+.avail.none { color: var(--red); }
+.pop { font-size: 12px; color: var(--text2); }
+.stepper { display: inline-flex; align-items: center; border: 1px solid var(--border2); border-radius: 10px; overflow: hidden; }
+.stepper button { width: 40px; height: 40px; font-size: 20px; color: var(--text); }
+.stepper button:disabled { color: var(--surface2); }
+.stepper span { min-width: 26px; text-align: center; font-family: var(--mono); font-size: 16px; }
+.add { height: 42px; padding: 0 16px; border-radius: 10px; background: var(--gold); color: #000; font-weight: 700; font-size: 14px; }
+.add:disabled { background: var(--surface2); color: var(--text2); }
+.add.in { background: rgba(46,204,113,.15); color: var(--green); border: 1px solid rgba(46,204,113,.4); }
+.state { text-align: center; padding: 50px 20px; color: var(--text2); }
+.state .big { font-size: 32px; margin-bottom: 8px; }
+#sentinel { height: 1px; }
+.foot { text-align: center; font-size: 12px; color: var(--text2); padding: 20px 14px; line-height: 1.6; }
+.foot button { color: var(--accent); font-size: 12px; text-decoration: underline; }
+
+/* Cart bar */
+.cartbar { position: fixed; left: 10px; right: 10px; bottom: calc(10px + var(--safe-b)); z-index: 60; background: var(--gold); color: #000; border-radius: 14px; height: 56px; padding: 0 16px; display: none; align-items: center; justify-content: space-between; font-weight: 700; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+.cartbar.show { display: flex; }
+.cartbar small { font-weight: 500; font-size: 13px; opacity: .75; margin-left: 6px; }
+
+/* Bottom sheets */
+.backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 90; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.backdrop.open { opacity: 1; pointer-events: auto; }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 100; background: var(--bg2); border-radius: 18px 18px 0 0; border-top: 1px solid var(--border2); max-height: 92dvh; display: flex; flex-direction: column; transform: translateY(105%); transition: transform .25s cubic-bezier(.2,.8,.2,1); }
+.sheet.open { transform: none; }
+.sheet.full { height: 92dvh; }
+.sheet-h { display: flex; align-items: center; padding: 14px 16px 10px; border-bottom: 1px solid var(--border); }
+.sheet-h::before { content: ''; position: absolute; top: 6px; left: 50%; transform: translateX(-50%); width: 36px; height: 4px; border-radius: 2px; background: var(--border2); }
+.sheet-h h2 { font-family: var(--display); font-size: 20px; }
+.sheet-h .x { margin-left: auto; width: 38px; height: 38px; font-size: 18px; color: var(--text2); }
+.sheet-b { overflow-y: auto; padding: 14px 16px; flex: 1; -webkit-overflow-scrolling: touch; }
+.sheet-f { padding: 12px 16px calc(12px + var(--safe-b)); border-top: 1px solid var(--border); }
+
+.fgroup { margin-bottom: 18px; }
+.fgroup > label, .flabel { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--text2); margin-bottom: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid var(--border2); background: var(--surface); font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
+.chip img { width: 18px; height: 18px; }
+.chip.on { border-color: var(--gold); background: rgba(240,180,41,.14); color: var(--gold); }
+.row2 { display: flex; gap: 10px; align-items: center; }
+.sel { flex: 1; height: 42px; background: var(--surface); border: 1px solid var(--border2); border-radius: 10px; padding: 0 10px; }
+.switch { display: flex; align-items: center; justify-content: space-between; height: 44px; font-size: 15px; }
+.switch input { width: 46px; height: 26px; appearance: none; background: var(--surface2); border-radius: 13px; position: relative; transition: background .15s; }
+.switch input::after { content: ''; position: absolute; width: 20px; height: 20px; top: 3px; left: 3px; border-radius: 50%; background: #fff; transition: left .15s; }
+.switch input:checked { background: var(--gold); }
+.switch input:checked::after { left: 23px; }
+
+.btn { width: 100%; height: 50px; border-radius: 12px; font-weight: 700; font-size: 16px; background: var(--gold); color: #000; }
+.btn:disabled { opacity: .5; }
+.btn.ghost { background: var(--surface); color: var(--text); border: 1px solid var(--border2); }
+.btnrow { display: flex; gap: 10px; }
+.btnrow .btn { flex: 1; }
+
+.citem { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.citem .info { flex: 1; min-width: 0; }
+.citem .n { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.citem .m { font-size: 12px; color: var(--text2); margin-top: 2px; }
+.citem .f { font-family: var(--mono); font-size: 13px; color: var(--gold); margin-top: 2px; }
+.sum { display: flex; justify-content: space-between; font-size: 14px; color: var(--text2); padding: 4px 0; }
+.sum b { font-family: var(--mono); color: var(--gold); font-weight: 400; }
+.field { margin-bottom: 14px; }
+.field input, .field textarea { width: 100%; background: var(--surface); border: 1px solid var(--border2); border-radius: 10px; padding: 11px 12px; outline: none; }
+.field input:focus, .field textarea:focus { border-color: var(--gold); }
+.field textarea { min-height: 80px; resize: vertical; }
+.dates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.est { text-align: center; font-size: 14px; color: var(--gold); margin: -4px 0 14px; min-height: 20px; }
+.est.err { color: var(--red); }
+.hint { text-align: center; font-size: 13px; color: var(--text2); margin-top: 10px; }
+.err-msg { color: var(--red); font-size: 13px; margin-top: 8px; display: none; }
+
+.order { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; margin-bottom: 10px; overflow: hidden; }
+.order-h { display: flex; align-items: center; gap: 8px; padding: 12px; width: 100%; text-align: left; }
+.order-h .id { font-family: var(--mono); color: var(--gold); }
+.order-h .d { font-size: 12px; color: var(--text2); margin-left: auto; }
+.badge { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; padding: 2px 8px; border-radius: 10px; background: var(--surface2); color: var(--text2); }
+.badge.active { background: rgba(46,204,113,.15); color: var(--green); }
+.badge.pending { background: rgba(240,180,41,.15); color: var(--gold); }
+.badge.returned { background: rgba(96,165,250,.15); color: var(--accent); }
+.badge.cancelled, .badge.rejected { background: rgba(231,76,60,.15); color: var(--red); }
+.order-b { display: none; padding: 0 12px 12px; font-size: 13px; color: var(--text2); }
+.order.open .order-b { display: block; }
+.order-b .li { display: flex; justify-content: space-between; padding: 4px 0; color: var(--text); }
+.order-b .li span:last-child { font-family: var(--mono); color: var(--gold); }
+
+.toast { position: fixed; left: 50%; bottom: calc(80px + var(--safe-b)); transform: translateX(-50%) translateY(20px); background: var(--surface2); border: 1px solid var(--border2); padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 200; opacity: 0; pointer-events: none; transition: all .2s; max-width: calc(100% - 32px); }
+.toast.show { opacity: 1; transform: translateX(-50%); }
+@media (prefers-reduced-motion: reduce) { .sheet, .backdrop, .toast { transition: none; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="top">
+    <div class="logo">SWU // LOANS</div>
+    <div class="top-right">
+      <button class="icon-btn" id="orders-btn" style="display:none" onclick="openOrders()">Orders</button>
+      <button class="icon-btn" id="acct-btn" style="display:none" onclick="openSheet('acct')" aria-label="Account">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      </button>
+      <button class="icon-btn gold" id="signin-btn" onclick="openSheet('login')">Sign in</button>
+    </div>
+  </div>
+  <div class="searchrow">
+    <div class="search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      <input type="search" id="q" placeholder="Search cards" autocomplete="off" enterkeyhint="search">
+      <button class="clear" id="q-clear" aria-label="Clear search">✕</button>
+    </div>
+    <button class="filter-btn" onclick="openSheet('filters')">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M7 12h10M10 18h4"/></svg>
+      Filters <span class="dot" id="filter-dot"></span>
+    </button>
+  </div>
+</header>
+
+<div class="magic" id="magic"></div>
+
+<section class="hero" id="hero">
+  <h1>Borrow singles for your next event</h1>
+  <p>Add cards, sign in, request a loan. <strong>1%</strong> of card value per day, <strong>5%</strong> per full week.</p>
+  <div class="stats">
+    <div class="stat"><b id="stat-cards">—</b><span>singles</span></div>
+    <div class="stat"><b>1%</b><span>per day</span></div>
+    <div class="stat"><b>5%</b><span>per week</span></div>
+  </div>
+</section>
+
+<div class="listhead">
+  <span id="count"></span>
+  <select id="sort" aria-label="Sort">
+    <option value="pop">Most played</option>
+    <option value="fee-asc">Fee: low → high</option>
+    <option value="fee-desc">Fee: high → low</option>
+    <option value="name">Name A–Z</option>
+    <option value="cost">Cost</option>
+  </select>
+</div>
+
+<main class="list" id="list">
+  <div class="state" id="state"><div class="big">···</div>Loading catalog…</div>
+</main>
+<div id="sentinel"></div>
+
+<div class="foot">
+  <div id="snapshot"></div>
+  <button onclick="switchView('desktop')">Desktop site</button> · <a href="https://swu.guru">swu.guru</a>
+</div>
+
+<button class="cartbar" id="cartbar" onclick="openCart()">
+  <span id="cartbar-l">Cart</span>
+  <span>View cart →</span>
+</button>
+
+<div class="backdrop" id="backdrop" onclick="closeSheets()"></div>
+
+<!-- Filters -->
+<div class="sheet full" id="sheet-filters" role="dialog" aria-label="Filters">
+  <div class="sheet-h"><h2>Filters</h2><button class="x" onclick="closeSheets()" aria-label="Close">✕</button></div>
+  <div class="sheet-b">
+    <div class="fgroup">
+      <label class="switch">Premier-legal sets only <input type="checkbox" id="premier" checked></label>
+      <label class="switch">In stock only <input type="checkbox" id="instock" checked></label>
+    </div>
+    <div class="fgroup">
+      <span class="flabel">Min market price</span>
+      <div class="chips" id="f-price"></div>
+    </div>
+    <div class="fgroup"><span class="flabel">Set</span><div class="chips" id="f-set"></div></div>
+    <div class="fgroup"><span class="flabel">Aspect</span><div class="chips" id="f-asp"></div></div>
+    <div class="fgroup"><span class="flabel">Type</span><div class="chips" id="f-type"></div></div>
+    <div class="fgroup"><span class="flabel">Cost</span><div class="chips" id="f-cost"></div></div>
+    <div class="fgroup"><span class="flabel">Rarity</span><div class="chips" id="f-rar"></div></div>
+  </div>
+  <div class="sheet-f btnrow">
+    <button class="btn ghost" onclick="resetFilters()">Reset</button>
+    <button class="btn" onclick="closeSheets()" id="show-n">Show cards</button>
+  </div>
+</div>
+
+<!-- Login -->
+<div class="sheet" id="sheet-login" role="dialog" aria-label="Sign in">
+  <div class="sheet-h"><h2>Sign in</h2><button class="x" onclick="closeSheets()" aria-label="Close">✕</button></div>
+  <div class="sheet-b">
+    <div id="login-form">
+      <p style="color:var(--text2);font-size:14px;margin-bottom:14px">We'll email you a sign-in link. No password needed.</p>
+      <div class="field"><input type="email" id="login-email" placeholder="you@example.com" autocomplete="email" inputmode="email" enterkeyhint="send"></div>
+      <button class="btn" id="login-submit" onclick="sendMagicLink()">Send sign-in link</button>
+      <div class="err-msg" id="login-err"></div>
+    </div>
+    <div id="login-sent" style="display:none;text-align:center;padding:20px 0">
+      <div style="font-size:36px">✉️</div>
+      <p style="margin-top:10px;line-height:1.5">Check your inbox.<br>We sent a link to <strong id="sent-to"></strong>.<br><span style="color:var(--text2);font-size:13px">It expires in 15 minutes.</span></p>
+    </div>
+  </div>
+</div>
+
+<!-- Account -->
+<div class="sheet" id="sheet-acct" role="dialog" aria-label="Account">
+  <div class="sheet-h"><h2>Account</h2><button class="x" onclick="closeSheets()" aria-label="Close">✕</button></div>
+  <div class="sheet-b">
+    <p style="color:var(--text2);font-size:14px;margin-bottom:14px">Signed in as <strong id="acct-email" style="color:var(--text)"></strong></p>
+    <button class="btn ghost" style="margin-bottom:10px" onclick="openOrders()">My orders</button>
+    <a class="btn ghost" id="admin-link" href="/admin" style="display:none;margin-bottom:10px;line-height:50px;text-align:center">Admin</a>
+    <button class="btn ghost" onclick="doLogout()">Sign out</button>
+  </div>
+</div>
+
+<!-- Cart -->
+<div class="sheet full" id="sheet-cart" role="dialog" aria-label="Cart">
+  <div class="sheet-h"><h2 id="cart-title">Your cart</h2><button class="x" onclick="closeSheets()" aria-label="Close">✕</button></div>
+  <div class="sheet-b" id="cart-body"></div>
+  <div class="sheet-f" id="cart-foot"></div>
+</div>
+
+<!-- Orders -->
+<div class="sheet full" id="sheet-orders" role="dialog" aria-label="My orders">
+  <div class="sheet-h"><h2>My orders</h2><button class="x" onclick="closeSheets()" aria-label="Close">✕</button></div>
+  <div class="sheet-b" id="orders-body"></div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+// ── Pricing (keep in sync with LOAN_DAILY_RATE in api/main.py) ──
+const DAILY_RATE = 0.01, MAX_QTY = 3;
+const calcFee = c => { const b = c.lowestPrice ?? c.marketPrice; return b == null ? null : b * DAILY_RATE; };
+// Weekly discount: each full week costs 5 days' fee; leftover days are capped at 5 too.
+const billedDays = d => (!d || d <= 0) ? 0 : Math.floor(d / 7) * 5 + Math.min(d % 7, 5);
+
+const SET_COLORS = { SOR:'#e10600', SHD:'#3b3fb6', TWI:'#7c2529', JTL:'#f2a900', LOF:'#00a3e0', SEC:'#68177f', LAW:'#ff6900', ASH:'#425563', HMW:'#007a3e' };
+const ASPECT_ICONS = {
+  Aggression:'https://cdn.starwarsunlimited.com//SWH_Aspects_Aggression_ceca8f7d7c.png',
+  Command:'https://cdn.starwarsunlimited.com//SWH_Aspects_Command_79e2808348.png',
+  Cunning:'https://cdn.starwarsunlimited.com//SWH_Aspects_Cunning_91fedef0ce.png',
+  Heroism:'https://cdn.starwarsunlimited.com//SWH_Aspects_Heroism_fd98140fb6.png',
+  Vigilance:'https://cdn.starwarsunlimited.com//SWH_Aspects_Vigilance_0519102eb9.png',
+  Villainy:'https://cdn.starwarsunlimited.com//SWH_Aspects_Villainy_3e06e5ffdb.png',
+};
+const ASPECT_ORDER = ['Heroism','Villainy','Command','Aggression','Cunning','Vigilance'];
+const RARITY_COLORS = { Common:'#6b7280', Uncommon:'#22c55e', Rare:'#3b82f6', Legendary:'#f59e0b', Special:'#a855f7', Showcase:'#ec4899', Hyperspace:'#06b6d4' };
+const PRICE_STEPS = [0, 1, 5, 10, 25, 50];
+
+const $ = id => document.getElementById(id);
+const stateEl = document.getElementById('state');  // kept by reference: it gets detached from #list
+const fmt = n => n == null ? '—' : '$' + n.toFixed(2);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const costBucket = c => c == null ? null : c >= 7 ? '7+' : String(c);
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+// ── State ──
+const catalogCache = {};
+let allCards = [], filtered = [], shown = 0;
+const PAGE = 40;
+const F = { sets: new Set(), types: new Set(), rars: new Set(), asps: new Set(), costs: new Set(), minPrice: 5 };
+let me = null, cart = [];
+const pending = new Map();   // cardName -> qty chosen in list, not yet added
+
+// ── API ──
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+  if (!r.ok) { const e = new Error((await r.json().catch(() => ({}))).detail || r.statusText); e.status = r.status; throw e; }
+  return r.json();
+}
+
+// ── Sheets ──
+function openSheet(name) {
+  document.querySelectorAll('.sheet.open').forEach(s => s.classList.remove('open'));
+  $('sheet-' + name).classList.add('open');
+  $('backdrop').classList.add('open');
+  document.body.classList.add('sheet-open');
+  if (name === 'login') setTimeout(() => $('login-email').focus(), 250);
+}
+function closeSheets() {
+  document.querySelectorAll('.sheet.open').forEach(s => s.classList.remove('open'));
+  $('backdrop').classList.remove('open');
+  document.body.classList.remove('sheet-open');
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheets(); });
+
+// Swipe down on a sheet header to dismiss
+document.querySelectorAll('.sheet-h').forEach(h => {
+  let y0 = null;
+  h.addEventListener('touchstart', e => { y0 = e.touches[0].clientY; }, { passive: true });
+  h.addEventListener('touchend', e => { if (y0 != null && e.changedTouches[0].clientY - y0 > 60) closeSheets(); y0 = null; });
+});
+
+function switchView(v) {
+  document.cookie = `loan_view=${v}; path=/; max-age=${60 * 60 * 24 * 180}; samesite=lax`;
+  location.reload();
+}
+
+// ── Auth ──
+async function checkAuth() {
+  try { me = await api('/api/loan/auth/me'); } catch { me = null; }
+  setAuthUI();
+  if (me) await loadCart();
+}
+function setAuthUI() {
+  $('signin-btn').style.display = me ? 'none' : '';
+  $('acct-btn').style.display = me ? '' : 'none';
+  $('orders-btn').style.display = me ? '' : 'none';
+  if (me) {
+    $('acct-email').textContent = me.email;
+    $('admin-link').style.display = me.isAdmin ? '' : 'none';
+  }
+  renderCartBar();
+}
+async function sendMagicLink() {
+  const email = $('login-email').value.trim(), err = $('login-err'), btn = $('login-submit');
+  err.style.display = 'none';
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err.textContent = 'Enter a valid email address.'; err.style.display = 'block'; return; }
+  btn.disabled = true; btn.textContent = 'Sending…';
+  try {
+    await api('/api/loan/auth/request-link', { method: 'POST', body: JSON.stringify({ email }) });
+    $('login-form').style.display = 'none';
+    $('sent-to').textContent = email;
+    $('login-sent').style.display = '';
+  } catch {
+    err.textContent = 'Could not send the link. Try again.'; err.style.display = 'block';
+  } finally { btn.disabled = false; btn.textContent = 'Send sign-in link'; }
+}
+$('login-email').addEventListener('keydown', e => { if (e.key === 'Enter') sendMagicLink(); });
+async function doLogout() {
+  await fetch('/api/loan/auth/logout', { method: 'POST' }).catch(() => {});
+  me = null; cart = [];
+  closeSheets(); setAuthUI(); renderList(true); toast('Signed out');
+}
+
+// ── Cart ──
+async function loadCart() {
+  try { cart = await api('/api/loan/cart'); } catch { cart = []; }
+  renderCartBar(); renderList(true);
+}
+const inCart = name => cart.find(i => i.cardName === name)?.quantity || 0;
+const cartDaily = () => cart.reduce((s, i) => s + (i.dailyFee || 0) * (i.quantity || 1), 0);
+const cartCount = () => cart.reduce((s, i) => s + (i.quantity || 1), 0);
+
+function renderCartBar() {
+  const n = cartCount();
+  $('cartbar').classList.toggle('show', !!me && n > 0);
+  $('cartbar-l').innerHTML = `${plural(n, 'card')}<small>${fmt(cartDaily())}/day</small>`;
+}
+
+async function addToCart(card, qty) {
+  if (!me) { openSheet('login'); return; }
+  try {
+    await api('/api/loan/cart', { method: 'POST', body: JSON.stringify({ cardName: card.name, cardSet: card.set, quantity: qty }) });
+    pending.delete(card.name);
+    cart = await api('/api/loan/cart');   // server is the source of truth for fee and caps
+    renderCartBar(); updateCardEl(card);
+    toast(`Added ${qty}× ${card.name}`);
+    if (navigator.vibrate) navigator.vibrate(15);
+  } catch (e) {
+    toast(e.status === 409 ? 'Out of stock' : 'Could not add — try again');
+  }
+}
+async function setCartQty(name, qty) {
+  try {
+    if (qty < 1) await api(`/api/loan/cart/${encodeURIComponent(name)}`, { method: 'DELETE' });
+    else await api(`/api/loan/cart/${encodeURIComponent(name)}`, { method: 'PATCH', body: JSON.stringify({ quantity: qty }) });
+    cart = await api('/api/loan/cart');
+  } catch { toast('Could not update cart'); }
+  renderCartBar(); renderCart();
+  const c = allCards.find(x => x.name === name); if (c) updateCardEl(c);
+}
+
+let orderStep = 'items';
+function openCart() { orderStep = 'items'; renderCart(); openSheet('cart'); }
+
+function renderCart() {
+  const body = $('cart-body'), foot = $('cart-foot');
+  if (orderStep === 'done') {
+    $('cart-title').textContent = 'Request sent';
+    body.innerHTML = `<div class="state"><div class="big">🎉</div>Request submitted.<br>We'll be in touch shortly.</div>`;
+    foot.innerHTML = `<button class="btn" onclick="closeSheets()">Back to cards</button>`;
+    return;
+  }
+  if (!cart.length) {
+    $('cart-title').textContent = 'Your cart';
+    body.innerHTML = `<div class="state"><div class="big">∅</div>Your cart is empty.</div>`;
+    foot.innerHTML = `<button class="btn ghost" onclick="closeSheets()">Browse cards</button>`;
+    return;
+  }
+  const market = cart.reduce((s, i) => s + (i.marketPrice || 0) * (i.quantity || 1), 0);
+  if (orderStep === 'items') {
+    $('cart-title').textContent = `Your cart (${cartCount()})`;
+    body.innerHTML = cart.map(i => {
+      const c = allCards.find(x => x.name === i.cardName);
+      const cap = Math.min(c?.availableQty ?? MAX_QTY, MAX_QTY);
+      return `<div class="citem" data-name="${esc(i.cardName)}">
+        <div class="info"><div class="n">${esc(i.cardName)}</div>
+          <div class="m">${esc(i.cardSet || '')}${i.rarity ? ' · ' + esc(i.rarity) : ''}</div>
+          <div class="f">${fmt(i.dailyFee)}/day each</div></div>
+        <div class="stepper">
+          <button data-a="dec" aria-label="${i.quantity > 1 ? 'Decrease' : 'Remove'}">${i.quantity > 1 ? '−' : '🗑'}</button>
+          <span>${i.quantity}</span>
+          <button data-a="inc" aria-label="Increase"${i.quantity >= cap ? ' disabled' : ''}>+</button>
+        </div></div>`;
+    }).join('') + `<div style="margin-top:14px">
+        <div class="sum"><span>Market value</span><b>${fmt(market)}</b></div>
+        <div class="sum"><span>Daily fee</span><b>${fmt(cartDaily())}/day</b></div>
+        <div class="sum"><span>Per full week</span><b>${fmt(cartDaily() * 5)}</b></div></div>`;
+    foot.innerHTML = `<button class="btn" onclick="orderStep='form';renderCart()">Continue</button>`;
+    return;
+  }
+  // form
+  $('cart-title').textContent = 'Loan details';
+  const today = new Date(); today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
+  const t = today.toISOString().slice(0, 10);
+  body.innerHTML = `
+    <div class="dates">
+      <div class="field"><label class="flabel" for="d-start">Start</label><input type="date" id="d-start" min="${t}"></div>
+      <div class="field"><label class="flabel" for="d-end">End</label><input type="date" id="d-end" min="${t}"></div>
+    </div>
+    <div class="est" id="est"></div>
+    <div class="field"><label class="flabel" for="d-notes">Notes</label><textarea id="d-notes" maxlength="2000" placeholder="Event name, pickup preferences…"></textarea></div>
+    <div class="sum"><span>${plural(cartCount(), 'card')}</span><b>${fmt(cartDaily())}/day</b></div>`;
+  foot.innerHTML = `<div class="btnrow"><button class="btn ghost" onclick="orderStep='items';renderCart()">Back</button>
+    <button class="btn" id="submit-btn" onclick="submitOrder()">Submit request</button></div>`;
+  ['d-start', 'd-end'].forEach(id => $(id).addEventListener('change', updateEstimate));
+}
+
+function dayDiff() {
+  const s = $('d-start')?.value, e = $('d-end')?.value;
+  if (!s || !e) return null;
+  return Math.round((new Date(e) - new Date(s)) / 86400000);
+}
+function updateEstimate() {
+  const s = $('d-start').value;
+  if (s) $('d-end').min = s;
+  const d = dayDiff(), el = $('est');
+  el.classList.remove('err');
+  if (d == null) { el.textContent = ''; return; }
+  if (d < 1) { el.textContent = 'End date must be after start date'; el.classList.add('err'); return; }
+  const billed = billedDays(d), free = d - billed;
+  el.textContent = `${plural(d, 'day')} · est. ${fmt(cartDaily() * billed)}` + (free ? ` (${plural(free, 'day')} free)` : '');
+}
+
+async function submitOrder() {
+  const d = dayDiff();
+  if (d != null && d < 1) { updateEstimate(); return; }
+  const btn = $('submit-btn'); btn.disabled = true; btn.textContent = 'Sending…';
+  try {
+    await api('/api/loan/orders', { method: 'POST', body: JSON.stringify({
+      startDate: $('d-start').value || null, endDate: $('d-end').value || null,
+      notes: $('d-notes').value.trim() || null }) });
+    cart = []; orderStep = 'done';
+    renderCart(); renderCartBar(); renderList(true);
+  } catch (e) {
+    toast(e.message && e.status === 400 ? e.message : 'Could not submit — try again');
+    btn.disabled = false; btn.textContent = 'Submit request';
+  }
+}
+
+$('cart-body').addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const name = b.closest('.citem').dataset.name, q = inCart(name);
+  setCartQty(name, b.dataset.a === 'inc' ? q + 1 : q - 1);
+});
+
+// ── Orders ──
+async function openOrders() {
+  openSheet('orders');
+  const el = $('orders-body');
+  el.innerHTML = `<div class="state"><div class="big">···</div>Loading…</div>`;
+  try {
+    const orders = await api('/api/loan/orders');
+    if (!orders.length) { el.innerHTML = `<div class="state"><div class="big">∅</div>No orders yet.</div>`; return; }
+    el.innerHTML = orders.map(o => {
+      const daily = o.items.reduce((s, i) => s + (i.dailyFee || 0) * (i.quantity || 1), 0);
+      const date = new Date(o.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      return `<div class="order">
+        <button class="order-h" onclick="this.parentNode.classList.toggle('open')">
+          <span class="id">#${o.id}</span><span class="badge ${esc(o.status)}">${esc(o.status)}</span>
+          <span class="d">${esc(date)} · ${fmt(daily)}/day</span></button>
+        <div class="order-b">
+          ${o.items.map(i => `<div class="li"><span>${esc(i.cardName)}${i.quantity > 1 ? ` ×${i.quantity}` : ''}</span><span>${fmt(i.dailyFee)}</span></div>`).join('')}
+          ${o.eventDate ? `<div style="margin-top:8px">${esc(o.eventDate)} → ${esc(o.returnDate || '?')}</div>` : ''}
+          ${o.days ? `<div>${plural(o.days, 'day')} · est. total <strong style="color:var(--gold)">${fmt(daily * billedDays(o.days))}</strong></div>` : ''}
+          ${o.notes ? `<div style="margin-top:4px">Notes: ${esc(o.notes)}</div>` : ''}
+        </div></div>`;
+    }).join('');
+  } catch { el.innerHTML = `<div class="state">Could not load orders.</div>`; }
+}
+
+// ── Catalog ──
+async function loadCatalog() {
+  const premier = $('premier').checked, key = premier ? 'p' : 'a';
+  $('list').replaceChildren(stateEl); stateEl.innerHTML = `<div class="big">···</div>Loading catalog…`;
+  try {
+    const data = catalogCache[key] || (catalogCache[key] = await api(`/api/loan/catalog?premier_only=${premier}`));
+    allCards = data.cards;
+    $('stat-cards').textContent = allCards.filter(c => c.availableQty > 0).length.toLocaleString();
+    if (data.snapshotDate) $('snapshot').textContent = `Prices from Porgdepot · ${data.snapshotDate}`;
+    buildFilters(data.filters);
+    renderList(true);
+  } catch (e) {
+    stateEl.innerHTML = `<div class="big">!</div>Could not load catalog.<br><button class="icon-btn" style="margin-top:12px" onclick="loadCatalog()">Retry</button>`;
+  }
+}
+
+function chipGroup(el, values, set, label) {
+  el.innerHTML = values.map(v => `<button class="chip${set.has(v) ? ' on' : ''}" data-v="${esc(v)}">${label ? label(v) : esc(v)}</button>`).join('');
+  el.onclick = e => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    const v = b.dataset.v;
+    set.has(v) ? set.delete(v) : set.add(v);
+    b.classList.toggle('on', set.has(v));
+    renderList(true);
+  };
+}
+function buildFilters(f) {
+  chipGroup($('f-set'), f.sets, F.sets, v => `<span class="rdot" style="background:${SET_COLORS[v] || '#9ca3af'}"></span>${esc(v)}`);
+  chipGroup($('f-asp'), [...f.aspects].sort((a, b) => ASPECT_ORDER.indexOf(a) - ASPECT_ORDER.indexOf(b)), F.asps,
+    v => ASPECT_ICONS[v] ? `<img src="${ASPECT_ICONS[v]}" alt="">${esc(v)}` : esc(v));
+  chipGroup($('f-type'), f.types, F.types);
+  const costs = [...new Set(f.costs.map(costBucket))].sort((a, b) => a === '7+' ? 1 : b === '7+' ? -1 : a - b);
+  chipGroup($('f-cost'), costs, F.costs);
+  chipGroup($('f-rar'), f.rarities, F.rars, v => `<span class="rdot" style="background:${RARITY_COLORS[v] || '#4b5563'}"></span>${esc(v)}`);
+  const pe = $('f-price');
+  pe.innerHTML = PRICE_STEPS.map(p => `<button class="chip${F.minPrice === p ? ' on' : ''}" data-p="${p}">${p ? '$' + p + '+' : 'Any'}</button>`).join('');
+  pe.onclick = e => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    F.minPrice = +b.dataset.p;
+    pe.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b));
+    renderList(true);
+  };
+}
+function resetFilters() {
+  ['sets', 'types', 'rars', 'asps', 'costs'].forEach(k => F[k].clear());
+  F.minPrice = 0; $('instock').checked = false;
+  document.querySelectorAll('#sheet-filters .chip').forEach(c => c.classList.toggle('on', c.dataset.p === '0'));
+  renderList(true);
+}
+function activeFilterCount() {
+  return F.sets.size + F.types.size + F.rars.size + F.asps.size + F.costs.size + (F.minPrice ? 1 : 0);
+}
+
+function applyFilters() {
+  const q = $('q').value.toLowerCase().trim();
+  const stock = $('instock').checked;
+  const list = allCards.filter(c =>
+    (!q || c.name.toLowerCase().includes(q)) &&
+    (!F.minPrice || (c.marketPrice || 0) >= F.minPrice) &&
+    (!stock || c.availableQty > 0) &&
+    (!F.sets.size || F.sets.has(c.set)) &&
+    (!F.types.size || F.types.has(c.type)) &&
+    (!F.rars.size || F.rars.has(c.rarity)) &&
+    (!F.costs.size || F.costs.has(costBucket(c.cost))) &&
+    (!F.asps.size || [...F.asps].every(a => (c.aspects || []).includes(a))));
+  const s = $('sort').value, fee = c => c.lowestPrice ?? c.marketPrice ?? 0;
+  const cmp = {
+    pop: (a, b) => (b.deckCount || 0) - (a.deckCount || 0),
+    'fee-asc': (a, b) => fee(a) - fee(b),
+    'fee-desc': (a, b) => fee(b) - fee(a),
+    name: (a, b) => a.name.localeCompare(b.name),
+    cost: (a, b) => (a.cost ?? 99) - (b.cost ?? 99) || a.name.localeCompare(b.name),
+  }[s];
+  return list.sort(cmp);
+}
+
+function cardHTML(c) {
+  const fee = calcFee(c), avail = c.availableQty ?? 0, have = inCart(c.name);
+  const cap = Math.max(0, Math.min(avail, MAX_QTY) - have);
+  const p = Math.min(pending.get(c.name) ?? (cap ? 1 : 0), cap);
+  const setCol = SET_COLORS[c.set] || '#9ca3af';
+  const asp = [...(c.aspects || [])].sort((a, b) => ASPECT_ORDER.indexOf(a) - ASPECT_ORDER.indexOf(b))
+    .map(a => ASPECT_ICONS[a] ? `<img src="${ASPECT_ICONS[a]}" alt="${esc(a)}" loading="lazy">` : '').join('');
+  const pop = c.deckCount ? `<span class="pop">${(c.inclusionRate * 100).toFixed(1)}% of decks</span>` : '';
+  let addLabel = '+ Add', addCls = 'add', addDis = !cap;
+  if (have && !cap) { addLabel = `✓ ${have} in cart`; addCls += ' in'; }
+  else if (have) addLabel = `+ Add (${have} in cart)`;
+  if (!avail) addLabel = 'Out of stock';
+  return `<article class="card${avail ? '' : ' out'}" data-name="${esc(c.name)}">
+    <div class="card-name">${esc(c.name)}</div>
+    <div class="price"><div class="fee">${fmt(fee)}<small>/day</small></div><div class="mkt">mkt ${fmt(c.marketPrice)}</div></div>
+    <div class="meta">
+      ${c.cost != null ? `<span class="cost">${c.cost}</span>` : ''}
+      <span class="set" style="color:${setCol};border-color:${setCol}66">${esc(c.set || '—')}</span>
+      <span><span class="rdot" style="background:${RARITY_COLORS[c.rarity] || '#4b5563'}"></span> ${esc(c.rarity || '')}</span>
+      ${asp}${pop}
+    </div>
+    <div class="actions">
+      <span class="avail${avail ? '' : ' none'}">${avail ? `${avail} available` : 'None available'}</span>
+      ${cap ? `<div class="stepper"><button data-a="dec" aria-label="Fewer"${p <= 1 ? ' disabled' : ''}>−</button><span>${p}</span><button data-a="inc" aria-label="More"${p >= cap ? ' disabled' : ''}>+</button></div>` : ''}
+      <button class="${addCls}" data-a="add"${addDis ? ' disabled' : ''}>${addLabel}</button>
+    </div>
+  </article>`;
+}
+
+function renderList(reset) {
+  if (reset) {
+    filtered = applyFilters(); shown = 0;
+    $('list').innerHTML = '';
+    $('count').textContent = plural(filtered.length, 'card');
+    const n = activeFilterCount(), dot = $('filter-dot');
+    dot.textContent = n; dot.style.display = n ? 'inline-flex' : 'none';
+    $('show-n').textContent = `Show ${plural(filtered.length, 'card')}`;
+    if (!allCards.length) { $('list').append(stateEl); return; }
+    if (!filtered.length) {
+      $('list').innerHTML = `<div class="state"><div class="big">∅</div>No cards match.<br><button class="icon-btn" style="margin-top:12px" onclick="resetFilters();$('q').value='';renderList(true)">Clear filters</button></div>`;
+      return;
+    }
+  }
+  const next = filtered.slice(shown, shown + PAGE);
+  $('list').insertAdjacentHTML('beforeend', next.map(cardHTML).join(''));
+  shown += next.length;
+}
+function updateCardEl(c) {
+  const el = document.querySelector(`.card[data-name="${CSS.escape(c.name)}"]`);
+  if (el) el.outerHTML = cardHTML(c);
+}
+
+new IntersectionObserver(es => { if (es[0].isIntersecting && shown < filtered.length) renderList(false); },
+  { rootMargin: '800px' }).observe($('sentinel'));
+
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const el = b.closest('.card'), c = allCards.find(x => x.name === el.dataset.name); if (!c) return;
+  const cap = Math.max(0, Math.min(c.availableQty ?? 0, MAX_QTY) - inCart(c.name));
+  const p = Math.min(pending.get(c.name) ?? 1, cap);
+  if (b.dataset.a === 'inc') { pending.set(c.name, Math.min(p + 1, cap)); updateCardEl(c); }
+  else if (b.dataset.a === 'dec') { pending.set(c.name, Math.max(p - 1, 1)); updateCardEl(c); }
+  else if (b.dataset.a === 'add' && p > 0) addToCart(c, p);
+});
+
+let qTimer;
+$('q').addEventListener('input', () => {
+  $('q-clear').style.display = $('q').value ? 'block' : 'none';
+  $('hero').style.display = $('q').value ? 'none' : '';
+  clearTimeout(qTimer); qTimer = setTimeout(() => renderList(true), 120);
+});
+$('q-clear').addEventListener('click', () => { $('q').value = ''; $('q').dispatchEvent(new Event('input')); $('q').focus(); });
+$('sort').addEventListener('change', () => renderList(true));
+$('instock').addEventListener('change', () => renderList(true));
+$('premier').addEventListener('change', loadCatalog);
+
+let _tt;
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(_tt); _tt = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+// ── Init ──
+const magic = new URLSearchParams(location.search).get('magic');
+if (magic) {
+  const m = $('magic');
+  m.className = 'magic ' + (magic === 'ok' ? 'ok' : 'err');
+  m.textContent = magic === 'ok' ? "You're signed in." : 'That sign-in link expired or was already used. Request a new one.';
+  history.replaceState(null, '', '/');
+  setTimeout(() => { m.className = 'magic'; }, 6000);
+}
+loadCatalog().then(checkAuth);
+</script>
+</body>
+</html>

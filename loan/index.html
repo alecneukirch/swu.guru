@@ -542,7 +542,9 @@ td { padding: 8px 10px; vertical-align: middle; }
 .magic-banner.err { display: block; background: rgba(231,76,60,0.1); color: var(--red); border-bottom: 1px solid rgba(231,76,60,0.2); }
 
 /* ── Responsive ───────────────────────────────────────────── */
+.mobile-switch { display: none; text-align: center; padding: 6px; font-size: 13px; }
 @media (max-width: 800px) {
+  .mobile-switch { display: block; }
   /* Header */
   header { padding: 0 14px; gap: 10px; }
   .logo span { display: none; }
@@ -642,7 +644,7 @@ td { padding: 8px 10px; vertical-align: middle; }
     </button>
 
     <!-- User menu (logged in) -->
-    <div style="position:relative" id="user-menu-wrap" style="display:none">
+    <div style="position:relative;display:none" id="user-menu-wrap">
       <button class="user-btn" id="user-btn" onclick="toggleUserMenu()">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
@@ -731,6 +733,7 @@ td { padding: 8px 10px; vertical-align: middle; }
 </div>
 
 <div class="snapshot-note" id="snapshot-note"></div>
+<div class="mobile-switch"><a href="#" onclick="switchView('mobile');return false">Switch to mobile view</a></div>
 
 <!-- Card table -->
 <div class="table-wrap" id="main-catalog">
@@ -1021,17 +1024,13 @@ async function addNToCart(card, qty) {
     cardName: card.name, cardSet: card.set, rarity: card.rarity,
     marketPrice: card.marketPrice, dailyFee: fee, quantity: qty,
   };
-  await fetch('/api/loan/cart', {
+  const r = await fetch('/api/loan/cart', {
     method: 'POST', headers: {'Content-Type':'application/json'},
     body: JSON.stringify(item),
-  });
-  const existing = cartItems.find(i => i.cardName === card.name);
-  if (existing) {
-    existing.quantity = (existing.quantity || 0) + qty;
-    existing.dailyFee = fee;
-  } else {
-    cartItems.push({...item});
-  }
+  }).catch(() => null);
+  if (!r || !r.ok) { showToast(r && r.status === 409 ? 'Out of stock' : 'Could not add — try again'); return; }
+  const cr = await fetch('/api/loan/cart').catch(() => null);
+  if (cr && cr.ok) cartItems = await cr.json();   // server is the source of truth for fee and caps
   updateCartBadge();
   renderCartDrawer();
   showToast(`Added ${qty}× ${card.name}`);
@@ -1039,12 +1038,16 @@ async function addNToCart(card, qty) {
 
 async function updateCartQty(cardName, newQty) {
   if (newQty < 1) { removeFromCart(cardName); return; }
+  const card = allCards.find(c => c.name === cardName);
+  const cap = Math.min(card?.availableQty ?? 3, 3);
+  if (newQty > cap) { showToast(`Max ${cap} available`); return; }
   await fetch(`/api/loan/cart/${encodeURIComponent(cardName)}`, {
     method: 'PATCH', headers: {'Content-Type':'application/json'},
     body: JSON.stringify({quantity: newQty}),
   });
   const item = cartItems.find(i => i.cardName === cardName);
   if (item) item.quantity = newQty;
+  renderTable();
   updateCartBadge();
   renderCartDrawer();
 }
@@ -1111,6 +1114,7 @@ function calcOrderDays() {
   const s = document.getElementById('order-start-date').value;
   const e = document.getElementById('order-end-date').value;
   const el = document.getElementById('order-days-display');
+  if (s) document.getElementById('order-end-date').min = s;
   if (s && e) {
     const diff = Math.round((new Date(e) - new Date(s)) / 86400000);
     if (diff > 0) {
@@ -1129,6 +1133,10 @@ function calcOrderDays() {
 }
 
 function startOrderForm() {
+  const now = new Date(); now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  const today = now.toISOString().slice(0, 10);
+  document.getElementById('order-start-date').min = today;
+  document.getElementById('order-end-date').min = today;
   document.getElementById('cart-footer-items').style.display = 'none';
   document.getElementById('order-form').classList.add('show');
   document.getElementById('order-success').style.display = 'none';
@@ -1154,7 +1162,8 @@ async function submitOrder() {
   let days = null;
   if (startDate && endDate) {
     const diff = Math.round((new Date(endDate) - new Date(startDate)) / 86400000);
-    if (diff > 0) days = diff;
+    if (diff < 1) { calcOrderDays(); showToast('End date must be after start date'); return; }
+    days = diff;
   }
   const body = {
     startDate,
@@ -1167,15 +1176,15 @@ async function submitOrder() {
       method: 'POST', headers: {'Content-Type':'application/json'},
       body: JSON.stringify(body),
     });
-    if (!r.ok) throw new Error('failed');
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || 'failed');
     document.getElementById('order-form').classList.remove('show');
     document.getElementById('cart-footer-items').style.display = 'none';
     document.getElementById('order-success').style.display = '';
     cartItems = [];
     updateCartBadge();
     renderTable();
-  } catch {
-    showToast('Failed to submit — please try again.');
+  } catch (e) {
+    showToast(e.message && e.message !== 'failed' ? e.message : 'Failed to submit — please try again.');
   }
 }
 
@@ -1559,7 +1568,13 @@ document.getElementById('cart-drawer-body').addEventListener('click', e => {
   else if (action === 'inc') updateCartQty(cardName, qty + 1);
 });
 
-document.getElementById('search').addEventListener('input', renderTable);
+let _searchTimer;
+document.getElementById('search').addEventListener('input', () => { clearTimeout(_searchTimer); _searchTimer = setTimeout(renderTable, 120); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeLoginModal(); closeCartDrawer(); closeUserMenu(); } });
+function switchView(v) {
+  document.cookie = `loan_view=${v}; path=/; max-age=${60 * 60 * 24 * 180}; samesite=lax`;
+  location.reload();
+}
 document.getElementById('filter-min-price').addEventListener('change', renderTable);
 document.getElementById('toggle-premier').addEventListener('change', loadCatalog);
 document.getElementById('login-email').addEventListener('keydown', e => { if (e.key==='Enter') sendMagicLink(); });

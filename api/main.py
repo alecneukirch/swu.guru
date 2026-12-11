@@ -198,14 +198,21 @@ app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
 def index(request: Request):
     host = request.headers.get("host", "")
     if host.startswith("loan."):
+        # Same URL for everyone; phones get the mobile-optimized build.
+        ua = request.headers.get("user-agent", "")
+        view = request.cookies.get("loan_view")  # manual override: "desktop" | "mobile"
+        mobile = view == "mobile" or (view != "desktop" and _MOBILE_UA.search(ua))
         return FileResponse(
-            str(LOAN_DIR / "index.html"),
-            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+            str(LOAN_DIR / ("mobile.html" if mobile else "index.html")),
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate", "Vary": "User-Agent, Cookie"},
         )
     return FileResponse(
         str(FRONTEND_DIR / "index.html"),
         headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
     )
+
+
+_MOBILE_UA = re.compile(r"Mobi|Android|iPhone|iPod", re.I)
 
 @app.get("/favicon.svg", include_in_schema=False)
 def favicon_svg():
@@ -6354,6 +6361,9 @@ def loan_catalog(premier_only: bool = Query(True)):
 
 LOAN_ADMINS = {"alecneukirch@gmail.com", "jakesgregg@gmail.com"}
 
+LOAN_DAILY_RATE = 0.01   # 1% of lowest (or market) price per day
+LOAN_MAX_QTY    = 3      # max copies of one card per borrower
+
 _BREVO_API_KEY = os.getenv("BREVO_API_KEY", "")
 _LOAN_FROM_EMAIL = os.getenv("SMTP_FROM", "files@swu.guru")
 
@@ -6398,6 +6408,16 @@ def loan_auth_request_link(body: dict, request: Request):
     email = (body.get("email") or "").strip().lower()
     if not email or "@" not in email:
         raise HTTPException(400, "Invalid email")
+    if len(email) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise HTTPException(400, "Invalid email")
+
+    # Throttle: one link per address per minute (stops inbox flooding)
+    recent = db.fetchone(
+        "SELECT 1 FROM loan_magic_tokens WHERE email = %s AND expires_at > NOW() + INTERVAL '14 minutes'",
+        [email],
+    )
+    if recent:
+        return {"ok": True}
 
     db.execute(
         "INSERT INTO loan_users(email) VALUES (%s) ON CONFLICT DO NOTHING",
@@ -6508,18 +6528,45 @@ def loan_cart_add(body: dict, request: Request):
     name = (body.get("cardName") or "").strip()
     if not name:
         raise HTTPException(400, "cardName required")
-    qty = max(1, min(int(body.get("quantity") or 1), 3))
+    try:
+        qty = max(1, int(body.get("quantity") or 1))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Invalid quantity")
+
+    # Price comes from our own snapshot, never from the client.
+    price = db.fetchone(
+        """SELECT set_label, ext_rarity, lowest_price, market_price
+           FROM card_prices
+           WHERE name = %s AND variant = 'Standard' AND market_price > 0
+           ORDER BY (set_label = %s) DESC, snapshot_date DESC
+           LIMIT 1""",
+        [name, body.get("cardSet") or ""],
+    )
+    if not price:
+        raise HTTPException(404, "Unknown card")
+    market = float(price["market_price"])
+    base = float(price["lowest_price"]) if price["lowest_price"] else market
+    fee = round(base * LOAN_DAILY_RATE, 4)
+
+    cap = _loan_qty_cap(name)
+    if cap <= 0:
+        raise HTTPException(409, "Out of stock")
     db.execute(
         """INSERT INTO loan_cart_items(email, card_name, card_set, rarity, market_price, daily_fee, quantity)
-           VALUES (%s, %s, %s, %s, %s, %s, %s)
+           VALUES (%s, %s, %s, %s, %s, %s, LEAST(%s, %s))
            ON CONFLICT (email, card_name) DO UPDATE
              SET market_price = EXCLUDED.market_price,
                  daily_fee    = EXCLUDED.daily_fee,
-                 quantity     = LEAST(loan_cart_items.quantity + EXCLUDED.quantity, 3)""",
-        [email, name, body.get("cardSet"), body.get("rarity"),
-         body.get("marketPrice"), body.get("dailyFee"), qty],
+                 quantity     = LEAST(loan_cart_items.quantity + %s, %s)""",
+        [email, name, price["set_label"], price["ext_rarity"], market, fee, qty, cap, qty, cap],
     )
     return {"ok": True}
+
+
+def _loan_qty_cap(card_name: str) -> int:
+    """Most copies of one card a borrower may hold in a cart: stock, capped at LOAN_MAX_QTY."""
+    row = db.fetchone("SELECT quantity FROM loan_inventory WHERE card_name = %s", [card_name])
+    return max(0, min(int(row["quantity"]) if row else 0, LOAN_MAX_QTY))
 
 
 @app.patch("/api/loan/cart/{card_name:path}")
@@ -6527,7 +6574,11 @@ def loan_cart_update_qty(card_name: str, body: dict, request: Request):
     email = _loan_session_email(request)
     if not email:
         raise HTTPException(401, "Not authenticated")
-    qty = int(body.get("quantity", 1))
+    try:
+        qty = int(body.get("quantity", 1))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Invalid quantity")
+    qty = min(qty, _loan_qty_cap(card_name))
     if qty <= 0:
         db.execute("DELETE FROM loan_cart_items WHERE email = %s AND card_name = %s", [email, card_name])
     else:
@@ -6576,20 +6627,23 @@ def loan_orders_submit(body: dict, request: Request):
 
     start_date  = body.get("startDate")  or body.get("eventDate")  or None
     end_date    = body.get("endDate")    or body.get("returnDate") or None
-    days        = body.get("days") or None
-    if days is None and start_date and end_date:
-        from datetime import date as _date
-        try:
-            days = (_date.fromisoformat(end_date) - _date.fromisoformat(start_date)).days
-            if days < 1:
-                days = None
-        except ValueError:
-            pass
+    from datetime import date as _date
+    days = None
+    try:
+        sd = _date.fromisoformat(start_date) if start_date else None
+        ed = _date.fromisoformat(end_date)   if end_date   else None
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Invalid date")
+    if sd and ed:
+        days = (ed - sd).days
+        if days < 1:
+            raise HTTPException(400, "End date must be after start date")
+    notes = (body.get("notes") or "").strip()[:2000] or None
 
     order = db.fetchone(
         """INSERT INTO loan_orders(email, notes, event_date, return_date, days)
            VALUES (%s, %s, %s, %s, %s) RETURNING id""",
-        [email, body.get("notes"), start_date, end_date, days],
+        [email, notes, start_date, end_date, days],
     )
     oid = order["id"]
 
@@ -6604,13 +6658,14 @@ def loan_orders_submit(body: dict, request: Request):
     db.execute("DELETE FROM loan_cart_items WHERE email = %s", [email])
 
     total_cards = sum(i["quantity"] for i in cart)
-    items_li = "".join(f"<li>{i['card_name']} ×{i['quantity']}</li>" for i in cart)
+    from html import escape as _esc
+    items_li = "".join(f"<li>{_esc(i['card_name'])} ×{i['quantity']}</li>" for i in cart)
     notif_html = f"""
     <div style="background:#1a1a1a;padding:32px 16px;font-family:sans-serif">
       <div style="max-width:480px;margin:0 auto;background:#1e1e1e;border:2px solid #f0b429;
                   border-radius:10px;padding:36px 32px">
         <h2 style="color:#f0b429;margin:0 0 16px">New Loan Request #{oid}</h2>
-        <p style="margin:0 0 6px;color:#e5e7eb"><strong style="color:#f1f1f1">From:</strong> {email}</p>
+        <p style="margin:0 0 6px;color:#e5e7eb"><strong style="color:#f1f1f1">From:</strong> {_esc(email)}</p>
         <p style="margin:0 0 12px;color:#e5e7eb"><strong style="color:#f1f1f1">{total_cards} card(s) across {len(cart)} unique title(s):</strong></p>
         <ul style="margin:0 0 24px;padding-left:20px;color:#d1d5db">{items_li}</ul>
         <a href="https://loan.swu.guru/admin"
