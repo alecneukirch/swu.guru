@@ -6591,17 +6591,19 @@ def loan_orders_submit(body: dict, request: Request):
     total_cards = sum(i["quantity"] for i in cart)
     items_li = "".join(f"<li>{i['card_name']} ×{i['quantity']}</li>" for i in cart)
     notif_html = f"""
-    <div style="font-family:sans-serif;max-width:500px">
-      <h2 style="color:#f0b429">New Loan Request #{oid}</h2>
-      <p><strong>From:</strong> {email}</p>
-      <p><strong>{total_cards} card(s) across {len(cart)} unique title(s):</strong></p>
-      <ul>{items_li}</ul>
-      <p style="margin-top:16px">
+    <div style="background:#f4f4f4;padding:32px 16px;font-family:sans-serif">
+      <div style="max-width:480px;margin:0 auto;background:#ffffff;border:2px solid #f0b429;
+                  border-radius:10px;padding:36px 32px">
+        <h2 style="color:#f0b429;margin:0 0 16px">New Loan Request #{oid}</h2>
+        <p style="margin:0 0 6px;color:#374151"><strong>From:</strong> {email}</p>
+        <p style="margin:0 0 12px;color:#374151"><strong>{total_cards} card(s) across {len(cart)} unique title(s):</strong></p>
+        <ul style="margin:0 0 24px;padding-left:20px;color:#374151">{items_li}</ul>
         <a href="https://loan.swu.guru/admin"
-           style="background:#f0b429;color:#000;padding:8px 18px;border-radius:5px;text-decoration:none;font-weight:700">
+           style="display:inline-block;background:#f0b429;color:#000;padding:11px 24px;
+                  border-radius:6px;text-decoration:none;font-weight:700;font-size:14px">
           View in Admin
         </a>
-      </p>
+      </div>
     </div>"""
     for admin in LOAN_ADMINS:
         try:
