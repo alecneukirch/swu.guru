@@ -252,7 +252,7 @@ th.sorted .sort-ind { opacity: 1; }
 tr.card-row { border-bottom: 1px solid var(--border); }
 tr.card-row:hover { background: var(--surface); }
 td { padding: 8px 10px; vertical-align: middle; }
-.card-name { font-weight: 500; color: var(--text); }
+.card-name { font-weight: 500; color: var(--text); min-width: 100px; }
 
 /* Cost hex badge */
 .cost-hex {
@@ -543,10 +543,86 @@ td { padding: 8px 10px; vertical-align: middle; }
 
 /* ── Responsive ───────────────────────────────────────────── */
 @media (max-width: 800px) {
-  .banner-stats { display: none; }
-  .how-contact { margin-left: 0; }
+  /* Header */
+  header { padding: 0 14px; gap: 10px; }
+  .logo span { display: none; }
+  .header-right { gap: 7px; }
+  header a.back { display: none; }
+  .user-btn { padding: 6px 9px; }
+  #user-email-label { display: none; }
+  .cart-btn { padding: 6px 9px; }
+
+  /* Banner */
+  .banner { padding: 14px 16px; gap: 12px; }
+  .banner-text h1 { font-size: 18px; }
+  .banner-text p { font-size: 13px; }
+  .banner-stats {
+    margin-left: 0; gap: 18px; width: 100%;
+    justify-content: space-around;
+    padding-top: 10px; border-top: 1px solid rgba(240,180,41,0.15);
+  }
+  .bstat-val { font-size: 22px; }
+  .bstat-label { font-size: 10px; }
+
+  /* How bar: scroll horizontally, contact sticks below */
+  .how-bar { padding: 10px 14px; gap: 12px; flex-wrap: nowrap; overflow-x: auto; }
+  .how-bar .how-step { flex-shrink: 0; }
+  .how-contact { flex-shrink: 0; }
+
+  /* Filters */
+  .filters { padding: 10px 14px; }
+  .search-wrap { max-width: 100%; }
+  .results-count { margin-left: 0; }
+
+  /* Table */
+  .table-wrap { padding: 0 0 48px; overflow-x: auto; }
+  table { font-size: 12px; }
+  td { padding: 7px 8px; }
+  th { padding: 7px 8px; }
   td.hide-sm, th.hide-sm { display: none; }
+
+  /* Cart drawer */
   .cart-drawer { width: 100vw; }
+  .drawer-header { padding: 14px 16px; }
+  .cart-item { padding: 10px 16px; }
+  .drawer-footer { padding: 14px 16px; }
+
+  /* Row qty controls — bigger touch targets */
+  .row-qty-btn { width: 26px; height: 26px; font-size: 16px; }
+  .row-qty-num { font-size: 13px; min-width: 20px; }
+  .add-cart-btn { padding: 5px 8px; font-size: 11px; }
+
+  /* Orders panel */
+  .panel-overlay { padding: 0 14px 48px; }
+}
+
+@media (max-width: 480px) {
+  /* Prevent iOS auto-zoom on input focus */
+  input, select, textarea { font-size: 16px !important; }
+
+  /* Header: drop chevron on user btn */
+  .user-btn svg:last-child { display: none; }
+
+  /* Banner: compact */
+  .banner-text p { display: none; }
+  .banner-stats { gap: 12px; padding-top: 8px; }
+  .bstat-val { font-size: 20px; }
+
+  /* How bar: more compact */
+  .how-step span { font-size: 12px; }
+
+  /* Filters: stack tighter */
+  .filters { gap: 6px; }
+
+  /* Table: also hide Aspects and Popularity on very small screens */
+  td.hide-xs, th.hide-xs { display: none; }
+
+  /* Cart item: smaller gap */
+  .cart-item { gap: 8px; padding: 9px 14px; }
+  .cart-item-name { font-size: 12px; }
+
+  /* Bigger tap target for qty btns in cart */
+  .qty-btn { width: 28px; height: 28px; font-size: 17px; }
 }
 </style>
 </head>
@@ -664,12 +740,12 @@ td { padding: 8px 10px; vertical-align: middle; }
     <thead>
       <tr>
         <th class="sortable" data-col="name">Card<span class="sort-ind"></span></th>
-        <th class="sortable c" data-col="cost">Cost<span class="sort-ind"></span></th>
-        <th>Aspects</th>
+        <th class="sortable c hide-xs" data-col="cost">Cost<span class="sort-ind"></span></th>
+        <th class="hide-xs">Aspects</th>
         <th class="sortable hide-sm" data-col="type">Type<span class="sort-ind"></span></th>
         <th class="sortable c hide-sm" data-col="set">Set<span class="sort-ind"></span></th>
         <th class="sortable hide-sm" data-col="rarity">Rarity<span class="sort-ind"></span></th>
-        <th class="sortable" data-col="pop">Popularity<span class="sort-ind"></span></th>
+        <th class="sortable hide-xs" data-col="pop">Popularity<span class="sort-ind"></span></th>
         <th class="r sortable hide-sm" data-col="lowest">Lowest<span class="sort-ind"></span></th>
         <th class="r sortable" data-col="market">Market<span class="sort-ind"></span></th>
         <th class="r sortable" data-col="fee">Daily Fee<span class="sort-ind"></span></th>
@@ -1386,12 +1462,12 @@ function renderTable() {
     tr.dataset.idx = idx;
     tr.innerHTML = `
       <td class="card-name">${esc(c.name)}</td>
-      <td class="c">${costHtml}</td>
-      <td><div class="aspects-cell">${aspectIconsHtml(c.aspects)}</div></td>
+      <td class="c hide-xs">${costHtml}</td>
+      <td class="hide-xs"><div class="aspects-cell">${aspectIconsHtml(c.aspects)}</div></td>
       <td class="hide-sm" style="color:var(--text2);font-size:12px">${esc(c.type||'—')}</td>
       <td class="c hide-sm"><span class="set-badge" style="color:${setColor};background:${setBg};border-color:${setBorder}">${esc(c.set||'—')}</span></td>
       <td class="hide-sm"><div class="rarity-wrap"><span class="rarity-dot" style="background:${rarityColor(c.rarity)}"></span>${esc(c.rarity||'—')}</div></td>
-      <td>${popHtml}</td>
+      <td class="hide-xs">${popHtml}</td>
       <td class="r price-val hide-sm">${fmt(c.lowestPrice)}</td>
       <td class="r price-val">${fmt(c.marketPrice)}</td>
       <td class="r fee-val">${fmt(fee)}</td>
