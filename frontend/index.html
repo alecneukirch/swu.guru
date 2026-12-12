@@ -3267,7 +3267,7 @@ select.sl-input { cursor: pointer; }
     </select>
     <div class="sep"></div>
     <input type="text" id="home-search" placeholder="Search leader…" oninput="renderLeaderGrid()" style="width:160px">
-    <button class="btn" id="btn-small-events" onclick="toggleSmallEvents()" data-tooltip="Include PQs with ≤16 players" style="margin-left:6px">Small Events: OFF</button>
+    <button class="btn" id="btn-small-events" onclick="toggleSmallEvents()" data-tooltip="Include PQs with ≤32 players" style="margin-left:6px">Small Events: OFF</button>
     <div class="sep"></div>
     <button class="btn" id="btn-rogue-scroll" style="display:none" data-tooltip="Low meta share but conversion ≥ 1.0 — hidden gems" onclick="document.getElementById('rogue-anchor')?.scrollIntoView({behavior:'smooth'})"><svg width="22" height="14" viewBox="0 0 100 65" style="vertical-align:middle;margin-right:6px"><path fill="currentColor" fill-rule="evenodd" d="M2 20 C2 5 18 2 28 8 C34 12 40 15 50 15 C60 15 66 12 72 8 C82 2 98 5 98 20 C98 38 86 48 72 48 C63 48 56 43 52 36 L50 32 L48 36 C44 43 37 48 28 48 C14 48 2 38 2 20 Z M15 26 A13 10 0 1 0 41 26 A13 10 0 1 0 15 26 Z M59 26 A13 10 0 1 0 85 26 A13 10 0 1 0 59 26 Z"/></svg>Rogue ↓</button>
   </div>
@@ -4008,7 +4008,7 @@ let currentFormat  = 'standard';
 let currentMeta    = null;         // 'ASH', 'LAW', etc. — null means all-time
 let metaOptions    = [];           // full list from loadMetas(), newest first
 let homeSort       = 'total_decks';
-let includeSmallEvents = false;    // include PQs with ≤16 players
+let includeSmallEvents = false;    // include PQs with ≤32 players
 let homeComboData  = [];
 let _homeGen       = 0;
 let currentLeader           = '';
@@ -4385,7 +4385,7 @@ async function loadHome() {
   const notice = document.getElementById('meta-fallback-notice');
   try {
     const deckFilter = 'min_decks=1';
-    const mpQs = includeSmallEvents ? '' : '&min_players=17';
+    const mpQs = includeSmallEvents ? '' : '&min_players=32';  // API keeps player_count > 32
     let metaQs = metaParam();
     let [comboData, summary] = await Promise.all([
       api('/api/leaders/by-base?' + deckFilter + '&format=' + fmt + metaQs + mpQs),
