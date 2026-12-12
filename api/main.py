@@ -3110,13 +3110,14 @@ def meta_call(
     format:        str            = Query("standard"),
     days:          Optional[int]  = Query(None),
     ban:           bool           = Query(False),
+    min_players:   int            = Query(0, description="Only events with more than this many players"),
 ):
     """
     Ranks leader+base combos by field EV: expected win rate against the current
     meta field, weighted by each opponent's meta share.
     field_ev > 0.5 = positive expectation vs the field.
     """
-    _ck = (meta_id, min_decks, min_matches, min_opponents, qualify_top_n, top_n, format, days, ban)
+    _ck = (meta_id, min_decks, min_matches, min_opponents, qualify_top_n, top_n, format, days, ban, min_players)
     _ce = _meta_call_cache.get(_ck)
     if _ce and _time.time() < _ce["ts"] + _LEADERS_TTL:
         return _ce["data"]
@@ -3125,6 +3126,8 @@ def meta_call(
     date_sql, date_params = meta_date_filter(meta_id, days)
     ban_s, ban_m = ban_snippets(ban)
     ban_m_a = ban_m.replace("p1_leader", "m.p1_leader").replace("p2_leader", "m.p2_leader")
+    mp_sql = "AND (e.player_count IS NULL OR e.player_count > %s)" if min_players > 0 else ""
+    mp_p   = [min_players] if min_players > 0 else []
 
     # Use scanned_marker (1 or NULL) instead of standing_id so GROUP BY
     # aggregates multiple decklists per leader+base+world rather than
@@ -3140,12 +3143,12 @@ def meta_call(
         LEFT JOIN base_reference br ON br.name = s.base
         WHERE s.leader IS NOT NULL AND s.leader != ''
           AND s.base   IS NOT NULL AND s.base   != ''
-          AND e.date <= CURRENT_DATE {date_sql} {ban_s}
+          AND e.date <= CURRENT_DATE {date_sql} {mp_sql} {ban_s}
         GROUP BY s.leader, s.base, br.label, br.group_key, br.aspect, s.world
         HAVING COUNT(DISTINCT s.id) >= %s
         ORDER BY decks DESC
         LIMIT %s
-    """, date_params + [min_decks, top_n * 3])
+    """, date_params + mp_p + [min_decks, top_n * 3])
 
     if not combos_raw:
         return {"decks": [], "total_decks": 0}
@@ -3196,8 +3199,8 @@ def meta_call(
           AND m.p1_leader IS NOT NULL AND m.p2_leader IS NOT NULL
           AND m.p1_leader IN ({ldr_ph}) AND m.p2_leader IN ({ldr_ph})
           AND m.p1_leader != m.p2_leader
-          AND e.date <= CURRENT_DATE {date_sql} {ban_m_a}
-    """, all_leaders + all_leaders + date_params)
+          AND e.date <= CURRENT_DATE {date_sql} {mp_sql} {ban_m_a}
+    """, all_leaders + all_leaders + date_params + mp_p)
 
     base_to_combo: dict = {}
     for c in combos:
