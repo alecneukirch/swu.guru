@@ -23,3 +23,6 @@
 
 # Monday 3:30am: rebuild deck insights for the current Premier meta (after validate)
 30 3 * * 1 python -m scraper.deck_insights
+
+# Every 2 min: poll the swuforge team battle log → team_battle_log (+ Discord ping for new games)
+*/2 * * * * python -m scraper.swuforge_battlelog
