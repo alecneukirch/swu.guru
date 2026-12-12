@@ -1,12 +1,12 @@
 """
 Poll a swuforge.com team battle log and store new games in team_battle_log.
-New games are also posted to a Discord webhook (with a user mention).
+New games are also posted to a Discord webhook (no mention; the cookie-expiry alert mentions the user).
 
 Env:
   SWUFORGE_SESSION           value of the __Secure-authjs.session-token cookie
   SWUFORGE_TEAM_ID           team id from the battle-log URL
   DISCORD_BATTLELOG_WEBHOOK  optional; Discord webhook URL for new-game posts
-  DISCORD_BATTLELOG_USER_ID  optional; Discord user id to @mention
+  DISCORD_BATTLELOG_USER_ID  optional; Discord user id to @mention on cookie expiry
 
 Usage:
   python -m scraper.swuforge_battlelog              # poll (cron, every 2 min)
@@ -198,8 +198,7 @@ def discord_post(webhook: str, user_id: str | None, rec: dict, team: str):
     if url:
         fields.append({"name": "Replay", "value": f"[Watch on swuforge]({url})", "inline": False})
     payload = {
-        "content": f"<@{user_id}>" if user_id else None,
-        "allowed_mentions": {"users": [user_id] if user_id else []},
+        "allowed_mentions": {"parse": []},
         "embeds": [{
             "title": f"{icon} {res.title()} vs {rec['opp_leader_title'] or '?'}",
             "color": color,
