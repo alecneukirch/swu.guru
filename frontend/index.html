@@ -2351,6 +2351,54 @@ select option { background: var(--surface2); }
 }
 .modal-stat-label { font-size: 10px; color: var(--text3); text-transform: uppercase; }
 
+/* ── Deck Check ───────────────────────────────────────────── */
+.dc-wrap { padding: 0 24px 32px; display: flex; flex-direction: column; gap: 24px; }
+.dc-input textarea {
+  width: 100%; box-sizing: border-box; font-family: var(--mono); font-size: 13px;
+  background: var(--surface); color: var(--text); border: 1px solid var(--border2);
+  border-radius: 6px; padding: 10px 12px; resize: vertical; min-height: 120px;
+}
+.dc-input textarea:focus { outline: none; border-color: var(--accent); }
+.dc-input-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
+.dc-hint { font-size: 12px; color: var(--text3); }
+.dc-hero { display: flex; flex-direction: column; gap: 16px; padding: 16px 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.dc-hero-name { font-family: var(--display); font-size: 24px; font-weight: 700; line-height: 1.1; }
+.dc-hero-base { color: var(--text2); font-size: 14px; margin-top: 2px; }
+.dc-notes { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.dc-notes li { padding: 10px 14px; background: var(--surface); border-left: 3px solid var(--conv-mid); border-radius: 4px; font-size: 14px; color: var(--text); }
+.dc-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; }
+.dc-list { display: flex; flex-direction: column; }
+.dc-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+.dc-item-name { flex: 1; min-width: 0; color: var(--text); }
+.dc-item-name small { display: block; color: var(--text3); font-size: 12px; }
+.dc-cost { font-family: var(--mono); font-size: 12px; color: var(--text3); width: 22px; text-align: center; flex-shrink: 0; border: 1px solid var(--border2); border-radius: 4px; padding: 1px 0; }
+.dc-val { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+.dc-pos { color: var(--green); }
+.dc-neg { color: var(--red2); }
+.dc-dim { opacity: 0.55; }
+.dc-tag { font-size: 11px; padding: 1px 6px; border-radius: 3px; border: 1px solid var(--border2); color: var(--text2); white-space: nowrap; }
+.dc-tag.warn { border-color: var(--conv-mid); color: var(--conv-mid); }
+.dc-tag.bad { border-color: var(--red2); color: var(--red2); }
+.dc-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.dc-table th { padding: 6px 10px; text-align: left; font-family: var(--display); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text3); border-bottom: 2px solid var(--border2); white-space: nowrap; }
+.dc-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); color: var(--text2); vertical-align: middle; }
+.dc-table td.num { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+.dc-table tr.dc-off td:first-child { color: var(--conv-mid); }
+.dc-range { position: relative; height: 8px; background: var(--surface2); border-radius: 4px; min-width: 120px; }
+.dc-range-band { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 4px; }
+.dc-range-win { position: absolute; top: -3px; width: 2px; height: 14px; background: var(--green); }
+.dc-range-you { position: absolute; top: -4px; width: 10px; height: 16px; margin-left: -5px; border-radius: 3px; background: var(--text); }
+.dc-range-you.low, .dc-range-you.high { background: var(--conv-mid); }
+.dc-legend { display: flex; gap: 16px; font-size: 12px; color: var(--text3); margin-top: 8px; flex-wrap: wrap; align-items: center; }
+.dc-legend i { display: inline-block; vertical-align: middle; margin-right: 4px; }
+.dc-matters { color: var(--accent); font-size: 11px; margin-left: 6px; }
+.dc-scroll { overflow-x: auto; }
+@media (max-width: 700px) {
+  .dc-wrap { padding: 0 12px 24px; }
+  .dc-range { min-width: 80px; }
+  .dc-hide-sm { display: none; }
+}
+
 /* ── Modal — conversion by legend ────────────────────────── */
 .section-title {
   font-family: var(--display);
@@ -3162,6 +3210,7 @@ select.sl-input { cursor: pointer; }
   <div class="nav-logo" role="button" tabindex="0" onclick="goHome();loadHome();" onkeydown="if(event.key==='Enter'||event.key===' '){goHome();loadHome();}" aria-label="Go to home" style="cursor:pointer">SWU<span>//</span>GURU</div>
   <button class="nav-btn active" id="nav-home"    onclick="showPage('home')">Leaders</button>
   <button class="nav-btn"        id="nav-picks"   onclick="showPage('picks')">Meta Call</button>
+  <button class="nav-btn"        id="nav-deckcheck" onclick="showPage('deckcheck')">Deck Check</button>
   <button class="nav-btn"        id="nav-cards"   onclick="showPage('cards')">Cards</button>
   <button class="nav-btn"        id="nav-matrix"  onclick="showPage('matrix')">Matrix</button>
   <button class="nav-btn"        id="nav-pqfinder" onclick="showPage('pqfinder')">Find PQs</button>
@@ -3554,6 +3603,29 @@ select.sl-input { cursor: pointer; }
   </div>
   <div id="picks-wrap" style="padding:0 24px 32px">
     <div class="loading" style="padding:24px">loading…</div>
+  </div>
+</div>
+
+<!-- ══ DECK CHECK PAGE ══ -->
+<div class="page" id="page-deckcheck">
+  <div class="page-header">
+    <div>
+      <div class="page-title">DECK CHECK</div>
+      <div class="page-sub" id="dc-sub">Compare your list to what's winning with the same leader and base</div>
+    </div>
+  </div>
+  <div class="dc-wrap">
+    <div class="dc-input">
+      <label for="dc-text" class="section-title">Your deck</label>
+      <textarea id="dc-text" rows="7" spellcheck="false"
+        placeholder="Paste a swudb.com or swuforge.com deck link, the deck's JSON export, or a card list:&#10;&#10;Leader&#10;1 Mace Windu | Here With Backup&#10;Base&#10;1 Kachirho&#10;Main Deck&#10;3 Yoda | A Disturbing Puzzle&#10;…"
+        onkeydown="if((event.ctrlKey||event.metaKey)&&event.key==='Enter')runDeckCheck()"></textarea>
+      <div class="dc-input-row">
+        <button class="btn active" id="dc-go" onclick="runDeckCheck()">Check deck</button>
+        <span class="dc-hint">Compared against decklists from the selected meta. Ctrl+Enter to run.</span>
+      </div>
+    </div>
+    <div id="dc-out" aria-live="polite"></div>
   </div>
 </div>
 
@@ -4003,6 +4075,7 @@ function setMeta(metaId) {
   currentMeta = metaId || null;
   const activePage = document.querySelector('.page.active')?.id;
   if (activePage === 'page-matrix') loadMatrix();
+  else if (activePage === 'page-deckcheck') { _dcLast = null; initDeckCheck(); }
   else { goHome(); loadHome(); }
 }
 
@@ -4199,6 +4272,7 @@ function showPage(name) {
   if (name === 'decklists') loadDecklists();
   if (name === 'players')   loadPlayers();
   if (name === 'picks')     loadPicks();
+  if (name === 'deckcheck') initDeckCheck();
   if (name === 'cards')     loadCardsPage();
   if (name === 'leagueLAW') loadLeague();
   if (name === 'leagueHMW') loadHmwLeague();
@@ -8482,6 +8556,135 @@ function setPicksMuSort(col) {
   renderPickDetail();
 }
 
+// ── Deck Check ───────────────────────────────────────────────────────────────
+let _dcLast = null;
+
+function _dcEsc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function initDeckCheck() {
+  const ta = document.getElementById('dc-text');
+  if (ta && !ta.value) ta.value = localStorage.getItem('dc-last-input') || '';
+  if (_dcLast && _dcLast.meta === currentMeta) return;
+  if (ta && ta.value.trim()) runDeckCheck();
+}
+
+async function runDeckCheck() {
+  const ta  = document.getElementById('dc-text');
+  const out = document.getElementById('dc-out');
+  const btn = document.getElementById('dc-go');
+  const deck = ta.value.trim();
+  if (!deck) { out.innerHTML = '<div class="empty-state" style="padding:12px 0">// paste a deck link, JSON, or card list</div>'; return; }
+  localStorage.setItem('dc-last-input', deck);
+  btn.disabled = true; btn.textContent = 'Checking…';
+  out.innerHTML = '<div class="loading" style="padding:12px 0">analyzing…</div>';
+  try {
+    const r = await fetch(API + '/api/deck/suggest', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({deck, meta_id: currentMeta}),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || ('error ' + r.status));
+    _dcLast = {meta: currentMeta, data: d};
+    renderDeckCheck(d);
+  } catch (e) {
+    out.innerHTML = `<div class="empty-state" style="padding:12px 0">// ${_dcEsc(e.message)}</div>`;
+  } finally {
+    btn.disabled = false; btn.textContent = 'Check deck';
+  }
+}
+
+function renderDeckCheck(d) {
+  const out = document.getElementById('dc-out');
+  const pct  = v => v == null ? '—' : (v * 100).toFixed(0) + '%';
+  const pp   = v => v == null ? '—' : (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + 'pp';
+  const ppCls = v => v == null ? '' : v >= 0.02 ? 'dc-pos' : v <= -0.02 ? 'dc-neg' : '';
+  const lift = (v, low) => `<span class="dc-val ${ppCls(v)}${low ? ' dc-dim' : ''}" title="${low ? 'Small sample — treat as a hint' : 'Win rate of decks running it minus decks without it, same archetype'}">${pp(v)}${low ? '?' : ''}</span>`;
+  const cost = c => `<span class="dc-cost">${c ?? '–'}</span>`;
+  const s = d.sample || {};
+  const levelTxt = {'leader+base': 'same leader + base', 'leader+base aspect': `same leader on ${_dcEsc((d.base_group || '').replace('@', ''))} bases (too few on this exact base)`, 'leader': 'same leader, any base', 'none': 'no comparable decks'}[s.level] || s.level;
+
+  let h = '';
+  // Hero
+  h += `<div class="dc-hero">
+    <div>
+      <div class="dc-hero-name">${_dcEsc(d.deck_name || shortName(d.leader))}</div>
+      <div class="dc-hero-base">${_dcEsc(d.leader)} · ${_dcEsc(d.base)}</div>
+    </div>
+    <div class="lh-stats">
+      <div class="lh-stat"><div class="lh-stat-val">${s.n_decks || 0}</div><div class="lh-stat-label">Decks compared</div></div>
+      <div class="lh-stat"><div class="lh-stat-val">${pct(s.win_rate)}</div><div class="lh-stat-label">Their win rate</div></div>
+      <div class="lh-stat"><div class="lh-stat-val">${s.top8 ?? '—'}</div><div class="lh-stat-label">Top 8s</div></div>
+      <div class="lh-stat"><div class="lh-stat-val">${d.deploy_cost}</div><div class="lh-stat-label">Deploy cost</div></div>
+      <div class="lh-stat"><div class="lh-stat-val">${d.features.avg_cost.toFixed(2)}</div><div class="lh-stat-label">Avg card cost</div></div>
+    </div>
+    <div class="dc-hint">Compared with ${levelTxt} · meta ${_dcEsc(d.meta_id)}${d.meta_id !== currentMeta && currentMeta ? ` (no deck data for ${_dcEsc(currentMeta)} yet)` : ''}</div>
+  </div>`;
+
+  // Notes
+  const notes = [...(d.notes || [])];
+  if ((d.unrecognized || []).length) notes.push(`Couldn't recognize: ${d.unrecognized.join(', ')}`);
+  if (notes.length) h += `<ul class="dc-notes">${notes.map(n => `<li>${_dcEsc(n)}</li>`).join('')}</ul>`;
+
+  // Adds / cuts
+  const addItem = a => `<div class="dc-item">${cost(a.cost)}
+      <div class="dc-item-name">${_dcEsc(a.name)}<small>${a.kind === 'staple' ? `Staple · ${pct(a.play_rate)} of lists` : `${pct(a.play_rate)} of lists`}${a.typical_qty ? ` · usually ${a.typical_qty}x` : ''}</small></div>
+      ${lift(a.lift, a.low_sample)}</div>`;
+  const cutItem = c => `<div class="dc-item">${cost((d.deck.find(x => x.name === c.name) || {}).cost)}
+      <div class="dc-item-name">${_dcEsc(c.name)}<small>You run ${c.qty}x · ${pct(c.play_rate)} of lists run it</small></div>
+      ${lift(c.lift, c.low_sample)}</div>`;
+  const offs = d.deck.filter(c => c.off_aspect);
+  const unusual = d.deck.filter(c => c.flags.includes('unusual'));
+  let cutsHtml = d.cuts.map(cutItem).join('');
+  cutsHtml += offs.map(c => `<div class="dc-item">${cost(c.cost)}<div class="dc-item-name">${_dcEsc(c.name)}<small>Off-aspect: costs 2 more</small></div><span class="dc-tag warn">off-aspect</span></div>`).join('');
+  h += `<div class="dc-cols">
+    <div><div class="section-title">Consider adding</div><div class="dc-list">${d.adds.map(addItem).join('') || '<div class="dc-hint" style="padding:8px 0">Nothing stands out — your core matches the archetype.</div>'}</div></div>
+    <div><div class="section-title">Consider cutting</div><div class="dc-list">${cutsHtml || '<div class="dc-hint" style="padding:8px 0">No cards with a clear negative signal.</div>'}</div>
+      ${unusual.length ? `<div class="dc-hint" style="margin-top:10px">Rarely played here (fine if it's a deliberate tech choice): ${unusual.map(c => _dcEsc(c.name)).join(', ')}</div>` : ''}</div>
+  </div>`;
+
+  if ((d.global_adds || []).length) {
+    h += `<div><div class="section-title">Winning across many leaders (in your aspects)</div><div class="dc-cols">
+      <div class="dc-list">${d.global_adds.map(g => `<div class="dc-item">${cost(g.cost)}<div class="dc-item-name">${_dcEsc(g.name)}<small>${g.n_decks} decks across ${g.n_leaders} leaders</small></div>${lift(g.lift, false)}</div>`).join('')}</div>
+    </div></div>`;
+  }
+
+  // Structure
+  const rows = d.structure.filter(r => r.p25 != null || r.feature === 'off_aspect');
+  h += `<div><div class="section-title">Deck structure vs. archetype</div><div class="dc-scroll"><table class="dc-table">
+    <thead><tr><th>Stat</th><th>Yours</th><th>Typical</th><th class="dc-hide-sm">Above-avg decks</th><th>Range</th></tr></thead><tbody>
+    ${rows.map(r => {
+      const fmt = v => v == null ? '—' : (r.feature === 'avg_cost' ? Number(v).toFixed(2) : (Math.round(v * 10) / 10));
+      let bar = '';
+      if (r.p25 != null) {
+        const lo = Math.min(r.p25, r.yours, r.winners ?? r.p25), hi = Math.max(r.p75, r.yours, r.winners ?? r.p75);
+        const pad = (hi - lo) * 0.15 || 1, a = lo - pad, b = hi + pad, x = v => ((v - a) / (b - a) * 100).toFixed(1) + '%';
+        bar = `<div class="dc-range"><div class="dc-range-band" style="left:${x(r.p25)};width:calc(${x(r.p75)} - ${x(r.p25)})"></div>
+          ${r.winners != null ? `<div class="dc-range-win" style="left:${x(r.winners)}"></div>` : ''}
+          <div class="dc-range-you ${r.status}" style="left:${x(r.yours)}"></div></div>`;
+      }
+      const tag = r.status === 'low' ? '<span class="dc-tag warn">low</span>' : r.status === 'high' ? '<span class="dc-tag warn">high</span>' : '';
+      const matters = r.matters ? `<span class="dc-matters" title="This stat measurably moves win rate for deploy-cost-${d.deploy_cost <= 5 ? '≤5' : '6+'} leaders">● ${r.slope > 0 ? 'more' : 'fewer'} wins more</span>` : '';
+      return `<tr><td>${_dcEsc(r.label)}${matters}</td><td class="num">${fmt(r.yours)} ${tag}</td><td class="num">${r.p25 == null ? '—' : `${fmt(r.p25)}–${fmt(r.p75)}`}</td><td class="num dc-hide-sm">${fmt(r.winners)}</td><td>${bar}</td></tr>`;
+    }).join('')}
+    </tbody></table></div>
+    <div class="dc-legend"><span><i style="width:14px;height:8px;border-radius:3px;background:color-mix(in srgb, var(--accent) 35%, transparent)"></i>middle 50% of lists</span><span><i style="width:2px;height:12px;background:var(--green)"></i>above-average-WR decks</span><span><i style="width:8px;height:12px;border-radius:2px;background:var(--text)"></i>yours</span></div>
+  </div>`;
+
+  // Your list
+  h += `<div><div class="section-title">Your list (${d.features.size} cards)</div><div class="dc-scroll"><table class="dc-table">
+    <thead><tr><th>Qty</th><th>Card</th><th>Cost</th><th class="dc-hide-sm">Type</th><th>Played in</th><th>WR with vs without</th><th></th></tr></thead><tbody>
+    ${d.deck.map(c => `<tr class="${c.off_aspect ? 'dc-off' : ''}"><td class="num">${c.qty}</td><td style="color:var(--text)">${_dcEsc(c.name)}</td><td class="num">${c.cost ?? '–'}</td><td class="dc-hide-sm">${_dcEsc(c.type || '')}</td>
+      <td class="num">${s.n_decks ? pct(c.play_rate) : '—'}</td><td>${c.lift == null ? '<span class="dc-val dc-dim">—</span>' : lift(c.lift, c.low_sample)}</td>
+      <td>${c.flags.map(f => `<span class="dc-tag ${f === 'underperforms' ? 'bad' : f === 'off-aspect' ? 'warn' : ''}">${_dcEsc(f)}</span>`).join(' ')}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="dc-hint" style="margin-top:8px">"WR with vs without" compares match win rate of decks in this archetype that run the card against those that don't. A "?" means a small sample. It's correlation, not proof: strong players may favor certain cards.</div>
+  </div>`;
+
+  out.innerHTML = h;
+}
+
 async function loadPicks() {
   const wrap = document.getElementById('picks-wrap');
   if (!wrap) return;
@@ -9367,6 +9570,7 @@ function _correctSideOf(cardId) {
 <nav id="mobile-nav">
   <button class="mob-nav-btn active" id="mob-home"    onclick="showPage('home')">Leaders</button>
   <button class="mob-nav-btn"        id="mob-picks"   onclick="showPage('picks')">Meta</button>
+  <button class="mob-nav-btn"        id="mob-deckcheck" onclick="showPage('deckcheck')">Check</button>
   <button class="mob-nav-btn"        id="mob-cards"   onclick="showPage('cards')">Cards</button>
   <button class="mob-nav-btn"        id="mob-matrix"   onclick="showPage('matrix')">Matrix</button>
   <button class="mob-nav-btn"        id="mob-pqfinder" onclick="showPage('pqfinder')">Find PQs</button>

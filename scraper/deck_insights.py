@@ -31,6 +31,7 @@ import argparse
 import json
 import logging
 import math
+import re
 from collections import Counter, defaultdict
 
 import db
@@ -176,7 +177,7 @@ CREATE TABLE IF NOT EXISTS deck_insight_archetype (
 CREATE TABLE IF NOT EXISTS deck_insight_card (
     meta_id      text NOT NULL,
     leader       text NOT NULL,
-    base         text NOT NULL,            -- '*' = all bases for this leader
+    base         text NOT NULL,            -- '*' = all bases, '@Aspect' = bases of that aspect
     card_name    text NOT NULL,
     n_with       integer NOT NULL,
     play_rate    numeric NOT NULL,         -- share of archetype decks running it
@@ -213,6 +214,16 @@ CREATE TABLE IF NOT EXISTS deck_insight_feature (
 
 
 # ── Build ────────────────────────────────────────────────────────────────────
+
+def base_group_key(base, ref):
+    """Pooled-base key: '@Vigilance', '@Neutral', ... (bases of one aspect play alike)."""
+    asp = (ref[2].get(base) or {}).get("aspects") or []
+    return "@" + (asp[0] if asp else "Neutral")
+
+
+def _pooled(b):
+    return b == "*" or b.startswith("@")
+
 
 def resolve_meta(meta_id):
     if meta_id:
@@ -315,12 +326,13 @@ def build(meta_id=None):
     groups = defaultdict(list)
     for d in decks:
         groups[(d["leader"], d["base"])].append(d)
+        groups[(d["leader"], base_group_key(d["base"], ref))].append(d)
         groups[(d["leader"], "*")].append(d)
 
     # Within-archetype residuals (leader+base level) for pooled analyses
     arch_wr = {}
     for (l, b), v in groups.items():
-        if b != "*":
+        if not _pooled(b):
             arch_wr[(l, b)] = _wmean([d["wr"] for d in v], [d["gp"] for d in v])
 
     arch_rows, card_rows = [], []
@@ -341,7 +353,7 @@ def build(meta_id=None):
     # choice (10–90% play rate), weighted by the smaller side's games.
     pooled = defaultdict(lambda: [0.0, 0.0, 0, 0, set()])
     for (l, b), v in groups.items():
-        if b == "*" or len(v) < MIN_ARCH_DECKS:
+        if _pooled(b) or len(v) < MIN_ARCH_DECKS:
             continue
         for r in _card_rows(v, arch_wr[(l, b)]):
             if r["raw"] is None or not (0.1 <= r["rate"] <= 0.9):
@@ -359,7 +371,7 @@ def build(meta_id=None):
     for scope, cond in scopes.items():
         xs = defaultdict(list); ys = []; ws = []
         for (l, b), v in groups.items():
-            if b == "*" or len(v) < MIN_ARCH_DECKS or not cond(v[0]["f"]["deploy_cost"]):
+            if _pooled(b) or len(v) < MIN_ARCH_DECKS or not cond(v[0]["f"]["deploy_cost"]):
                 continue
             w = [d["gp"] for d in v]
             ym = arch_wr[(l, b)]
@@ -395,6 +407,341 @@ def build(meta_id=None):
 
     log.info("stored %d decks, %d archetype rows, %d card rows, %d global cards",
              len(deck_rows), len(arch_rows), len(card_rows), len(global_rows))
+
+
+# ── Decklist parsing (pasted text) ───────────────────────────────────────────
+
+_ref_cache = {"t": 0, "ref": None, "names": None}
+
+
+def cached_ref():
+    """Card reference + a normalized-name index, cached for an hour."""
+    import time
+    if _ref_cache["ref"] is None or time.time() - _ref_cache["t"] > 3600:
+        ref = load_card_ref()
+        _ref_cache.update(t=time.time(), ref=ref, names=_build_name_index(ref))
+    return _ref_cache["ref"], _ref_cache["names"]
+
+
+def _norm(s):
+    s = s.lower().replace("’", "'").replace("‘", "'")
+    s = re.sub(r"\s*\|\s*", "|", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _build_name_index(ref):
+    """normalized text -> list of (kind, canonical key) where kind is card/leader/base."""
+    cards, leaders, bases = ref
+    idx = defaultdict(list)
+    bare = defaultdict(set)
+
+    def add(kind, canon, name, sub):
+        keys = [name]
+        if sub:
+            keys = [f"{name}|{sub}", f"{name}, {sub}", f"{name} - {sub}"]
+            bare[(kind, _norm(name))].add(canon)
+        for k in keys:
+            if (kind, canon) not in idx[_norm(k)]:
+                idx[_norm(k)].append((kind, canon))
+
+    for k, c in cards.items():
+        add("card", k, c["name"], c["subtitle"])
+    for k, c in leaders.items():
+        add("leader", k, c["name"], c["subtitle"])
+    for k, c in bases.items():
+        add("base", k, c["name"], c["subtitle"])
+    # Bare name (no subtitle) resolves only when it is unambiguous
+    for (kind, n), canons in bare.items():
+        if len(canons) == 1 and not idx.get(n):
+            idx[n].append((kind, next(iter(canons))))
+    return idx
+
+
+_SECTION_RE = re.compile(r"^(leaders?|bases?|main ?deck|main|deck|side ?board|sideboard)\s*:?\s*(\(\d+\))?$", re.I)
+_LINE_RE = re.compile(r"^(?:(\d+)\s*x?\s*[|:\-]?\s+)?(.+?)\s*$", re.I)
+
+
+def parse_text_deck(text):
+    """
+    Parse a pasted decklist: one card per line, "3 Name | Subtitle",
+    "3x Name", "3 | Name | Subtitle", optional Leader/Base/Main/Sideboard headers.
+    Returns dict(leader, base, main, side, unknown).
+    """
+    _, idx = cached_ref()
+    section = None
+    leader = base = None
+    main, side, unknown = Counter(), Counter(), []
+    for raw in text.splitlines():
+        line = raw.strip().lstrip("-•*").strip()
+        if not line or line.startswith("//") or line.startswith("#"):
+            continue
+        m = _SECTION_RE.match(line)
+        if m:
+            w = m.group(1).lower().replace(" ", "")
+            section = "leader" if w.startswith("leader") else "base" if w.startswith("base") \
+                else "side" if w.startswith("side") else "main"
+            continue
+        m = _LINE_RE.match(line)
+        qty = int(m.group(1)) if m.group(1) else 1
+        hits = idx.get(_norm(m.group(2)))
+        if not hits:
+            unknown.append(m.group(2))
+            continue
+        pref = {"leader": "leader", "base": "base"}.get(section, "card")
+        kind, canon = next((h for h in hits if h[0] == pref), hits[0])
+        if kind == "leader":
+            leader = leader or canon
+        elif kind == "base":
+            base = base or canon
+        elif section == "side":
+            side[canon] += qty
+        else:
+            main[canon] += qty
+    return dict(leader=leader, base=base, main=dict(main), side=dict(side), unknown=unknown)
+
+
+# ── Decklist links / JSON (swudb.com, swuforge.com) ──────────────────────────
+
+_id_cache = {"t": 0, "idx": None}
+
+
+def _id_index():
+    """(SET, number) -> (kind, canonical key). Number = last 3 digits of collector_number."""
+    import time
+    if _id_cache["idx"] is None or time.time() - _id_cache["t"] > 3600:
+        idx = {}
+        for c in db.fetchall("SELECT set_code, collector_number, name, subtitle, type FROM cards "
+                             "WHERE collector_number ~ '[0-9]{3}$'"):
+            num = int(c["collector_number"][-3:])
+            if c["type"] == "Leader":
+                v = ("leader", f"{c['name']}, {c['subtitle'] or ''}")
+            elif c["type"] == "Base":
+                v = ("base", c["name"])
+            else:
+                v = ("card", _card_key(c["name"], c["subtitle"]))
+            idx.setdefault((c["set_code"].upper(), num), v)
+        _id_cache.update(t=time.time(), idx=idx)
+    return _id_cache["idx"]
+
+
+def fetch_deck_json(url):
+    """Fetch swudb-format deck JSON from a swudb.com or swuforge.com deck link."""
+    import httpx
+    m = re.search(r"swudb\.com/deck/(?:view/)?([A-Za-z0-9_-]+)", url)
+    if m:
+        api = f"https://swudb.com/api/getDeckJson/{m.group(1)}"
+    else:
+        m = re.search(r"swuforge\.com/decks?/([A-Za-z0-9_-]+)", url)
+        if not m:
+            raise ValueError("Link must be a swudb.com/deck/… or swuforge.com/decks/… URL")
+        api = f"https://swuforge.com/api/decks/{m.group(1)}/json"
+    r = httpx.get(api, timeout=10, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0"})
+    if r.status_code != 200:
+        raise LookupError(f"Could not fetch deck ({r.status_code}) — is it public?")
+    return r.json()
+
+
+def parse_json_deck(d):
+    """Parse swudb-format JSON ({leader:{id}, base:{id}, deck:[{id,count}], sideboard:[...]})."""
+    idx = _id_index()
+    unknown = []
+
+    def look(e):
+        cid = (e or {}).get("id") or ""
+        m = re.match(r"^([A-Za-z0-9]+)_0*(\d+)$", cid)
+        hit = idx.get((m.group(1).upper(), int(m.group(2)))) if m else None
+        if not hit and cid:
+            unknown.append(cid)
+        return hit
+
+    def entries(key):
+        out = Counter()
+        for e in d.get(key) or []:
+            hit = look(e)
+            if hit:
+                out[hit[1]] += int(e.get("count") or 1)
+        return dict(out)
+
+    leader = look(d.get("leader"))
+    base = look(d.get("base"))
+    return dict(leader=leader[1] if leader else None, base=base[1] if base else None,
+                main=entries("deck"), side=entries("sideboard"), unknown=unknown,
+                name=(d.get("metadata") or {}).get("name"))
+
+
+def parse_any(text):
+    """Link, JSON, or plain-text decklist -> parsed deck dict."""
+    t = (text or "").strip()
+    if not t:
+        raise ValueError("Paste a deck link, JSON, or a card list")
+    if t.startswith("{"):
+        return parse_json_deck(json.loads(t))
+    if re.match(r"^https?://", t) or re.match(r"^(www\.)?(swudb|swuforge)\.com/", t):
+        return parse_json_deck(fetch_deck_json(t))
+    return parse_text_deck(t)
+
+
+# ── Suggestions ──────────────────────────────────────────────────────────────
+
+FEATURE_LABELS = {
+    "size": "Main deck size", "units": "Units", "events": "Events", "upgrades": "Upgrades",
+    "ground": "Ground units", "space": "Space units", "avg_cost": "Average cost",
+    "off_aspect": "Off-aspect cards", "c0_1": "0–1 cost", "c2": "2 cost", "c3": "3 cost",
+    "c4": "4 cost", "c5": "5 cost", "c6p": "6+ cost",
+}
+LOW_SAMPLE = 10   # fewer decks than this on either side = treat lift as a hint
+
+
+def _f(x):
+    return None if x is None else float(x)
+
+
+def insight_meta(meta_id=None):
+    """meta_id if it has insights, else the most recently computed meta."""
+    if meta_id and db.fetchone("SELECT 1 FROM deck_insight_archetype WHERE meta_id = %s LIMIT 1", (meta_id,)):
+        return meta_id
+    r = db.fetchone("SELECT meta_id FROM deck_insight_archetype GROUP BY meta_id "
+                    "ORDER BY max(computed_at) DESC LIMIT 1")
+    return r["meta_id"] if r else None
+
+
+def suggest(main: dict, leader: str, base: str, meta_id=None) -> dict:
+    ref, _ = cached_ref()
+    cards, leaders, bases = ref
+    mid = insight_meta(meta_id)
+    feats = deck_features(main, leader, base, ref)
+    if feats is None:
+        raise ValueError(f"unknown leader: {leader}")
+    lc = leaders[leader]
+    have = Counter(lc["aspects"] or []) + Counter((bases.get(base) or {}).get("aspects") or [])
+
+    def off_aspect(c):
+        return any(v > have[a] for a, v in Counter(c.get("aspects") or []).items())
+
+    # Pick the most specific archetype with enough decks
+    arch, level = None, "none"
+    for b, lvl in ((base, "leader+base"), (base_group_key(base, ref), "leader+base aspect"), ("*", "leader")):
+        a = db.fetchone("SELECT * FROM deck_insight_archetype WHERE meta_id=%s AND leader=%s AND base=%s",
+                        (mid, leader, b))
+        if a and a["n_decks"] >= MIN_ARCH_DECKS:
+            arch, level = a, lvl
+            break
+
+    deploy = feats["deploy_cost"]
+    scope = "deploy_le5" if deploy <= 5 else "deploy_ge6"
+    effects = {r["feature"]: r for r in db.fetchall(
+        "SELECT * FROM deck_insight_feature WHERE meta_id=%s AND scope=%s", (mid, scope))}
+
+    structure, notes = [], []
+    for k in FEATURES:
+        e = effects.get(k) or {}
+        r, se, slope = _f(e.get("r")), _f(e.get("se_r")), _f(e.get("slope"))
+        matters = r is not None and se and abs(r) >= 1.5 * se
+        row = dict(feature=k, label=FEATURE_LABELS[k], yours=feats[k], matters=bool(matters),
+                   slope=slope, p25=None, p50=None, p75=None, winners=None, status="ok")
+        if arch:
+            p = arch["profile"][k]
+            row.update(p25=p["p25"], p50=p["p50"], p75=p["p75"], winners=arch["winner_profile"].get(k))
+            if feats[k] < p["p25"]:
+                row["status"] = "low"
+            elif feats[k] > p["p75"]:
+                row["status"] = "high"
+        structure.append(row)
+        if matters and slope and row["status"] != "ok":
+            helps = (row["status"] == "low") == (slope > 0)
+            if helps:
+                per = abs(slope) * 100
+                unit = "pp per +1.0 avg cost" if k == "avg_cost" else "pp per card"
+                direction = ("higher" if slope > 0 else "lower") if k == "avg_cost" \
+                    else ("more" if slope > 0 else "fewer")
+                notes.append(f"{FEATURE_LABELS[k]}: {feats[k]} is {row['status']} for this archetype "
+                             f"(typical {row['p25']}–{row['p75']}). Across deploy-cost-"
+                             f"{'≤5' if deploy <= 5 else '6+'} leaders, {direction} is better "
+                             f"(about {per:.1f}{unit}).")
+
+    off = [n for n in main if n in cards and off_aspect(cards[n])]
+    if off:
+        notes.append(f"{sum(main[n] for n in off)} off-aspect card(s) cost +2 each: {', '.join(off)}.")
+    if feats["size"] < 50:
+        notes.append(f"Main deck is {feats['size']} cards; Premier requires at least 50.")
+
+    stats = {}
+    if arch:
+        stats = {r["card_name"]: r for r in db.fetchall(
+            "SELECT * FROM deck_insight_card WHERE meta_id=%s AND leader=%s AND base=%s",
+            (mid, leader, arch["base"]))}
+    n_arch = arch["n_decks"] if arch else 0
+
+    def typical_qty(s):
+        qd = s["qty_dist"] or {}
+        return int(max(qd.items(), key=lambda kv: kv[1])[0]) if qd else None
+
+    def lift_low_sample(s):
+        return s["n_with"] < LOW_SAMPLE or n_arch - s["n_with"] < LOW_SAMPLE
+
+    deck_rows, cuts = [], []
+    for name, q in sorted(main.items(), key=lambda kv: ((cards.get(kv[0]) or {}).get("cost") or 0, kv[0])):
+        c = cards.get(name) or {}
+        s = stats.get(name)
+        row = dict(name=name, qty=q, type=c.get("type"), cost=c.get("cost"), off_aspect=name in off,
+                   play_rate=_f(s["play_rate"]) if s else 0.0, typical_qty=typical_qty(s) if s else None,
+                   lift=_f(s["lift"]) if s else None, n_with=s["n_with"] if s else 0,
+                   low_sample=lift_low_sample(s) if s else True, flags=[])
+        if arch:
+            if not s or row["play_rate"] < 0.05:
+                row["flags"].append("unusual")
+            if s and row["play_rate"] >= 0.5 and row["typical_qty"] and row["typical_qty"] != min(q, 3):
+                row["flags"].append(f"most run {row['typical_qty']}")
+            if s and row["lift"] is not None and row["lift"] <= -0.03 and s["n_with"] >= 5:
+                row["flags"].append("underperforms")
+                cuts.append(dict(name=name, qty=q, play_rate=row["play_rate"], lift=row["lift"],
+                                 n_with=row["n_with"], low_sample=row["low_sample"],
+                                 reason=f"{row['lift']*100:+.1f}pp win rate in decks that run it"))
+        if row["off_aspect"]:
+            row["flags"].append("off-aspect")
+        deck_rows.append(row)
+    cuts.sort(key=lambda r: r["lift"])
+
+    adds = []
+    for name, s in stats.items():
+        if name in main or name not in cards or off_aspect(cards[name]):
+            continue
+        pr, lift = _f(s["play_rate"]), _f(s["lift"])
+        base_row = dict(name=name, type=cards[name]["type"], cost=cards[name]["cost"], play_rate=pr,
+                        typical_qty=typical_qty(s), lift=lift, n_with=s["n_with"],
+                        low_sample=lift_low_sample(s))
+        if pr >= 0.6 and (lift is None or lift > -0.02):
+            adds.append({**base_row, "kind": "staple", "reason": f"in {pr*100:.0f}% of lists"})
+        elif pr >= 0.15 and lift is not None and lift >= 0.03 and s["n_with"] >= 5:
+            adds.append({**base_row, "kind": "edge", "reason": f"{lift*100:+.1f}pp win rate in decks that run it"})
+    adds.sort(key=lambda r: (r["kind"] != "staple", -(r["play_rate"] if r["kind"] == "staple" else r["lift"])))
+
+    seen = set(main) | {a["name"] for a in adds}
+    global_adds = []
+    for r in db.fetchall("SELECT * FROM deck_insight_card_global WHERE meta_id=%s AND lift >= 0.03 "
+                         "AND n_leaders >= 3 ORDER BY lift DESC", (mid,)):
+        c = cards.get(r["card_name"])
+        if not c or r["card_name"] in seen or off_aspect(c):
+            continue
+        global_adds.append(dict(name=r["card_name"], type=c["type"], cost=c["cost"], lift=_f(r["lift"]),
+                                n_decks=r["n_decks"], n_leaders=r["n_leaders"]))
+        if len(global_adds) >= 6:
+            break
+
+    if not arch:
+        notes.insert(0, "Not enough decks with this leader in the meta to compare card choices; "
+                        "showing structure and cross-archetype cards only.")
+
+    return dict(
+        meta_id=mid, leader=leader, base=base, base_group=base_group_key(base, ref), deploy_cost=deploy,
+        sample=dict(level=level, n_decks=n_arch,
+                    win_rate=_f(arch["win_rate"]) if arch else None,
+                    top8=arch["top8"] if arch else None),
+        features={k: v for k, v in feats.items() if k != "unknown_cards"},
+        unknown_cards=feats["unknown_cards"],
+        structure=structure, notes=notes, deck=deck_rows,
+        adds=adds[:12], cuts=cuts[:10], global_adds=global_adds,
+    )
 
 
 if __name__ == "__main__":

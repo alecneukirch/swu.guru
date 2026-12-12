@@ -3715,6 +3715,40 @@ def manual_merge(body: dict):
     return {"ok": True}
 
 
+# =============================================================================
+#  DECK CHECK — compare a decklist to what wins with its leader+base
+# =============================================================================
+
+@app.post("/api/deck/suggest")
+def deck_suggest(body: dict):
+    """
+    body: {"deck": "<swudb/swuforge link | swudb-format JSON | text list>", "meta_id": optional}
+    Returns structure vs. archetype ranges, card adds/cuts, and notes.
+    See scraper/deck_insights.py for how the underlying stats are built.
+    """
+    from scraper import deck_insights as di
+    raw = body.get("deck")
+    if isinstance(raw, dict):
+        raw = json.dumps(raw)
+    try:
+        parsed = di.parse_any(raw or "")
+    except LookupError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    except (ValueError, json.JSONDecodeError) as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if not parsed["leader"] or not parsed["base"]:
+        raise HTTPException(status_code=400, detail="Couldn't find a leader and base in that list")
+    if not parsed["main"]:
+        raise HTTPException(status_code=400, detail="No main-deck cards recognized")
+    try:
+        out = di.suggest(parsed["main"], parsed["leader"], parsed["base"], body.get("meta_id"))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    out["deck_name"] = parsed.get("name")
+    out["unrecognized"] = parsed["unknown"]
+    return out
+
+
 @app.get("/api/deck/analyze")
 def analyze_deck(url: str = Query(...)):
     """
