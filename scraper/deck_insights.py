@@ -44,6 +44,9 @@ SHRINK_GAMES = 20
 MIN_ARCH_DECKS = 8      # archetype needs this many decks to get card stats
 MIN_GAMES = 3           # deck needs this many matches to count
 MIN_MAIN = 45           # ignore incomplete decklists
+MIN_EVENT_PLAYERS = 33  # skip small events (≤32 players): too few rounds, weak fields.
+                        # Applied to all events — many PQs lack event_level, and larger
+                        # tiers (Sector, Regional…) are always above this anyway.
 
 FEATURES = [
     "size", "units", "events", "upgrades", "ground", "space", "avg_cost",
@@ -278,8 +281,9 @@ def load_decks(meta, ref):
              FROM standings s JOIN events e ON e.id = s.event_id
             WHERE e.set_code = %s AND e.date >= %s
               AND (%s::date IS NULL OR e.date < %s::date)
+              AND e.player_count >= %s
               AND s.has_decklist AND s.leader IS NOT NULL AND s.base IS NOT NULL""",
-        (meta["set_code"], meta["start_date"], meta["end_date"], meta["end_date"]),
+        (meta["set_code"], meta["start_date"], meta["end_date"], meta["end_date"], MIN_EVENT_PLAYERS),
     )
     ids = [s["id"] for s in standings]
     main = defaultdict(dict)
@@ -303,7 +307,7 @@ def load_decks(meta, ref):
         decks.append(dict(
             sid=s["id"], leader=s["leader"], base=s["base"], f=f, cards=cards, gp=gp,
             wr=((s["match_wins"] or 0) + 0.5 * (s["match_draws"] or 0)) / gp,
-            top8=bool((s["placement"] or 999) <= 8 and (s["player_count"] or 0) >= 16),
+            top8=bool((s["placement"] or 999) <= 8),
         ))
     return decks
 
