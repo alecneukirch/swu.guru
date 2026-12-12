@@ -72,6 +72,39 @@ def load_card_ref():
     return cards, leaders, bases
 
 
+# Leaders the site splits into mono-aspect build variants ("<leader> Vigilance"/"<leader> Heroic").
+# Must match scraper/melee.py::_deck_variant, which relabels standings.leader.
+VARIANT_LEADERS = {"Lando Calrissian, Full Sabacc"}
+VARIANT_SUFFIXES = (" Vigilance", " Heroic")
+
+
+def leader_card(leader: str, leaders: dict):
+    """Leader card for a standings leader label, ignoring a build-variant suffix."""
+    if leader in leaders:
+        return leaders[leader]
+    for suf in VARIANT_SUFFIXES:
+        if leader.endswith(suf) and leader[: -len(suf)] in leaders:
+            return leaders[leader[: -len(suf)]]
+    return None
+
+
+def deck_variant_leader(main: dict, leader: str, ref) -> str:
+    """Apply the melee.py variant rule to a submitted deck: returns the archetype leader label."""
+    if leader not in VARIANT_LEADERS:
+        return leader
+    cards = ref[0]
+    asp = [cards[n]["aspects"] for n in main if n in cards and cards[n]["aspects"]]
+    if not asp:
+        return leader
+    all_vig = all("Vigilance" in a for a in asp)
+    all_her = all("Heroism" in a for a in asp)
+    if all_vig and not all_her:
+        return f"{leader} Vigilance"
+    if all_her and not all_vig:
+        return f"{leader} Heroic"
+    return leader
+
+
 def deck_features(main: dict, leader: str, base: str, ref=None) -> dict | None:
     """
     Structural features of a main deck. `main` maps card name
@@ -79,7 +112,7 @@ def deck_features(main: dict, leader: str, base: str, ref=None) -> dict | None:
     Returns None if the leader is unknown.
     """
     cards, leaders, bases = ref or load_card_ref()
-    lc = leaders.get(leader)
+    lc = leader_card(leader, leaders)
     if not lc:
         return None
     bc = bases.get(base) or {}
@@ -609,10 +642,11 @@ def suggest(main: dict, leader: str, base: str, meta_id=None) -> dict:
     ref, _ = cached_ref()
     cards, leaders, bases = ref
     mid = insight_meta(meta_id)
+    leader = deck_variant_leader(main, leader, ref)
     feats = deck_features(main, leader, base, ref)
     if feats is None:
         raise ValueError(f"unknown leader: {leader}")
-    lc = leaders[leader]
+    lc = leader_card(leader, leaders)
     have = Counter(lc["aspects"] or []) + Counter((bases.get(base) or {}).get("aspects") or [])
 
     def off_aspect(c):
