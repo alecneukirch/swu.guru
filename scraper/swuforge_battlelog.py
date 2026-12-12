@@ -66,6 +66,49 @@ def ensure_table():
         )
     """)
     db.execute("CREATE INDEX IF NOT EXISTS team_battle_log_played_idx ON team_battle_log (played_at DESC)")
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS team_battle_log_state (
+            team_id    TEXT PRIMARY KEY,
+            auth_ok    BOOLEAN NOT NULL DEFAULT true,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+    """)
+
+
+class AuthError(RuntimeError):
+    pass
+
+
+def replay_url(rec: dict, team: str) -> str | None:
+    if not (rec.get("lobby_id") and rec.get("profile_id") and rec.get("game_id")):
+        return None
+    return (f"https://swuforge.com/battle-log/m/{rec['lobby_id']}/{rec['profile_id']}/{rec['game_id']}"
+            f"?from=%2Fteams%2F{team}%2Fbattle-log")
+
+
+def set_auth_state(team: str, ok: bool, webhook: str | None, user_id: str | None):
+    """Ping Discord once when the cookie stops working, and once when it works again."""
+    row = db.fetchone("SELECT auth_ok FROM team_battle_log_state WHERE team_id = %s", [team])
+    prev = True if row is None else row["auth_ok"]
+    db.execute("""
+        INSERT INTO team_battle_log_state (team_id, auth_ok, updated_at) VALUES (%s, %s, now())
+        ON CONFLICT (team_id) DO UPDATE SET auth_ok = EXCLUDED.auth_ok, updated_at = now()
+    """, [team, ok])
+    if prev == ok or not webhook:
+        return
+    if ok:
+        msg = "✅ swuforge battle-log poller is working again."
+    else:
+        msg = ("⚠️ swuforge session cookie expired — battle-log polling is paused. "
+               "Grab a fresh `__Secure-authjs.session-token` and update `SWUFORGE_SESSION` in `.env`, "
+               "then `docker compose up -d scheduler`.")
+    content = (f"<@{user_id}> " if user_id else "") + msg
+    try:
+        requests.post(webhook, json={"content": content,
+                                     "allowed_mentions": {"users": [user_id] if user_id else []}},
+                      timeout=15).raise_for_status()
+    except Exception as e:
+        print("  [warn] discord auth alert failed:", e)
 
 
 def fetch_page(session: requests.Session, team: str, cursor: str | None) -> dict:
@@ -74,7 +117,7 @@ def fetch_page(session: requests.Session, team: str, cursor: str | None) -> dict
         params["cursor"] = cursor
     r = session.get(API.format(team=team), params=params, timeout=30, allow_redirects=False)
     if r.status_code in (301, 302, 303, 307, 401, 403):
-        raise RuntimeError(f"swuforge auth failed (HTTP {r.status_code}) — SWUFORGE_SESSION cookie expired?")
+        raise AuthError(f"swuforge auth failed (HTTP {r.status_code}) — SWUFORGE_SESSION cookie expired?")
     r.raise_for_status()
     return r.json()
 
@@ -135,7 +178,7 @@ def insert(rec: dict) -> bool:
     return row is not None
 
 
-def discord_post(webhook: str, user_id: str | None, rec: dict):
+def discord_post(webhook: str, user_id: str | None, rec: dict, team: str):
     res = (rec["result"] or "?").lower()
     icon, color = {"win": ("✅", 0x22C55E), "loss": ("❌", 0xEF4444)}.get(res, ("➖", 0x94A3B8))
     mine = rec["my_leader_title"] or rec["my_leader"] or "?"
@@ -151,12 +194,16 @@ def discord_post(webhook: str, user_id: str | None, rec: dict):
         {"name": "Deck", "value": mine + (f"\n*{rec['deck_name']}*" if rec["deck_name"] else ""), "inline": False},
         {"name": "Opponent", "value": opp + (f"\n{rec['opp_name']}" if rec["opp_name"] else ""), "inline": False},
     ]
+    url = replay_url(rec, team)
+    if url:
+        fields.append({"name": "Replay", "value": f"[Watch on swuforge]({url})", "inline": False})
     payload = {
         "content": f"<@{user_id}>" if user_id else None,
         "allowed_mentions": {"users": [user_id] if user_id else []},
         "embeds": [{
             "title": f"{icon} {res.title()} vs {rec['opp_leader_title'] or '?'}",
             "color": color,
+            "url": url,
             "fields": fields,
             "timestamp": rec["played_at"],
         }],
@@ -193,8 +240,16 @@ def main():
     s.cookies.set("__Secure-authjs.session-token", token, domain="swuforge.com")
 
     new_recs, cursor = [], None
-    for _ in range(MAX_PAGES):
-        data = fetch_page(s, team, cursor)
+    try:
+        first = fetch_page(s, team, None)
+    except AuthError as e:
+        print("[battlelog]", e)
+        set_auth_state(team, False, webhook, user_id)
+        sys.exit(1)
+    set_auth_state(team, True, webhook, user_id)
+
+    for page in range(MAX_PAGES):
+        data = first if page == 0 else fetch_page(s, team, cursor)
         rows = data.get("rows") or []
         fresh = [r for r in rows if r.get("gameId") and r["gameId"] not in known]
         new_recs += [to_record(r, team) for r in fresh]
@@ -212,7 +267,7 @@ def main():
     if webhook and not backfill and not args.no_notify:
         for rec in inserted:
             try:
-                discord_post(webhook, user_id, rec)
+                discord_post(webhook, user_id, rec, team)
             except Exception as e:
                 print("  [warn] discord post failed:", e)
             time.sleep(0.6)
