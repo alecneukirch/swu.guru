@@ -20,3 +20,6 @@
 
 # Prices: midnight daily (porgdepot — keeps full history for loan catalog)
 0 0 * * * python -m scraper.porgdepot
+
+# Monday 3:30am: rebuild deck insights for the current Premier meta (after validate)
+30 3 * * 1 python -m scraper.deck_insights
