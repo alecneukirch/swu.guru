@@ -3153,7 +3153,8 @@ def meta_call(
     if not combos_raw:
         return {"decks": [], "total_decks": 0}
 
-    all_leader_names = list({r["leader"] for r in combos_raw})
+    # Variant labels (e.g. "… Heroic") aren't card names: look up the canonical leader
+    all_leader_names = list({_canonical_leader(r["leader"]) for r in combos_raw})
     ldr_ph = ','.join(['%s'] * len(all_leader_names))
 
     leader_info = db.fetchall(f"""
@@ -3177,7 +3178,7 @@ def meta_call(
         if combo not in groups:
             groups[combo] = {"leader": r["leader"], "base_group": grp_lbl,
                              "base_key": grp_key, "base_aspect": r["base_aspect"] or "none",
-                             "leader_aspect": leader_aspect_map.get(r["leader"], "none"),
+                             "leader_aspect": leader_aspect_map.get(_canonical_leader(r["leader"]), "none"),
                              "bases": [], "decks": 0}
         groups[combo]["decks"] += r["decks"]
         if r["base"] not in groups[combo]["bases"]:
