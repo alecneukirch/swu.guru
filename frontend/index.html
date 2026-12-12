@@ -27,8 +27,8 @@
   --text:        #f1f1f1;
   --text2:       #9ca3af;
   --text3:       #9ca3af;
-  --gold:        #94a3b8;
-  --gold2:       #cbd5e1;
+  --highlight:   #94a3b8;  /* neutral UI highlight (active/selected states, links) */
+  --highlight2:  #cbd5e1;
   --conv-mid:    #f0b429;  /* neutral performance — not overridden by theme */
   --green:       #2ecc71;
   --green2:      #00ff87;
@@ -38,7 +38,6 @@
   --purple:      #b39ddb;
   --accent:      #60a5fa;
   --text1:       #f1f1f1;
-  --yellow:      #94a3b8;
   --mono:        'Share Tech Mono', monospace;
   --display:     'Rajdhani', sans-serif;
   --body:        'Barlow', sans-serif;
@@ -116,7 +115,7 @@ body::before {
   margin-right: 32px;
   white-space: nowrap;
 }
-.nav-logo span { color: var(--gold); }
+.nav-logo span { color: var(--highlight); }
 
 .nav-btn {
   height: 52px;
@@ -135,7 +134,7 @@ body::before {
   white-space: nowrap;
 }
 .nav-btn:hover { color: var(--text2); }
-.nav-btn.active { color: var(--gold); border-bottom-color: var(--gold); }
+.nav-btn.active { color: var(--highlight); border-bottom-color: var(--highlight); }
 
 .nav-meta-select {
   margin-left: auto;
@@ -143,7 +142,7 @@ body::before {
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.05em;
-  color: var(--gold);
+  color: var(--highlight);
   background: var(--surface);
   border: 1px solid var(--border2);
   border-radius: 8px;
@@ -177,7 +176,7 @@ body::before {
   border-left: 1px solid var(--border);
 }
 .nav-stat { text-align: right; }
-.nav-stat-val { font-family: var(--mono); color: var(--gold2); }
+.nav-stat-val { font-family: var(--mono); color: var(--highlight2); }
 .nav-stat-label { font-size: 13px; color: var(--text3); }
 
 /* ── Breadcrumb ───────────────────────────────────────────── */
@@ -196,7 +195,7 @@ body::before {
 #breadcrumb .bc-sep { color: var(--border2); }
 #breadcrumb .bc-cur { color: var(--text2); }
 #breadcrumb .bc-link { cursor: pointer; color: var(--text3); }
-#breadcrumb .bc-link:hover { color: var(--gold); }
+#breadcrumb .bc-link:hover { color: var(--highlight); }
 
 /* ── Pages ────────────────────────────────────────────────── */
 .page { display: none; position: relative; z-index: 1; }
@@ -254,7 +253,7 @@ input[type="text"], select {
   outline: none;
   transition: border-color 0.15s;
 }
-input[type="text"]:focus, select:focus { border-color: var(--gold); }
+input[type="text"]:focus, select:focus { border-color: var(--highlight); }
 select option { background: var(--surface2); }
 
 .btn {
@@ -271,8 +270,8 @@ select option { background: var(--surface2); }
   transition: all 0.15s;
   white-space: nowrap;
 }
-.btn:hover { border-color: var(--gold); color: var(--gold); }
-.btn.active { background: color-mix(in srgb, var(--gold) 12%, transparent); border-color: var(--gold); color: var(--gold); }
+.btn:hover { border-color: var(--highlight); color: var(--highlight); }
+.btn.active { background: color-mix(in srgb, var(--highlight) 12%, transparent); border-color: var(--highlight); color: var(--highlight); }
 
 .sep { width: 1px; height: 20px; background: var(--border); }
 
@@ -303,10 +302,10 @@ select option { background: var(--surface2); }
   background: var(--surface);
 }
 .lp-tab.active {
-  color: var(--gold);
-  border-color: color-mix(in srgb, var(--gold) 45%, transparent);
-  background: color-mix(in srgb, var(--gold) 8%, transparent);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--gold) 10%, transparent), inset 0 1px 0 color-mix(in srgb, var(--gold) 10%, transparent);
+  color: var(--highlight);
+  border-color: color-mix(in srgb, var(--highlight) 45%, transparent);
+  background: color-mix(in srgb, var(--highlight) 8%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--highlight) 10%, transparent), inset 0 1px 0 color-mix(in srgb, var(--highlight) 10%, transparent);
 }
 
 /* ── ELO breakdown chart ─────────────────────────────────────── */
@@ -371,7 +370,7 @@ select option { background: var(--surface2); }
   transition: background 0.15s;
 }
 .elo-bucket-col:hover { background: rgba(255,255,255,0.05); }
-.elo-bucket-col.selected { background: color-mix(in srgb, var(--gold) 12%, transparent); outline: 1px solid color-mix(in srgb, var(--gold) 40%, transparent); }
+.elo-bucket-col.selected { background: color-mix(in srgb, var(--highlight) 12%, transparent); outline: 1px solid color-mix(in srgb, var(--highlight) 40%, transparent); }
 /* Fixed stat header per column: count / MWR / T8 */
 .elo-col-stats {
   display: flex;
@@ -386,7 +385,7 @@ select option { background: var(--surface2); }
 }
 .elo-col-n   { font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--text2); }
 .elo-col-mwr { font-family: var(--mono); font-size: 13px; font-weight: 700; color: #fff; line-height: 1.2; }
-.elo-col-t8  { font-family: var(--mono); font-size: 10px; color: var(--gold); line-height: 1.2; }
+.elo-col-t8  { font-family: var(--mono); font-size: 10px; color: var(--highlight); line-height: 1.2; }
 .elo-bucket-bars {
   display: flex;
   align-items: flex-end;
@@ -394,7 +393,7 @@ select option { background: var(--surface2); }
   width: 100%;
   justify-content: center;
 }
-/* Stacked bar: MWR is the blue base, T8 overlaid on top in gold */
+/* Stacked bar: MWR is the blue base, T8 overlaid on top in the highlight color */
 .elo-bar-stack {
   width: 32px;
   background: var(--blue);
@@ -408,7 +407,7 @@ select option { background: var(--surface2); }
 .elo-bar-t8-fill {
   position: absolute;
   bottom: 0; left: 0; right: 0;
-  background: var(--gold);
+  background: var(--highlight);
   border-radius: 3px 3px 0 0;
   min-height: 2px;
 }
@@ -932,7 +931,7 @@ select option { background: var(--surface2); }
 }
 
 .lc-bar { height: 2px; background: var(--border); margin-bottom: 8px; border-radius: 1px; }
-.lc-bar-fill { height: 100%; border-radius: 1px; background: var(--gold); }
+.lc-bar-fill { height: 100%; border-radius: 1px; background: var(--highlight); }
 
 .lc-stats {
   display: grid;
@@ -1139,7 +1138,7 @@ select option { background: var(--surface2); }
   font-family: var(--display);
   font-size: 32px;
   font-weight: 700;
-  color: var(--gold);
+  color: var(--highlight);
   line-height: 1;
   margin-bottom: 4px;
 }
@@ -1307,7 +1306,7 @@ select option { background: var(--surface2); }
   transition: all 0.15s;
 }
 .card-grid-header .gh-col:hover { color: var(--text2); border-color: var(--border2); }
-.card-grid-header .gh-col.active { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 40%, transparent); background: color-mix(in srgb, var(--gold) 6%, transparent); }
+.card-grid-header .gh-col.active { color: var(--highlight); border-color: color-mix(in srgb, var(--highlight) 40%, transparent); background: color-mix(in srgb, var(--highlight) 6%, transparent); }
 /* Desktop: row wrappers are invisible to flex layout */
 .cgh-row { display: contents; }
 
@@ -1531,7 +1530,7 @@ select option { background: var(--surface2); }
     transition: color 0.15s, border-top-color 0.15s;
     -webkit-tap-highlight-color: transparent;
   }
-  .mob-nav-btn.active { color: var(--gold); border-top-color: var(--gold); }
+  .mob-nav-btn.active { color: var(--highlight); border-top-color: var(--highlight); }
 }
 
 /* Portrait orientation: stack sideboard below maindeck */
@@ -1551,8 +1550,8 @@ select option { background: var(--surface2); }
   .sb-jump-btn {
     display: inline-flex;
     margin-left: auto;
-    color: var(--gold);
-    border-color: color-mix(in srgb, var(--gold) 35%, transparent);
+    color: var(--highlight);
+    border-color: color-mix(in srgb, var(--highlight) 35%, transparent);
   }
 }
 
@@ -1790,8 +1789,8 @@ select option { background: var(--surface2); }
 }
 .cost-btn:hover { border-color: var(--text2); color: var(--text2); }
 .cost-btn.active {
-  background: var(--gold);
-  border-color: var(--gold);
+  background: var(--highlight);
+  border-color: var(--highlight);
   color: var(--bg);
 }
 
@@ -1860,12 +1859,12 @@ select option { background: var(--surface2); }
 .ev-table td:first-child { font-weight: 500; color: var(--text); }
 .ev-table td:nth-child(2) { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
 .ev-table td:nth-child(3) { font-size: 13px; }
-.ev-table td:nth-child(5) { font-family: var(--mono); font-size: 12px; color: var(--gold); }
+.ev-table td:nth-child(5) { font-family: var(--mono); font-size: 12px; color: var(--highlight); }
 .ev-table tbody tr.ev-clickable { cursor: pointer; }
 .ev-table tbody tr.ev-clickable:hover td { background: rgba(255,255,255,0.04); }
 .ev-table tbody tr:not(.ev-clickable):not(.ev-section-header):hover td { background: rgba(255,255,255,0.025); }
 .ev-upcoming td { color: var(--text); }
-.ev-upcoming td:first-child { color: var(--gold); }
+.ev-upcoming td:first-child { color: var(--highlight); }
 .ev-section-header td {
   padding: 20px 12px 7px;
   font-family: var(--display);
@@ -1949,7 +1948,7 @@ select option { background: var(--surface2); }
   transition: color 0.15s, border-color 0.15s;
   line-height: 1;
 }
-.pq-geo-btn:hover { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 40%, transparent); }
+.pq-geo-btn:hover { color: var(--highlight); border-color: color-mix(in srgb, var(--highlight) 40%, transparent); }
 .pq-results { padding: 0 24px 48px; }
 .pq-status { padding: 14px 0 20px; font-family: var(--mono); font-size: 13px; color: var(--text3); }
 .pq-grid {
@@ -1971,7 +1970,7 @@ select option { background: var(--surface2); }
 .pq-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .pq-store { font-family: var(--display); font-size: 22px; font-weight: 700; color: var(--text); line-height: 1.2; }
 .pq-card-top-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; }
-.pq-dist { font-family: var(--mono); font-size: 16px; color: var(--gold); white-space: nowrap; text-align: right; }
+.pq-dist { font-family: var(--mono); font-size: 16px; color: var(--highlight); white-space: nowrap; text-align: right; }
 .pq-drive { font-size: 12px; color: var(--text3); font-family: var(--mono); }
 .pq-event-name { font-size: 14px; color: var(--text3); }
 .pq-divider { border: none; border-top: 1px solid var(--border); margin: 0; margin-top: auto; }
@@ -1993,9 +1992,9 @@ select option { background: var(--surface2); }
   vertical-align: middle;
 }
 .pq-days-badge.urgent {
-  color: var(--gold);
-  border-color: color-mix(in srgb, var(--gold) 40%, transparent);
-  background: color-mix(in srgb, var(--gold) 8%, transparent);
+  color: var(--highlight);
+  border-color: color-mix(in srgb, var(--highlight) 40%, transparent);
+  background: color-mix(in srgb, var(--highlight) 8%, transparent);
 }
 .pq-format-badge {
   font-family: var(--display);
@@ -2007,7 +2006,7 @@ select option { background: var(--surface2); }
   border-radius: 4px;
   border: 1px solid;
 }
-.pq-format-badge.premier  { color: var(--gold);   border-color: color-mix(in srgb, var(--gold) 40%, transparent);  background: color-mix(in srgb, var(--gold) 8%, transparent); }
+.pq-format-badge.premier  { color: var(--highlight);   border-color: color-mix(in srgb, var(--highlight) 40%, transparent);  background: color-mix(in srgb, var(--highlight) 8%, transparent); }
 .pq-format-badge.limited  { color: var(--blue);   border-color: rgba(79,195,247,0.4);  background: rgba(79,195,247,0.08); }
 .pq-format-badge.default  { color: var(--text3);  border-color: var(--border); background: transparent; }
 
@@ -2072,8 +2071,8 @@ select option { background: var(--surface2); }
   align-items: center;
   gap: 12px;
 }
-.pick-row:hover { border-color: var(--gold); }
-.pick-row.open  { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 5%, transparent); }
+.pick-row:hover { border-color: var(--highlight); }
+.pick-row.open  { border-color: var(--highlight); background: color-mix(in srgb, var(--highlight) 5%, transparent); }
 .pick-rank {
   font-family: var(--mono);
   font-size: 13px;
@@ -2081,7 +2080,7 @@ select option { background: var(--surface2); }
   color: var(--text3);
   text-align: center;
 }
-.pick-rank.top3 { color: var(--gold); }
+.pick-rank.top3 { color: var(--highlight); }
 .pick-deck { min-width: 0; }
 .pick-leader {
   font-size: 14px;
@@ -2287,7 +2286,7 @@ select option { background: var(--surface2); }
   transition: all 0.15s;
 }
 .modal-tab:hover { color: var(--text2); }
-.modal-tab.active { color: var(--gold); border-bottom-color: var(--gold); }
+.modal-tab.active { color: var(--highlight); border-bottom-color: var(--highlight); }
 
 #modal-body {
   overflow-y: auto;
@@ -2325,8 +2324,8 @@ select option { background: var(--surface2); }
   transition: all 0.15s;
   white-space: nowrap;
 }
-.pct-btn:hover { border-color: var(--gold); color: var(--text2); }
-.pct-btn.active { background: color-mix(in srgb, var(--gold) 12%, transparent); border-color: var(--gold); color: var(--gold); }
+.pct-btn:hover { border-color: var(--highlight); color: var(--text2); }
+.pct-btn.active { background: color-mix(in srgb, var(--highlight) 12%, transparent); border-color: var(--highlight); color: var(--highlight); }
 
 /* ── Modal — summary stats ────────────────────────────────── */
 .modal-stat-row {
@@ -2417,7 +2416,7 @@ select option { background: var(--surface2); }
   display: block;
   width: 3px;
   height: 14px;
-  background: var(--gold);
+  background: var(--highlight);
   border-radius: 2px;
 }
 
@@ -2550,7 +2549,7 @@ select option { background: var(--surface2); }
   color: var(--text3);
   font-weight: 700;
 }
-.matrix-col-label.best-col { color: var(--gold); }
+.matrix-col-label.best-col { color: var(--highlight); }
 .best-col-more { margin-left: 1px; font-size: 9px; opacity: 0.8; }
 .matrix-row {
   display: flex;
@@ -2659,7 +2658,7 @@ select option { background: var(--surface2); }
   user-select: none;
 }
 .dl-table th:hover { color: var(--text2); }
-.dl-table th.active { color: var(--gold); }
+.dl-table th.active { color: var(--highlight); }
 .dl-table th .sort-arrow { margin-left: 4px; opacity: 0.6; }
 .dl-table td {
   padding: 9px 14px;
@@ -2670,23 +2669,23 @@ select option { background: var(--surface2); }
 .dl-td-event  { color: var(--text2); font-size: 13px; max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dl-td-date   { font-family: var(--mono); font-size: 12px; color: var(--text3); white-space: nowrap; }
 .dl-td-place  { font-family: var(--mono); font-size: 15px; font-weight: 700; color: var(--text3); text-align: center; width: 40px; }
-.dl-td-place.p1 { color: var(--gold); }
+.dl-td-place.p1 { color: var(--highlight); }
 .dl-td-place.p2, .dl-td-place.p3 { color: var(--text2); }
 .dl-td-player { font-weight: 600; color: var(--text); white-space: nowrap; }
 .dl-td-leader { color: var(--text2); white-space: nowrap; cursor: pointer; }
-.dl-td-leader:hover { color: var(--gold); }
+.dl-td-leader:hover { color: var(--highlight); }
 .dl-td-base   { font-family: var(--mono); font-size: 11px; color: var(--text3); white-space: nowrap; }
 .dl-td-deck a {
   font-family: var(--mono);
   font-size: 11px;
-  color: var(--gold);
+  color: var(--highlight);
   text-decoration: none;
-  border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent);
+  border: 1px solid color-mix(in srgb, var(--highlight) 30%, transparent);
   border-radius: 3px;
   padding: 2px 8px;
   white-space: nowrap;
 }
-.dl-td-deck a:hover { background: color-mix(in srgb, var(--gold) 10%, transparent); }
+.dl-td-deck a:hover { background: color-mix(in srgb, var(--highlight) 10%, transparent); }
 .dl-td-deck span { font-family: var(--mono); font-size: 11px; color: var(--text3); }
 @media (max-width: 700px) {
   .dl-td-event { max-width: 120px; }
@@ -2714,7 +2713,7 @@ select option { background: var(--surface2); }
   user-select: none;
 }
 .players-table th:hover { color: var(--text2); }
-.players-table th.active { color: var(--gold); }
+.players-table th.active { color: var(--highlight); }
 .players-table th .sort-arrow { margin-left: 4px; opacity: 0.6; }
 .players-table td {
   padding: 9px 14px;
@@ -2723,9 +2722,9 @@ select option { background: var(--surface2); }
 }
 .players-table tr:hover td { background: rgba(255,255,255,0.025); cursor: pointer; }
 .pt-name   { font-weight: 600; color: var(--text); cursor: pointer; }
-.pt-name:hover { color: var(--gold); }
+.pt-name:hover { color: var(--highlight); }
 .pt-num    { font-family: var(--mono); color: var(--text2); text-align: right; }
-.pt-wins   { font-family: var(--mono); font-weight: 700; color: var(--gold); text-align: right; }
+.pt-wins   { font-family: var(--mono); font-weight: 700; color: var(--highlight); text-align: right; }
 .pt-hri    { font-family: var(--mono); font-size: 13px; text-align: right; white-space: nowrap; }
 .pt-deck   { font-size: 12px; color: var(--text3); }
 .pt-date   { font-family: var(--mono); font-size: 12px; color: var(--text3); white-space: nowrap; }
@@ -2800,7 +2799,7 @@ select option { background: var(--surface2); }
   flex-shrink: 0;
   text-align: right;
 }
-.pd-place.p1 { color: var(--gold); }
+.pd-place.p1 { color: var(--highlight); }
 .pd-place.p2, .pd-place.p3 { color: var(--text2); }
 .pd-event-info { flex: 1; min-width: 0; }
 .pd-event-name { font-size: 13px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2812,22 +2811,22 @@ select option { background: var(--surface2); }
 .pd-deck-link {
   font-family: var(--mono);
   font-size: 10px;
-  color: var(--gold);
+  color: var(--highlight);
   text-decoration: none;
-  border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent);
+  border: 1px solid color-mix(in srgb, var(--highlight) 30%, transparent);
   border-radius: 3px;
   padding: 2px 6px;
 }
-.pd-deck-link:hover { background: color-mix(in srgb, var(--gold) 10%, transparent); }
+.pd-deck-link:hover { background: color-mix(in srgb, var(--highlight) 10%, transparent); }
 .pd-top8-badge {
   font-family: var(--mono);
   font-size: 9px;
   font-weight: 700;
   padding: 2px 6px;
   border-radius: 3px;
-  background: color-mix(in srgb, var(--gold) 15%, transparent);
-  color: var(--gold);
-  border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent);
+  background: color-mix(in srgb, var(--highlight) 15%, transparent);
+  color: var(--highlight);
+  border: 1px solid color-mix(in srgb, var(--highlight) 30%, transparent);
 }
 #player-detail-backdrop {
   display: none;
@@ -2931,7 +2930,7 @@ select option { background: var(--surface2); }
 .confirm-table td { padding: 6px 10px; border-bottom: 1px solid rgba(255,255,255,0.04); vertical-align: middle; }
 .confirm-table tr:hover td { background: rgba(255,255,255,0.02); }
 .confirm-row.status-confirmed td:first-child { border-left: 3px solid var(--green); }
-.confirm-row.status-guess     td:first-child { border-left: 3px solid var(--yellow); }
+.confirm-row.status-guess     td:first-child { border-left: 3px solid var(--highlight); }
 .confirm-row.status-unset     td:first-child { border-left: 3px solid rgba(255,255,255,0.1); }
 .confirm-ocr-name { font-family: var(--mono); font-size: 12px; }
 .confirm-swuid { font-family: var(--mono); font-size: 11px; color: var(--text3); }
@@ -2955,7 +2954,7 @@ select option { background: var(--surface2); }
   border-radius: 2px; border: 1px solid; white-space: nowrap;
 }
 .badge-confirmed { background: rgba(46,204,113,0.12); color: var(--green); border-color: rgba(46,204,113,0.3); }
-.badge-guess { background: rgba(241,196,15,0.10); color: var(--yellow); border-color: rgba(241,196,15,0.25); }
+.badge-guess { background: rgba(241,196,15,0.10); color: var(--highlight); border-color: rgba(241,196,15,0.25); }
 .badge-unset { background: rgba(255,255,255,0.04); color: var(--text3); border-color: var(--border); }
 .merge-confirm-btn {
   font-family: var(--mono); font-size: 11px; font-weight: 700;
@@ -3000,7 +2999,7 @@ select option { background: var(--surface2); }
 .correct-cnt-input { font-family:var(--mono); font-size:13px; width:34px; text-align:center;
   background:var(--bg2); border:1px solid var(--border2); border-radius:3px; color:var(--text); padding:2px 4px; }
 .correct-cnt-input:focus { outline:none; border-color:var(--accent); }
-.correct-cnt-input.dirty { border-color:var(--gold); }
+.correct-cnt-input.dirty { border-color:var(--highlight); }
 .correct-cnt-input.saved { border-color:var(--green); }
 .correct-cnt-input[list] { width:auto; text-align:left; font-size:11px; color:var(--text2); flex:1; }
 /* ── Sealed League ───────────────────────────────────────── */
@@ -3028,7 +3027,7 @@ select option { background: var(--surface2); }
 .sl-pts   { font-family: var(--mono); font-weight: 700; color: var(--text); }
 .sl-table th.sl-sortable { cursor: pointer; user-select: none; }
 .sl-table th.sl-sortable:hover { color: var(--text2); }
-.sl-table th.sl-sort-active { color: var(--gold); }
+.sl-table th.sl-sort-active { color: var(--highlight); }
 .sl-sort-arr { margin-left: 3px; font-size: 10px; opacity: 0.7; }
 .sl-gear-btn {
   background: none; border: none; cursor: pointer; color: var(--text3);
@@ -3036,7 +3035,7 @@ select option { background: var(--surface2); }
   transition: opacity 0.15s, color 0.15s; vertical-align: middle;
 }
 tr:hover .sl-gear-btn { opacity: 1; }
-.sl-gear-active { opacity: 1 !important; color: var(--gold) !important; }
+.sl-gear-active { opacity: 1 !important; color: var(--highlight) !important; }
 tr.sl-inactive-row td { opacity: 0.3; }
 tr.sl-inactive-row td:first-child ~ td:first-of-type { opacity: 1; }
 tr.sl-inactive-row .sl-gear-btn { opacity: 1 !important; }
@@ -3054,7 +3053,7 @@ tr.sl-clickable-row:hover td { background: rgba(255,255,255,0.03); }
   padding: 24px; min-width: 340px; max-width: 92vw; max-height: 80vh;
   overflow-y: auto; position: relative;
 }
-.sl-modal-title { font-family: var(--display); font-size: 17px; font-weight: 700; color: var(--gold); margin: 0 0 16px; }
+.sl-modal-title { font-family: var(--display); font-size: 17px; font-weight: 700; color: var(--highlight); margin: 0 0 16px; }
 .sl-modal-close {
   position: absolute; top: 14px; right: 14px;
   background: none; border: none; cursor: pointer; color: var(--text2);
@@ -3063,7 +3062,7 @@ tr.sl-clickable-row:hover td { background: rgba(255,255,255,0.03); }
 .sl-modal-close:hover { color: var(--text); }
 .sl-games { font-family: var(--mono); font-size: 13px; color: var(--text2); }
 .sl-packs { font-family: var(--mono); font-size: 13px; color: var(--text3); }
-.sl-cards { font-family: var(--mono); font-weight: 700; color: var(--gold); }
+.sl-cards { font-family: var(--mono); font-weight: 700; color: var(--highlight); }
 .sl-last-played { font-family: var(--mono); font-size: 12px; color: var(--text3); white-space: nowrap; }
 .sl-session-card {
   background: var(--surface); border: 1px solid var(--border);
@@ -3073,7 +3072,7 @@ tr.sl-clickable-row:hover td { background: rgba(255,255,255,0.03); }
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
   padding: 12px 16px; background: var(--surface2); border-bottom: 1px solid var(--border);
 }
-.sl-session-num { font-family: var(--display); font-size: 15px; font-weight: 700; letter-spacing: 0.06em; color: var(--gold); }
+.sl-session-num { font-family: var(--display); font-size: 15px; font-weight: 700; letter-spacing: 0.06em; color: var(--highlight); }
 .sl-session-date { font-family: var(--mono); font-size: 12px; color: var(--text3); }
 .sl-session-notes { font-size: 12px; color: var(--text2); font-style: italic; }
 .sl-session-body { display: flex; gap: 0; flex-wrap: wrap; }
@@ -3110,7 +3109,7 @@ tr.sl-clickable-row:hover td { background: rgba(255,255,255,0.03); }
   color: var(--text); font-family: var(--body); font-size: 13px;
   padding: 6px 10px; width: 100%; box-sizing: border-box;
 }
-.sl-input:focus { outline: none; border-color: var(--gold); }
+.sl-input:focus { outline: none; border-color: var(--highlight); }
 select.sl-input { cursor: pointer; }
 .sl-score-row { display: flex; gap: 8px; align-items: center; }
 .sl-score-row select.sl-input { flex: 1; }
@@ -3127,8 +3126,8 @@ select.sl-input { cursor: pointer; }
 .sl-stat-name { font-family:var(--display); font-size:20px; font-weight:700; line-height:1.2; margin-bottom:4px; }
 .sl-stat-detail { font-family:var(--mono); font-size:12px; color:var(--text2); line-height:1.5; }
 .sl-toggle-btn { background:var(--surface2); border:1px solid var(--border2); border-radius:4px; color:var(--text3); font-family:var(--display); font-size:12px; font-weight:600; letter-spacing:0.06em; padding:4px 10px; cursor:pointer; transition:all 0.15s; }
-.sl-toggle-btn:hover { border-color:var(--gold); color:var(--gold); }
-.sl-toggle-btn.active { background:color-mix(in srgb,var(--gold) 12%,transparent); border-color:var(--gold); color:var(--gold); }
+.sl-toggle-btn:hover { border-color:var(--highlight); color:var(--highlight); }
+.sl-toggle-btn.active { background:color-mix(in srgb,var(--highlight) 12%,transparent); border-color:var(--highlight); color:var(--highlight); }
 .sl-flippable { cursor:pointer; user-select:none; transition:border-color 0.15s; }
 .sl-flippable:hover { border-color:rgba(255,255,255,0.25); }
 .sl-flippable:hover .sl-stat-label::after { content:' ↺'; opacity:0.45; }
@@ -3144,16 +3143,16 @@ select.sl-input { cursor: pointer; }
   title: 'Bounty target';
 }
 .hmw-melee-link {
-  font-family:var(--mono); font-size:11px; color:var(--gold);
+  font-family:var(--mono); font-size:11px; color:var(--highlight);
   text-decoration:none;
 }
 .hmw-melee-link:hover { text-decoration:underline; }
-/* pack earner row: gold highlight */
+/* pack earner row: highlight color */
 #page-leagueHMW tr.hmw-pack-row td { background: rgba(212,175,55,0.10) !important; }
-#page-leagueHMW tr.hmw-pack-row .sl-player-name { color: var(--gold); font-weight: 700; }
+#page-leagueHMW tr.hmw-pack-row .sl-player-name { color: var(--highlight); font-weight: 700; }
 /*
  * HMW text-size reference (add new text here so it doesn't get too small):
- *   Week label (.sl-session-num)  — 17px display/700/gold  ← match this for hero info
+ *   Week label (.sl-session-num)  — 17px display/700/highlight  ← match this for hero info
  *   Date (.sl-session-date)       — 13px mono/text3
  *   Match lines (.sl-match-line)  — 15px
  *   Player names (.sl-player-name)— 16px
@@ -3176,7 +3175,7 @@ select.sl-input { cursor: pointer; }
 .hmw-hdr-center { text-align: center; }
 .hmw-claimed-line {
   font-family: var(--display); font-size: 17px; font-weight: 700;
-  letter-spacing: 0.05em; color: var(--gold);
+  letter-spacing: 0.05em; color: var(--highlight);
 }
 #page-leagueHMW .sl-match-line { font-size: 15px; padding: 5px 0; }
 #page-leagueHMW .sl-player-name { font-size: 16px; }
@@ -3451,14 +3450,14 @@ select.sl-input { cursor: pointer; }
     <label style="display:flex;align-items:center;gap:10px;font-size:13px;color:var(--text2)">
       Min pilot ELO
       <input type="range" id="mx-elo-slider" min="0" max="11" step="1" value="0"
-        style="width:140px;accent-color:var(--gold)" oninput="onMatrixEloSlide(this.value)">
-      <span id="mx-elo-label" style="min-width:70px;font-weight:600;color:var(--gold)">No filter</span>
+        style="width:140px;accent-color:var(--highlight)" oninput="onMatrixEloSlide(this.value)">
+      <span id="mx-elo-label" style="min-width:70px;font-weight:600;color:var(--highlight)">No filter</span>
     </label>
     <label style="display:flex;align-items:center;gap:10px;font-size:13px;color:var(--text2)">
       Min opp. ELO
       <input type="range" id="mx-opp-elo-slider" min="0" max="11" step="1" value="0"
-        style="width:140px;accent-color:var(--gold)" oninput="onMatrixOppEloSlide(this.value)">
-      <span id="mx-opp-elo-label" style="min-width:70px;font-weight:600;color:var(--gold)">No filter</span>
+        style="width:140px;accent-color:var(--highlight)" oninput="onMatrixOppEloSlide(this.value)">
+      <span id="mx-opp-elo-label" style="min-width:70px;font-weight:600;color:var(--highlight)">No filter</span>
     </label>
   </div>
   <div id="matrix-wrap" style="padding:0 24px 32px 0;overflow-x:auto;overflow-y:visible">
@@ -4516,7 +4515,7 @@ function mkCard(r, i, conv, maxD, pfx = 'limg', eventMode = false, maxSkillDelta
   const safeKey    = (r.base_key || '').replace(/"/g,'&quot;');
   const safeBases  = (r.bases || []).join('|').replace(/"/g,'&quot;');
   const safeAspect = (r.aspect || 'none').replace(/"/g,'&quot;');
-  const eloColor = r.avg_hri_rating >= 1700 ? 'var(--green)' : r.avg_hri_rating >= 1550 ? 'var(--gold)' : 'var(--text2)';
+  const eloColor = r.avg_hri_rating >= 1700 ? 'var(--green)' : r.avg_hri_rating >= 1550 ? 'var(--highlight)' : 'var(--text2)';
   const eloBadge = r.avg_hri_rating
     ? `<div class="lc-elo-badge" data-tooltip="Avg Glicko-2 Premier rating (hri.gg) of players who piloted this leader"><div class="lc-elo-label">Avg ELO</div><div style="color:${eloColor}">${r.avg_hri_rating}</div></div>`
     : '';
@@ -4532,7 +4531,7 @@ function mkCard(r, i, conv, maxD, pfx = 'limg', eventMode = false, maxSkillDelta
     diffHtml = `<div class="lc-difficulty" data-tooltip="${tip}" style="border-color:${bord}"><span style="color:var(--text3);font-weight:400;font-size:10px">DIFF</span><span style="color:${col}">${pct}%</span></div>`;
   }
   const top8Badge = (eventMode && r.t8_label === 'Day2' && r.literal_top8_count > 0)
-    ? `<div class="lc-elo-badge lc-top8-badge" data-tooltip="Number of decks that finished in the literal Top 8"><div class="lc-elo-label">Top 8</div><div style="color:var(--gold)">${r.literal_top8_count}</div></div>`
+    ? `<div class="lc-elo-badge lc-top8-badge" data-tooltip="Number of decks that finished in the literal Top 8"><div class="lc-elo-label">Top 8</div><div style="color:var(--highlight)">${r.literal_top8_count}</div></div>`
     : '';
   const mwrVal   = r.match_games > 0 ? Math.round(r.match_win_rate * 100) + '%' : '—';
   const mwrColor = r.match_win_rate >= 0.52 ? 'var(--green)' : r.match_win_rate > 0 ? 'var(--text2)' : 'var(--text3)';
@@ -4540,18 +4539,18 @@ function mkCard(r, i, conv, maxD, pfx = 'limg', eventMode = false, maxSkillDelta
   if (eventMode) {
     const t8Label = r.t8_label || 'T8';
     const t8Count = r.t8_display ?? 0;
-    const t8Color = t8Count > 0 ? 'var(--gold)' : 'var(--text3)';
+    const t8Color = t8Count > 0 ? 'var(--highlight)' : 'var(--text3)';
     statsHtml = `<div class="lc-stats ev-stats">
       <div class="lc-stat"><div class="lc-stat-label">Decks</div><div class="lc-stat-val">${r.total_decks}</div></div>
-      <div class="lc-stat"><div class="lc-stat-label">Field</div><div class="lc-stat-val" style="color:var(--gold)">${mp}</div></div>
+      <div class="lc-stat"><div class="lc-stat-label">Field</div><div class="lc-stat-val" style="color:var(--highlight)">${mp}</div></div>
       <div class="lc-stat"><div class="lc-stat-label">${t8Label}</div><div class="lc-stat-val" style="color:${t8Color}">${t8Count}</div></div>
       <div class="lc-stat"><div class="lc-stat-label">MWR</div><div class="lc-stat-val" style="color:${mwrColor}">${mwrVal}</div></div>
     </div>`;
   } else {
-    const t8Color = r.t8_rate >= 0.2 ? 'var(--green)' : r.t8_rate >= 0.12 ? 'var(--gold)' : 'var(--text2)';
+    const t8Color = r.t8_rate >= 0.2 ? 'var(--green)' : r.t8_rate >= 0.12 ? 'var(--highlight)' : 'var(--text2)';
     statsHtml = `<div class="lc-stats">
       <div class="lc-stat"><div class="lc-stat-label">#</div><div class="lc-stat-val">${Math.round(r.total_decks)}</div></div>
-      <div class="lc-stat"><div class="lc-stat-label">M%</div><div class="lc-stat-val" style="color:var(--gold)">${mp}</div></div>
+      <div class="lc-stat"><div class="lc-stat-label">M%</div><div class="lc-stat-val" style="color:var(--highlight)">${mp}</div></div>
       <div class="lc-stat"><div class="lc-stat-label">T8#</div><div class="lc-stat-val" style="color:${t8Color}">${r.top8_count ?? 0}</div></div>
       <div class="lc-stat"><div class="lc-stat-label">T8%</div><div class="lc-stat-val" style="color:${t8Color}">${t8p}</div></div>
       <div class="lc-stat"><div class="lc-stat-label">Wins</div><div class="lc-stat-val">${Math.round(r.wins)}</div></div>
@@ -4781,7 +4780,7 @@ async function renderLeaderHero(name) {
         <div class="lh-stat-label">Decklists</div>
       </div>
       <div class="lh-stat">
-        <div class="lh-stat-val" style="color:${stats.t8_rate>=0.2?'var(--green)':stats.t8_rate>=0.12?'var(--gold)':'var(--text2)'}">${t8p}</div>
+        <div class="lh-stat-val" style="color:${stats.t8_rate>=0.2?'var(--green)':stats.t8_rate>=0.12?'var(--highlight)':'var(--text2)'}">${t8p}</div>
         <div class="lh-stat-label">T8 Rate</div>
       </div>
       <div class="lh-stat">
@@ -5536,7 +5535,7 @@ async function loadLeaderSynergy() {
     }
     grid.innerHTML = rows.map((r, i) => {
       const liftNum  = parseFloat(r.lift);
-      const liftColor = liftNum >= 2.0 ? 'var(--green)' : liftNum >= 1.4 ? 'var(--gold)' : 'var(--text2)';
+      const liftColor = liftNum >= 2.0 ? 'var(--green)' : liftNum >= 1.4 ? 'var(--highlight)' : 'var(--text2)';
       const inclA = r.total_decks ? Math.round(r.incl_a / r.total_decks * 100) : 0;
       const inclB = r.total_decks ? Math.round(r.incl_b / r.total_decks * 100) : 0;
       const nameA = r.card_a.split(' | ')[0];
@@ -5644,10 +5643,10 @@ function renderLeaderElo(rows) {
 
   wrap.innerHTML = `<div class="elo-chart-wrap" id="elo-chart-inner">
   <div class="elo-chart-header">
-    <div class="elo-chart-title">Performance by Player ELO (HRI Premier)${_eloFilterBucket !== null ? ' <span style="color:var(--gold);font-size:11px">· filtered</span>' : ''}</div>
+    <div class="elo-chart-title">Performance by Player ELO (HRI Premier)${_eloFilterBucket !== null ? ' <span style="color:var(--highlight);font-size:11px">· filtered</span>' : ''}</div>
     <div class="elo-legend">
       <div class="elo-legend-item"><div class="elo-legend-dot" style="background:var(--blue)"></div>MWR</div>
-      <div class="elo-legend-item"><div class="elo-legend-dot" style="background:var(--gold)"></div>Top 8%</div>
+      <div class="elo-legend-item"><div class="elo-legend-dot" style="background:var(--highlight)"></div>Top 8%</div>
     </div>
   </div>
   <div class="elo-bars-area">${cols}</div>
@@ -6405,7 +6404,7 @@ function renderOverviewTab() {
     <div class="modal-stat-label">Combos Using</div>
   </div>
   <div class="modal-stat">
-    <div class="modal-stat-val" style="color:var(--gold)">${fmtPct(avgIncl)}</div>
+    <div class="modal-stat-val" style="color:var(--highlight)">${fmtPct(avgIncl)}</div>
     <div class="modal-stat-label">Avg Inclusion</div>
   </div>
   <div class="modal-stat">
@@ -6427,7 +6426,7 @@ function renderOverviewTab() {
   </div>
   <div class="cbl-right">
     <div>${r.deck_count} decks</div>
-    <div style="color:var(--gold)">${fmtPct(r.inclusion_rate)} incl.</div>
+    <div style="color:var(--highlight)">${fmtPct(r.inclusion_rate)} incl.</div>
   </div>
 </div>`;
   }).join('')}
@@ -6533,7 +6532,7 @@ function renderMatrixCard(leaderBase, cells, best) {
     rows += rowHtml;
   }
 
-  // Column headers — highlight the best MD column in gold
+  // Column headers — highlight the best MD column with the highlight color
   const bestMd = best ? best.md_copies : -1;
   const colHeaders = `<div class="matrix-col-labels">
   <div class="matrix-row-spacer"></div>
@@ -7359,7 +7358,7 @@ function buildCumulativeChart() {
   if (legendEl) {
     legendEl.innerHTML = allPlayers.map(p => {
       const isChamp = p.name === championName;
-      const crown = `<div style="font-size:10px;color:var(--gold);line-height:1;margin-bottom:2px;visibility:${isChamp ? 'visible' : 'hidden'}">♛</div>`;
+      const crown = `<div style="font-size:10px;color:var(--highlight);line-height:1;margin-bottom:2px;visibility:${isChamp ? 'visible' : 'hidden'}">♛</div>`;
       return `<div style="display:flex;flex-direction:column;align-items:center">
         ${crown}
         <div style="display:flex;align-items:center;gap:5px">
@@ -7521,7 +7520,7 @@ function renderLeagueOverview(summary, sessData) {
   const pct = v => (v * 100).toFixed(1) + '%';
   const sorry = `<span style="color:var(--text3);font-style:italic;letter-spacing:0;font-weight:400"> (sorry)</span>`;
 
-  const cardInner = (label, name, detail, color = 'var(--gold)') =>
+  const cardInner = (label, name, detail, color = 'var(--highlight)') =>
     `<div class="sl-stat-label">${label}</div>
      <div class="sl-stat-name" style="color:${color}">${name}</div>
      <div class="sl-stat-detail">${detail}</div>`;
@@ -7540,7 +7539,7 @@ function renderLeagueOverview(summary, sessData) {
     const closerN = cardInner('The Closer',
       colorName(closer.name),
       `${closer.closeWins}/${closer.closeTotal} wins in tight 2-1 matches · ${pct(closer.closePct)} close rate`,
-      'var(--gold)');
+      'var(--highlight)');
     const closerF = choker ? cardInner(`The Choker${sorry}`,
       colorName(choker.name),
       `${choker.closeWins}/${choker.closeTotal} wins in tight 2-1 matches · ${pct(choker.closePct)} close rate`,
@@ -7593,7 +7592,7 @@ function renderLeagueOverview(summary, sessData) {
     cards += card('Greatest Rivals',
       `${colorName(topRival.p1)} vs ${colorName(topRival.p2)}`,
       `${topRivalCount} matches · ${r1w}-${r2w} head-to-head`,
-      'var(--gold2)');
+      'var(--highlight2)');
   }
 
   document.getElementById('league-fun-stats').innerHTML =
@@ -8065,7 +8064,7 @@ function renderHmwLeagueStandings(summary) {
       <td class="sl-games">${pct(p.omw_rate)}</td>
       <td class="sl-games">${pct(p.gw_pct)}</td>
       <td class="sl-games">${pct(p.ogw_rate)}</td>
-      <td class="sl-pts" style="color:var(--gold)">${bc || '—'}</td>
+      <td class="sl-pts" style="color:var(--highlight)">${bc || '—'}</td>
       <td class="sl-pts" style="color:#34d399">${bd || '—'}</td>
       <td class="sl-last-played">${lastPlayed}</td>
     </tr>`;
@@ -9021,7 +9020,7 @@ function renderConfirm() {
     const ldrDot = ldrConfirmed
       ? `<span style="color:var(--green);font-size:10px">✓</span>`
       : p.leader_ambiguous
-        ? `<span style="color:var(--yellow);font-size:10px" title="ambiguous — please confirm">!</span>`
+        ? `<span style="color:var(--highlight);font-size:10px" title="ambiguous — please confirm">!</span>`
         : `<span style="color:var(--text3);font-size:10px">~</span>`;
 
     return `<tr class="confirm-row ${statusClass}" id="crow-${p.pool_id}" data-confirmed="${p.melee_player_id || ''}">
@@ -9414,7 +9413,7 @@ function renderCorrectCards(data) {
     playerName,
     pool.player_swu_id ? `SWU ${pool.player_swu_id}` : null,
     pool.table_num ? `Table ${pool.table_num}` : null,
-    pool.ocr_notes ? `<span style="color:var(--gold)">${pool.ocr_notes}</span>` : null,
+    pool.ocr_notes ? `<span style="color:var(--highlight)">${pool.ocr_notes}</span>` : null,
   ].filter(Boolean).join(' · ');
 
   let html = `
