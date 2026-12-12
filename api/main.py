@@ -1671,13 +1671,18 @@ def card_copy_matrix(
     """
     t = _tnames(format, ban)
     date_sql, date_params = meta_date_filter(meta_id, days)
+    # Variant leaders (Lando Heroic/Vigilance) already encode their aspect build,
+    # so don't split them further by base trait group: one panel per variant.
+    _var = "s.leader ~ ' (Vigilance|Heroic)$'"
+    _bk  = f"CASE WHEN {_var} THEN '*' ELSE COALESCE(br.group_key, s.base) END"
+    _bl  = f"CASE WHEN {_var} THEN 'All bases' ELSE COALESCE(br.label, s.base) END"
 
     rows = db.fetchall(f"""
         WITH leader_baselines AS (
             SELECT
                 s.leader,
-                COALESCE(br.group_key, s.base) AS base_key,
-                COALESCE(br.label, s.base)     AS base_group,
+                {_bk} AS base_key,
+                {_bl} AS base_group,
                 COUNT(*)::INT AS total_decks,
                 COUNT(*) FILTER (
                     WHERE s.placement <= 8
@@ -1688,13 +1693,13 @@ def card_copy_matrix(
             WHERE s.leader IS NOT NULL AND s.base IS NOT NULL
               AND s.placement IS NOT NULL AND e.player_count IS NOT NULL
               {date_sql}
-            GROUP BY s.leader, COALESCE(br.group_key, s.base), COALESCE(br.label, s.base)
+            GROUP BY s.leader, {_bk}, {_bl}
         ),
         deck_config AS (
             SELECT
                 s.leader,
-                COALESCE(br.group_key, s.base) AS base_key,
-                COALESCE(br.label, s.base)     AS base_group,
+                {_bk} AS base_key,
+                {_bl} AS base_group,
                 s.placement,
                 e.player_count,
                 COALESCE(md.quantity, 0) AS md_copies,
