@@ -888,6 +888,10 @@ def leaders_by_base(
         grp_key   = r['base_key']   or r['base']
         grp_lbl   = r['base_group'] or r['base']
         aspect    = r['base_aspect'] or 'none'
+        # Variant leaders (Lando Heroic/Vigilance) already encode their build:
+        # don't split them by base trait group — one row per variant.
+        if _canonical_leader(r['leader']) != r['leader']:
+            grp_key, grp_lbl = '*', 'All bases'
 
         combo_key = f"{r['leader']}|||{grp_key}"
         if combo_key not in groups:
