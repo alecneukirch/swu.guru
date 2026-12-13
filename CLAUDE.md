@@ -21,7 +21,7 @@ Both steps every time — don't wait to be asked. `frontend/index.html` and `api
 | API | `api/main.py` | FastAPI. Also serves `index.html` as a catch-all. ~5800 lines. |
 | DB helper | `db.py` | Use `db.fetchall(sql)`, `db.fetchone(sql)`, `db.execute(sql)` — no raw psycopg2. |
 | Scrapers | `scraper/` | Run as cron jobs inside the `swuguru-scheduler` container. |
-| Cron schedule | `cron/crontab` | Mounted into the scheduler container. |
+| Cron schedule | `cron/crontab` | Baked into the scheduler image — rebuild with `docker compose up -d --build scheduler` after edits. |
 | Infra | `docker-compose.yml` | App (`swuguru`), scheduler (`swuguru-scheduler`), Traefik, Prometheus, Grafana, Falco. |
 
 Postgres runs **externally** — connection via `.env` (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`).
@@ -114,6 +114,7 @@ In-process dict caches on most hot endpoints (5-min TTL = `_LEADERS_TTL = 300`).
 | Mon 2:17am | `scraper.validate` (fix placements, fill decklists, flag drift) |
 | Tue–Thu 2am | `scraper.melee --days 90` (keep upcoming events fresh) |
 | Mon 1pm | `scraper.hri --weekly` (after weekend window closes) |
+| Every 45s | `scraper.swuforge_battlelog` (3-min cycle of sleep offsets + `flock -n`; cron is per-minute) |
 
 ---
 

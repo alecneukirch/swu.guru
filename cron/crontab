@@ -24,5 +24,11 @@
 # Monday 3:30am: rebuild deck insights for the current Premier meta (after validate)
 30 3 * * 1 python -m scraper.deck_insights
 
-# Every minute: poll the swuforge team battle log → team_battle_log (+ Discord ping for new games)
-* * * * * python -m scraper.swuforge_battlelog
+# Every 45s: poll the swuforge team battle log → team_battle_log (+ Discord ping for new games)
+# Cron is per-minute, so a 3-minute cycle with sleep offsets gives exact 45s spacing:
+#   min 0 → :00 and :45 · min 1 → :30 · min 2 → :15
+# flock -n skips a run if the previous poll is still going (no overlap / double posts).
+*/3     * * * * flock -n /tmp/swuforge_battlelog.lock python -m scraper.swuforge_battlelog
+*/3     * * * * sleep 45 && flock -n /tmp/swuforge_battlelog.lock python -m scraper.swuforge_battlelog
+1-59/3  * * * * sleep 30 && flock -n /tmp/swuforge_battlelog.lock python -m scraper.swuforge_battlelog
+2-59/3  * * * * sleep 15 && flock -n /tmp/swuforge_battlelog.lock python -m scraper.swuforge_battlelog
