@@ -1126,6 +1126,7 @@ select option { background: var(--surface2); }
 .lc-tier.tier-c { background: rgba(240,180,41,0.10); color: #f0b429; border-color: rgba(240,180,41,0.3); }
 .lc-tier.tier-d { background: rgba(255,159,28,0.10); color: #ff9f1c; border-color: rgba(255,159,28,0.3); }
 .lc-tier.tier-f { background: rgba(231,76,60,0.12); color: #e74c3c; border-color: rgba(231,76,60,0.35); }
+.lc-tier.tier-rogue { background: rgba(156,163,175,0.12); color: #cbd5e1; border-color: rgba(156,163,175,0.4); }
 
 /* ── Meta banner (big callout numbers) ──────────────────── */
 .meta-banner {
@@ -4286,6 +4287,66 @@ function tierGrade(v) {
   return { grade: 'F', cls: 'tier-f' };
 }
 
+// ── Home tiers (shared by the Leaders grid and the leader page) ──────────────
+// Scores every leader + base combo exactly as the Leaders grid shows it:
+// rogue split (<0.6% meta share and <=1 event win), conversion re-based on the
+// main field's decay-weighted top-8 rate, percentile thresholds from main rows.
+// Always computed from the full dataset, so search doesn't change grades.
+let _homeTiers    = null;   // { key, thr, baseline, byCombo: Map(leader|||base_group -> entry) }
+let _homeTiersReq = null;
+
+function scoreHomeTiers(rows) {
+  const splitRogue = currentFormat === 'standard';
+  let main  = splitRogue ? rows.filter(r => (r.meta_share ?? 0) >= 0.006 || (r.wins ?? 0) > 1) : [...rows];
+  let rogue = splitRogue ? rows.filter(r => (r.meta_share ?? 0) <  0.006 && (r.wins ?? 0) <= 1) : [];
+  if (splitRogue && !main.length) { main = rogue; rogue = []; }  // everything rogue: don't split
+
+  const share    = main.reduce((s, r) => s + (r.meta_share || 0), 0);
+  const baseline = share ? main.reduce((s, r) => s + (r.t8_rate || 0) * (r.meta_share || 0), 0) / share : 0;
+  const convOf   = r => (splitRogue && baseline && r.t8_rate != null)
+    ? Math.round((r.t8_rate / baseline) * 1000) / 1000 : r.conversion;
+
+  const thr = computeTierThresholds(main.map(convOf));
+  const prevThr = _tierThr; _tierThr = thr;   // tierGrade reads the global
+  const byCombo = new Map();
+  main.forEach(r => {
+    const conv = convOf(r);
+    const g = tierGrade(conv);
+    byCombo.set(r.leader + '|||' + (r.base_group || ''), { r, conv, grade: g.grade, cls: g.cls, section: 'tier' });
+  });
+  rogue.forEach(r => {
+    const conv = r.conversion ?? 0;
+    const gem  = conv >= 1.0;
+    byCombo.set(r.leader + '|||' + (r.base_group || ''), gem
+      ? { r, conv, grade: 'R', cls: 'tier-rogue', section: 'gem' }
+      : { r, conv, grade: 'F', cls: 'tier-f',     section: 'tier' });
+  });
+  _tierThr = thr ?? prevThr;
+  return { thr, baseline, byCombo };
+}
+
+function _homeTiersKey() {
+  return currentFormat + '|' + metaParam() + '|' + (includeSmallEvents ? 16 : 32);
+}
+
+// Make sure _homeTiers matches the current filters (fetches the grid data if
+// the user landed on a leader page without visiting the Leaders grid).
+async function ensureHomeTiers() {
+  const key = _homeTiersKey();
+  if (_homeTiers && _homeTiers.key === key) return _homeTiers;
+  if (_homeTiersReq && _homeTiersReq.key === key) return _homeTiersReq.p;
+  const p = api('/api/leaders/by-base?min_decks=1&format=' + currentFormat + metaParam()
+                + '&min_players=' + (includeSmallEvents ? 16 : 32))
+    .then(rows => {
+      if (_homeTiersKey() !== key) return _homeTiers;
+      _homeTiers = { key, ...scoreHomeTiers(rows) };
+      return _homeTiers;
+    })
+    .finally(() => { if (_homeTiersReq?.key === key) _homeTiersReq = null; });
+  _homeTiersReq = { key, p };
+  return p;
+}
+
 // ── Conversion class ────────────────────────────────────────────────────────
 function convClass(v) {
   if (v == null) return 'neu';
@@ -4518,6 +4579,7 @@ async function loadHome() {
       notice.style.display = 'none';
     }
     homeComboData = comboData;
+    _homeTiers = { key: _homeTiersKey(), ...scoreHomeTiers(comboData) };
     comboData.forEach(r => _cacheBaseGroup(r.leader, r.base_group, (r.bases || []).join('|'), r.aspect));
     const uniqueLeaders = new Set(comboData.map(r => r.leader)).size;
     document.getElementById('mb-events').textContent  = summary.total_events != null ? summary.total_events.toLocaleString() : '—';
@@ -4701,47 +4763,28 @@ function renderLeaderGrid() {
   if (search) rows = rows.filter(r => r.leader?.toLowerCase().includes(search) || r.base_group?.toLowerCase().includes(search));
   if (!rows.length) { grid.innerHTML = '<div class="empty-state">// no data</div>'; return; }
 
-  // Split rogue decks (standard only, not when searching)
-  const splitRogue = currentFormat === 'standard' && !search;
-  const mainRows   = splitRogue ? rows.filter(r => (r.meta_share ?? 0) >= 0.006 || (r.wins ?? 0) > 1) : rows;
-  const rogueRows  = splitRogue ? rows.filter(r => (r.meta_share ?? 0) <  0.006 && (r.wins ?? 0) <= 1) : [];
-
-  // If everything is rogue (small/filtered era), don't split — show all in normal tiers
-  if (splitRogue && mainRows.length === 0) {
-    mainRows.push(...rogueRows);
-    rogueRows.length = 0;
-  }
-
-  // Recalculate the conversion baseline from main rows only (excludes rogue
-  // outliers). Uses the API's decay-weighted rates: meta_share is each combo's
-  // weighted deck share, so sum(t8_rate * share) / sum(share) is the weighted
-  // top-8 rate of the main field.
-  const mainShare      = mainRows.reduce((s, r) => s + (r.meta_share || 0), 0);
-  const mainMetaT8Rate = mainShare ? mainRows.reduce((s, r) => s + (r.t8_rate || 0) * (r.meta_share || 0), 0) / mainShare : 0;
+  // Grades come from the full dataset (shared with the leader page); search
+  // only narrows what's displayed.
+  if (!_homeTiers || _homeTiers.key !== _homeTiersKey()) _homeTiers = { key: _homeTiersKey(), ...scoreHomeTiers(homeComboData) };
+  _tierThr = _homeTiers.thr ?? _tierThr;
+  const entryOf = r => _homeTiers.byCombo.get(r.leader + '|||' + (r.base_group || ''));
+  const scored  = rows.map(r => ({ r, e: entryOf(r) })).filter(x => x.e);
+  // 'tier' = graded S–F (rogue decks under 1.0x are already graded F); 'gem' = Rogue Gems section
+  const mainRows  = scored.filter(x => x.e.section === 'tier').map(x => x.r);
+  const rogueGems = scored.filter(x => x.e.section === 'gem').map(x => x.r);
 
   mainRows.sort((a, b) => (b[homeSort] ?? 0) - (a[homeSort] ?? 0));
-  const rogueGems = rogueRows.filter(r => (r.conversion ?? 0) >= 1.0);
-  const rogueLow  = rogueRows.filter(r => (r.conversion ?? 0) <  1.0);
   rogueGems.sort((a, b) => (b.conversion ?? 0) - (a.conversion ?? 0));
 
   // Show/hide rogue scroll button — only shown when there are gems
   const rogueBtn = document.getElementById('btn-rogue-scroll');
   if (rogueBtn) rogueBtn.style.display = rogueGems.length ? '' : 'none';
   const maxD = Math.max(...rows.map(r => r.total_decks), 1);
-  const maxSkillDelta = Math.max(0, ...mainRows
-    .filter(r => r.avg_hri_rating_t8 != null && r.avg_hri_rating != null)
+  const maxSkillDelta = Math.max(0, ...homeComboData
+    .filter(r => entryOf(r)?.section === 'tier' && r.avg_hri_rating_t8 != null && r.avg_hri_rating != null)
     .map(r => r.avg_hri_rating_t8 - r.avg_hri_rating));
 
-  // Pre-compute effective conversion for all main rows so thresholds and
-  // tier assignment use the same numbers (recalculated from main-only baseline)
-  const mainRowsScored = mainRows.map(r => {
-    const conv = (splitRogue && mainMetaT8Rate && r.t8_rate != null)
-      ? Math.round((r.t8_rate / mainMetaT8Rate) * 1000) / 1000
-      : r.conversion;
-    return { ...r, _conv: conv };
-  });
-
-  _tierThr = computeTierThresholds(mainRowsScored.map(r => r._conv));
+  const mainRowsScored = mainRows.map(r => ({ ...r, _conv: entryOf(r).conv, _grade: entryOf(r).grade }));
 
   const TIER_ORDER = ['S','A','B','C','D','F'];
   const TIER_LABEL   = { S:'S Tier', A:'A Tier', B:'B Tier', C:'C Tier', D:'D Tier', F:'F Tier' };
@@ -4756,12 +4799,10 @@ function renderLeaderGrid() {
   const byTier = Object.fromEntries(TIER_ORDER.map(t => [t, []]));
 
   mainRowsScored.forEach(r => {
-    const g = tierGrade(r._conv).grade;
+    const g = r._grade;
     byTier[g in byTier ? g : 'C'].push(r);
   });
 
-  // Rogue decks below 1.0 conversion join F tier
-  rogueLow.forEach(r => byTier['F'].push({ ...r, _conv: r.conversion ?? 0 }));
   byTier['F'].sort((a, b) => (b._conv ?? 0) - (a._conv ?? 0));
 
   let html = '';
@@ -4875,13 +4916,23 @@ async function renderLeaderHero(name) {
   try {
     let statsUrl = '/api/leader/' + encodeURIComponent(name) + '/stats?format=' + currentFormat + metaParam();
     statsUrl += baseParams();
-    const stats = await api(statsUrl);
+    const [stats, ht] = await Promise.all([api(statsUrl), ensureHomeTiers().catch(() => null)]);
     if (gen !== _heroGen) return;
     const asp  = aspect(name);
-    const cc   = convClass(stats.conversion);
+    // Tier + conversion exactly as the Leaders grid shows this leader + base.
+    // Without a base group (or if the deck isn't in the grid), re-base this
+    // leader's top-8 rate on the same field baseline and thresholds.
+    const entry = ht && currentLeaderBaseGroup ? ht.byCombo.get(name + '|||' + currentLeaderBaseGroup) : null;
+    const conv  = entry ? entry.conv
+                : (ht?.baseline && stats.t8_rate != null) ? Math.round((stats.t8_rate / ht.baseline) * 1000) / 1000
+                : stats.conversion;
+    const cc   = convClass(conv);
     const t8p  = fmtPct(stats.t8_rate);
-    const cv   = fmtConv(stats.conversion);
-    const tier = tierGrade(stats.conversion);
+    const cv   = fmtConv(conv);
+    const tier = entry ? { grade: entry.grade, cls: entry.cls } : tierGrade(conv);
+    const tierTip = entry?.section === 'gem'
+      ? 'Rogue Gem on the Leaders page: under 0.6% of the meta but converting at or above average'
+      : `${tier.grade} tier on the Leaders page (events with ${includeSmallEvents ? '17' : '33'}+ players)`;
 
     const pctColor = v => v == null ? 'var(--text3)' : v >= 1.1 ? 'var(--green)' : v >= 0.9 ? 'var(--conv-mid)' : 'var(--red2)';
     const comma    = name.indexOf(',');
@@ -4899,7 +4950,7 @@ async function renderLeaderHero(name) {
   <div class="lh-info">
     <div class="lh-aspect" id="lh-aspect-display">${baseIcon}</div>
     ${baseLine}
-    <div class="lh-name">${shortName(name)} <span class="lc-tier ${tier.cls}" style="position:static;display:inline-flex;vertical-align:middle;margin-left:8px">${tier.grade}</span></div>
+    <div class="lh-name">${shortName(name)} <span class="lc-tier ${tier.cls}" data-tooltip="${tierTip}" style="position:static;display:inline-flex;vertical-align:middle;margin-left:8px">${tier.grade}</span></div>
     <div class="lh-sub">${subtitle}</div>
     <div class="lh-stats">
       <div class="lh-stat">
@@ -4915,7 +4966,7 @@ async function renderLeaderHero(name) {
         <div class="lh-stat-label">Event Wins</div>
       </div>
       <div class="lh-stat">
-        <div class="conversion-badge ${cc}" data-tooltip="${convTooltip(stats.conversion)}">${convArrow(stats.conversion)} ${cv}</div>
+        <div class="conversion-badge ${cc}" data-tooltip="${convTooltip(conv)}">${convArrow(conv)} ${cv}</div>
         <div class="lh-stat-label">vs Expected</div>
       </div>
     </div>
