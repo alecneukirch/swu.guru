@@ -18,7 +18,7 @@ Both steps every time — don't wait to be asked. `frontend/index.html` and `api
 | Layer | File(s) | Notes |
 |---|---|---|
 | Frontend | `frontend/index.html` | Single-file SPA — all HTML, CSS, and JS in one file. No build step, no framework. |
-| API | `api/main.py` | FastAPI. Also serves `index.html` as a catch-all. ~6200 lines. |
+| API | `api/main.py` | FastAPI. Also serves `index.html` as a catch-all. ~5800 lines. |
 | DB helper | `db.py` | Use `db.fetchall(sql)`, `db.fetchone(sql)`, `db.execute(sql)` — no raw psycopg2. |
 | Scrapers | `scraper/` | Run as cron jobs inside the `swuguru-scheduler` container. |
 | Cron schedule | `cron/crontab` | Mounted into the scheduler container. |
@@ -56,19 +56,18 @@ Hidden/admin pages (not in nav): `decklists`, `leagueLAW`, `leagueHMW`, `confirm
 |---|---|
 | Summary | `/api/summary` — home page stats bar |
 | Leaders | `/api/leaders`, `/api/leaders/by-base` — grid + tier view |
-| Leader detail | `/api/leader/{leader}/stats`, `/bases`, `/cards`, `/matchups`, `/synergy`, `/weaknesses`, `/mirror-breakers`, `/elo-breakdown`, `/base-groups` |
+| Leader detail | `/api/leader/{leader}/stats`, `/cards`, `/matchups`, `/synergy`, `/weaknesses`, `/mirror-breakers`, `/elo-breakdown`, `/base-groups` |
 | Card detail | `/api/card/{name}/by-leader`, `/copy-matrix` |
 | Cards | `/api/cards`, `/api/cards/stats` — global cards page |
-| Events | `/api/events`, `/api/events/{id}/top8`, `/api/events/{id}/leader-stats` |
+| Events | `/api/events`, `/api/events/recent-top8`, `/api/events/{id}/leader-stats` |
 | Meta Call | `/api/meta-call` — field EV (expected win rate vs field, weighted by opponent meta share) |
 | Matrix | `/api/matrix` — full head-to-head matchup matrix |
-| Matchups | `/api/matchups`, `/api/leader/{leader}/matchup-cards` |
+| Matchups | `/api/leader/{leader}/matchups`, `/api/leader/{leader}/matchup-cards` |
 | Players | `/api/players`, `/api/players/{id}` |
-| Generate Deck | `/api/deck/analyze` — builds a decklist from top-cut reference decklists |
+| Generate Deck | `/api/leader/{leader}/generate-deck` — builds a decklist from top-cut reference decklists |
 | Sealed League | `/api/sealed-league/*` — local sealed league tracker |
 | HMW League | `/api/hmw-league/*` — Homeworlds weekly league tracker |
 | PQ Finder | `/api/pq-finder` — merges SWU calendar HTML + official event-search API |
-| Meta Overview | `/api/meta-counter` |
 | Admin | `/api/admin/player-merges/*` |
 
 ---
