@@ -180,6 +180,29 @@ def _bk(w: str, b: str, sid: str = "NULL") -> str: return _BK.format(w=w, b=b)
 
 SWT_JOIN = "LEFT JOIN standing_world_tag swt ON swt.standing_id = s.id"
 
+_WORLD_GK = re.compile(r'^[a-z]+__(naboo|endor|kashyyyk|tatooine)$')
+
+def _world_filter_for_bases(base_names: list[str]) -> tuple[str, list]:
+    """SQL fragment + params restricting standings (alias s) to the world implied
+    by a base group, mirroring how the leader grid buckets decks (_BG/_BK).
+
+    • World group (every base maps to one world, e.g. "Aggression Kashyyyk"):
+      require s.world = that world, i.e. only decks playing the world cards.
+    • Plain group (bases set, no single world): require s.world IS NULL so
+      world-trait builds don't bleed into the plain aspect bucket.
+    • No base group: no filter.
+    """
+    if not base_names:
+        return "", []
+    rows = db.fetchall(
+        "SELECT group_key FROM base_reference WHERE name = ANY(%s::text[])",
+        [base_names],
+    )
+    worlds = {m.group(1) for r in rows if (m := _WORLD_GK.match(r.get('group_key') or ''))}
+    if len(worlds) == 1:
+        return "AND LOWER(s.world) = %s", [worlds.pop()]
+    return "AND s.world IS NULL", []
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -1295,8 +1318,11 @@ def leader_cards(
     tier_sql, tier_params = tier_filter_sql(event_level)
     base_names  = [b.strip() for b in base_group.split('|') if b.strip()] if base_group else []
     sb_filter   = "" if is_sideboard is None else ("AND dc.is_sideboard = true" if is_sideboard else "AND dc.is_sideboard = false")
-    base_filter = "AND s.base = ANY(%s::text[])" if base_names else ""
-    base_params = [base_names] if base_names else []
+    # Base group filter includes the world restriction (e.g. Aggression Kashyyyk
+    # only counts decks playing the Kashyyyk world cards), matching the grid.
+    _world_sql, _world_params = _world_filter_for_bases(base_names)
+    base_filter = f"AND s.base = ANY(%s::text[]) {_world_sql}" if base_names else ""
+    base_params = [base_names, *_world_params] if base_names else []
     t8_filter   = "AND s.placement <= 8" if top8_only else ""
     elo_join    = ""
     elo_filter  = ""
@@ -5427,35 +5453,8 @@ def generate_deck(
     base_filter = "AND s.base = ANY(%s::text[])" if base_names else ""
     base_params = [base_names] if base_names else []
 
-    # For world-specific base groups (e.g. "Cunning Naboo" → group_key "cunning__naboo"),
-    # require standings.world = that world — only decks that actually play world indicator
-    # cards are included. Decks that just use the base without the trait are excluded.
-    _WORLD_GK = re.compile(r'^[a-z]+__(naboo|endor|kashyyyk|tatooine)$')
-    _expected_world: Optional[str] = None
-    if base_names:
-        # Collect worlds for all bases; only use a world filter when every base
-        # maps to the same world (e.g. a pure "Vigilance Naboo" group).  When
-        # bases span different worlds (e.g. "Vigilance" = Dune Sea + Great Grass
-        # Plains) _expected_world stays None → plain filter (s.world IS NULL).
-        _br_rows = db.fetchall(
-            "SELECT group_key FROM base_reference WHERE name = ANY(%s::text[])",
-            [base_names],
-        )
-        _worlds = {_WORLD_GK.match(r.get('group_key') or '').group(1)
-                   for r in _br_rows
-                   if _WORLD_GK.match(r.get('group_key') or '')}
-        if len(_worlds) == 1:
-            _expected_world = _worlds.pop()
-
     swt_join     = ""
-    # World base group: require matching world indicator cards.
-    # Plain base group (base_names set, no world expected): exclude world decklists so
-    # world-base decklists (e.g. Great Grass Plains Naboo builds) don't bleed into a
-    # plain Vigilance pool now that both map to vigilance__plain.
-    # No base group at all: no world filter — use all decklists.
-    world_filter = ("AND LOWER(s.world) = %s" if _expected_world
-                    else ("AND s.world IS NULL"  if base_names else ""))
-    world_params = [_expected_world] if _expected_world else []
+    world_filter, world_params = _world_filter_for_bases(base_names)
 
     # ── Step 1: find top reference standings ─────────────────────────────────
     # Score = 0.5 × match_win_rate + 0.5 × (1 - placement / player_count)
