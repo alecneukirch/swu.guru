@@ -1399,6 +1399,7 @@ def cards_stats(
     days:      Optional[int] = Query(None),
     min_decks: int           = Query(1),
     decay:     bool          = Query(True),
+    min_players: int           = Query(0, description="Only events with more than this many players (Leaders grid uses 32)"),
 ):
     """
     All non-leader non-base cards with meta-wide conversion stats:
@@ -1407,7 +1408,7 @@ def cards_stats(
     Aspects, traits, keywords are returned for client-side filtering.
     """
     t  = _tnames(format)
-    sc = stat_scope(meta_id, days, decay=decay)
+    sc = stat_scope(meta_id, days, decay=decay, min_players=min_players)
     w  = sc.w
 
     rows = db.fetchall(f"""
@@ -2218,6 +2219,7 @@ def matchup_matrix_by_base(
     format:      str            = Query("standard"),
     days:        Optional[int]  = Query(None),
     decay:       bool           = Query(True),
+    min_players: int           = Query(0, description="Only events with more than this many players (Leaders grid uses 32)"),
 ):
     """
     Win-rate matrix of top leader + base-group combos vs each other
@@ -2227,7 +2229,7 @@ def matchup_matrix_by_base(
     Counts (wins/matches/decks) raw; wr decay-weighted.
     """
     t  = _tnames(format)
-    sc = stat_scope(meta_id, days, decay=decay)
+    sc = stat_scope(meta_id, days, decay=decay, min_players=min_players)
 
     combos = _combo_groups(t, sc, min_decks, top_n)
     if not combos:

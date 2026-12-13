@@ -6986,7 +6986,7 @@ async function loadMatrix() {
   // top_n uses max of rows/cols so we always have enough combos for both axes
   const topN = Math.max(matrixRows, matrixCols);
 
-  let url = `/api/matrix?min_matches=1&top_n=${topN}&format=${currentFormat}` + metaParam();
+  let url = `/api/matrix?min_matches=1&top_n=${topN}&format=${currentFormat}` + metaParam() + playersParam();
   if (matrixMinElo > 0)    url += `&min_elo=${matrixMinElo}`;
   if (matrixOppMinElo > 0) url += `&opp_min_elo=${matrixOppMinElo}`;
 
@@ -8700,7 +8700,7 @@ async function loadCardsPage() {
   const wrap = document.getElementById('cp-grid');
   if (!wrap) return;
   wrap.innerHTML = '<div class="loading" style="padding:24px;grid-column:1/-1">loading…</div>';
-  let url = `/api/cards/stats?format=${currentFormat}` + metaParam();
+  let url = `/api/cards/stats?format=${currentFormat}` + metaParam() + playersParam();
   try {
     _cpData = await api(url) || [];
     initCpCostFilters();
@@ -8758,7 +8758,7 @@ function renderGlobalCards(rows) {
   const sub = document.getElementById('cards-sub');
   if (sub) {
     sub.textContent = rows.length
-      ? `${rows.length} cards · all data`
+      ? `${rows.length} cards · ${includeSmallEvents ? '17' : '33'}+ player events`
       : 'no results';
   }
 
