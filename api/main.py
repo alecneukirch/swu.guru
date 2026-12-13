@@ -3974,6 +3974,75 @@ def import_hmw_league_melee(body: dict):
 
 # ── Karabast (swustats.net matchup data) ─────────────────────────────────────
 
+# =============================================================================
+#  SWUFORGE TEAM BATTLE LOG  —  W/L by pilot → deck → opponent deck
+# =============================================================================
+
+@app.get("/api/swuforge/stats")
+def swuforge_stats(
+    days: Optional[int] = Query(None, ge=1, le=3650, description="Only games from the last N days"),
+    since: Optional[datetime] = Query(None, description="Only games at/after this ISO timestamp (include a timezone, e.g. 2026-12-12T09:00:00-06:00)"),
+):
+    """Team battle-log record (games) grouped pilot → piloted deck → opponent deck.
+    A deck is leader + swuforge base label (e.g. '30HP Vigilance')."""
+    where, params = "result IN ('win', 'loss')", []
+    if days:
+        where += " AND played_at >= now() - %s * INTERVAL '1 day'"
+        params.append(int(days))
+    if since:
+        where += " AND played_at >= %s"
+        params.append(since)
+    rows = db.fetchall(f"""
+        SELECT pilot_name,
+               COALESCE(my_leader_title, my_leader, '?')   AS my_leader,
+               COALESCE(my_base_label, my_base_title, '?') AS my_base,
+               COALESCE(opp_leader_title, opp_leader, '?') AS opp_leader,
+               COALESCE(opp_base_label, opp_base_title, '?') AS opp_base,
+               COUNT(*) FILTER (WHERE result = 'win')::INT  AS wins,
+               COUNT(*) FILTER (WHERE result = 'loss')::INT AS losses,
+               MAX(played_at) AS last_played,
+               ARRAY_REMOVE(ARRAY_AGG(DISTINCT deck_name), NULL) AS deck_names
+        FROM team_battle_log
+        WHERE {where}
+        GROUP BY 1, 2, 3, 4, 5
+    """, params)
+
+    def node(**kw):
+        return {**kw, "wins": 0, "losses": 0, "last_played": None, "children": {}}
+
+    def add(n, r):
+        n["wins"] += r["wins"]; n["losses"] += r["losses"]
+        if r["last_played"] and (n["last_played"] is None or r["last_played"] > n["last_played"]):
+            n["last_played"] = r["last_played"]
+
+    pilots: dict = {}
+    total = node(name="Team")
+    for r in rows:
+        pn = pilots.setdefault(r["pilot_name"] or "?", node(name=r["pilot_name"] or "?"))
+        dk = (r["my_leader"], r["my_base"])
+        dn = pn["children"].setdefault(dk, node(leader=r["my_leader"], base=r["my_base"], deck_names=set()))
+        dn["deck_names"].update(r["deck_names"] or [])
+        ok = (r["opp_leader"], r["opp_base"])
+        on = dn["children"].setdefault(ok, node(leader=r["opp_leader"], base=r["opp_base"]))
+        for n in (total, pn, dn, on):
+            add(n, r)
+
+    def finish(n):
+        g = n["wins"] + n["losses"]
+        n["games"] = g
+        n["win_rate"] = round(n["wins"] / g, 4) if g else None
+        if isinstance(n.get("deck_names"), set):
+            n["deck_names"] = sorted(n["deck_names"])
+        kids = [finish(c) for c in n.pop("children").values()]
+        if kids:
+            n["children"] = sorted(kids, key=lambda c: (-c["games"], -(c["win_rate"] or 0)))
+        return n
+
+    pilot_list = sorted((finish(p) for p in pilots.values()), key=lambda c: -c["games"])
+    finish(total)
+    return {"total": total, "pilots": pilot_list}
+
+
 @app.get("/api/karabast/leaders")
 def karabast_leaders(min_matches: int = Query(1)):
     _ce = _karabast_cache.get(min_matches)

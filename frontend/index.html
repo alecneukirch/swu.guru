@@ -2684,6 +2684,40 @@ select option { background: var(--surface2); }
 .lp-tab-desc { font-size: 13px; color: var(--text3); padding: 12px 24px 0; max-width: 980px; line-height: 1.5; }
 .lp-tab-desc b { color: var(--text2); font-weight: 600; }
 @media (max-width: 768px) { .lp-tab-desc { padding: 8px 12px 0; font-size: 12px; } }
+/* ── swuforge team battle log ─────────────────────────────── */
+.sf-table { width: 100%; max-width: 1100px; border-collapse: collapse; font-size: 14px; }
+.sf-table th { font-family: var(--mono); font-size: 11px; font-weight: 400; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text3); text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--border2); position: sticky; top: 52px; background: var(--bg); z-index: 1; }
+.sf-table th:first-child { text-align: left; }
+.sf-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); text-align: right; font-family: var(--mono); white-space: nowrap; }
+.sf-table td:first-child { text-align: left; font-family: var(--body); white-space: normal; }
+.sf-row { cursor: pointer; }
+.sf-row:hover td { background: rgba(255,255,255,0.03); }
+.sf-l0 td { background: var(--surface); font-weight: 700; font-size: 15px; border-top: 1px solid var(--border2); }
+.sf-l0 td:first-child { font-family: var(--display); font-size: 18px; letter-spacing: 0.03em; }
+.sf-l1 td:first-child { padding-left: 34px; }
+.sf-l1 td { font-weight: 600; }
+.sf-l2 td:first-child { padding-left: 62px; color: var(--text2); }
+.sf-l2 td { font-size: 13px; }
+.sf-leaf { cursor: default; }
+.sf-chev { display: inline-block; width: 16px; color: var(--text3); transition: transform 0.15s; }
+.sf-open > td:first-child .sf-chev { transform: rotate(90deg); }
+.sf-base { color: var(--text3); font-size: 12px; margin-left: 6px; font-family: var(--mono); }
+.sf-decknames { display: block; color: var(--text3); font-size: 11px; font-family: var(--mono); font-weight: 400; margin-left: 16px; }
+.sf-w { color: var(--green); } .sf-l { color: var(--red2); }
+.sf-wr { display: inline-flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.sf-bar { width: 70px; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.08); overflow: hidden; display: inline-block; }
+.sf-bar i { display: block; height: 100%; }
+.sf-low td { opacity: 0.55; }
+.sf-date { color: var(--text3); font-size: 12px; }
+#sf-since { font-family: var(--mono); font-size: 13px; padding: 5px 8px; color-scheme: dark; }
+@media (max-width: 768px) {
+  #sf-wrap { padding: 0 8px 40px !important; }
+  .sf-table { font-size: 12px; }
+  .sf-table td, .sf-table th { padding: 6px 5px; }
+  .sf-l1 td:first-child { padding-left: 18px; }
+  .sf-l2 td:first-child { padding-left: 30px; }
+  .sf-hide-sm, .sf-bar { display: none; }
+}
 .matrix-note { font-size: 12px; color: var(--text3); margin: -6px 0 14px; line-height: 1.5; }
 .matrix-cell.no-data:hover { filter: none; }
 .matrix-cell.baseline  { background: rgba(179,157,219,0.08); border-color: rgba(179,157,219,0.2); }
@@ -4014,6 +4048,39 @@ select.sl-input { cursor: pointer; }
   </div>
 </div>
 
+<div class="page" id="page-swuforge">
+  <div class="page-header">
+    <div>
+      <div class="page-title">SWUFORGE</div>
+      <div class="page-sub" id="sf-sub">Team battle log · game record by pilot, deck and opponent deck</div>
+    </div>
+  </div>
+  <div class="meta-banner">
+    <div class="mb-stat"><div class="mb-val" id="sf-games">—</div><div class="mb-label">Games</div></div>
+    <div class="mb-stat"><div class="mb-val" id="sf-wins">—</div><div class="mb-label">Wins</div></div>
+    <div class="mb-stat"><div class="mb-val" id="sf-losses">—</div><div class="mb-label">Losses</div></div>
+    <div class="mb-stat"><div class="mb-val" id="sf-wr">—</div><div class="mb-label">Win %</div></div>
+  </div>
+  <div class="controls">
+    <span class="ctrl-label">Period</span>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button class="btn active" data-sf-days=""   onclick="setSfDays(this)">All time</button>
+      <button class="btn"        data-sf-days="30" onclick="setSfDays(this)">30 days</button>
+      <button class="btn"        data-sf-days="7"  onclick="setSfDays(this)">7 days</button>
+      <button class="btn"        data-sf-since="2026-12-12T15:00:00Z" onclick="setSfDays(this)" title="Games from Dec 12, 9:00 AM Central (CST, UTC−6) onward">Since 12/12 9:00 CT</button>
+    </div>
+    <div class="sep"></div>
+    <span class="ctrl-label">Since</span>
+    <input type="datetime-local" id="sf-since" onchange="setSfSinceInput(this.value)" title="Only games at or after this time (your browser's local time)" aria-label="Only games since">
+    <div class="sep"></div>
+    <input type="text" id="sf-search" placeholder="Filter deck / opponent…" oninput="renderSwuforge()" style="width:200px">
+    <div class="sep"></div>
+    <button class="btn" onclick="sfExpandAll(true)">Expand all</button>
+    <button class="btn" onclick="sfExpandAll(false)">Collapse</button>
+  </div>
+  <div id="sf-wrap" style="padding:0 24px 40px"><div class="loading" style="padding:24px">loading…</div></div>
+</div>
+
 <div class="page" id="page-karabast">
   <div class="page-header">
     <div>
@@ -4458,6 +4525,7 @@ function showPage(name) {
   if (name === 'leagueLAW') loadLeague();
   if (name === 'leagueHMW') loadHmwLeague();
   if (name === 'karabast') loadKarabast();
+  if (name === 'swuforge') loadSwuforge();
   if (name === 'confirm')  loadConfirm();
   if (name === 'correct')  loadCorrect();
 }
@@ -9133,6 +9201,122 @@ function renderPickDetail() {
       <tbody>${rows}</tbody>
     </table>
     <p class="pick-detail-note">${(deck.matches || 0).toLocaleString()} matches · faced ${Math.round((deck.coverage || 0) * 100)}% of the field (by meta share). Faded rows have fewer than 5 matches. Decks never faced count as 50%.</p>`;
+}
+
+// ══ SWUFORGE TEAM BATTLE LOG ═════════════════════════════════════════════════
+let _sfData = null;
+let _sfDays  = '';
+let _sfSince = '';   // ISO timestamp (UTC) or 
+const _sfOpen = new Set();   // ids of expanded rows (pilots open by default on first load)
+let _sfInit = false;
+
+async function loadSwuforge() {
+  const wrap = document.getElementById('sf-wrap');
+  wrap.innerHTML = '<div class="loading" style="padding:24px">loading…</div>';
+  try {
+    const qs = [];
+    if (_sfDays)  qs.push('days=' + _sfDays);
+    if (_sfSince) qs.push('since=' + encodeURIComponent(_sfSince));
+    _sfData = await api('/api/swuforge/stats' + (qs.length ? '?' + qs.join('&') : ''));
+    document.getElementById('sf-sub').textContent = 'Team battle log · game record by pilot, deck and opponent deck'
+      + (_sfSince ? ' · since ' + new Date(_sfSince).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
+         : _sfDays ? ' · last ' + _sfDays + ' days' : '');
+    if (!_sfInit) { _sfData.pilots.forEach(p => _sfOpen.add('p:' + p.name)); _sfInit = true; }
+    const t = _sfData.total;
+    document.getElementById('sf-games').textContent  = (t.games || 0).toLocaleString();
+    document.getElementById('sf-wins').textContent   = (t.wins || 0).toLocaleString();
+    document.getElementById('sf-losses').textContent = (t.losses || 0).toLocaleString();
+    document.getElementById('sf-wr').textContent     = t.win_rate != null ? (t.win_rate * 100).toFixed(1) + '%' : '—';
+    renderSwuforge();
+  } catch (e) {
+    wrap.innerHTML = `<div class="empty-state" style="padding:24px">// ${escHtml(e.message)}</div>`;
+  }
+}
+
+// Period buttons: either a rolling window (data-sf-days) or a fixed start (data-sf-since)
+function setSfDays(btn) {
+  _sfDays  = btn.dataset.sfDays  || '';
+  _sfSince = btn.dataset.sfSince || '';
+  document.querySelectorAll('[data-sf-days], [data-sf-since]').forEach(b => b.classList.toggle('active', b === btn));
+  const inp = document.getElementById('sf-since');
+  if (inp) {
+    if (_sfSince) {   // show the preset in the box, in local time
+      const d = new Date(_sfSince), pad = n => String(n).padStart(2, '0');
+      inp.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    } else inp.value = '';
+  }
+  loadSwuforge();
+}
+
+// Custom start time from the datetime box (interpreted in the browser's local time)
+function setSfSinceInput(v) {
+  _sfDays  = '';
+  _sfSince = v ? new Date(v).toISOString() : '';
+  document.querySelectorAll('[data-sf-days], [data-sf-since]').forEach(b =>
+    b.classList.toggle('active', _sfSince ? b.dataset.sfSince === _sfSince : b.dataset.sfDays === ''));
+  loadSwuforge();
+}
+
+function sfToggle(id) {
+  if (_sfOpen.has(id)) _sfOpen.delete(id); else _sfOpen.add(id);
+  renderSwuforge();
+}
+
+function sfExpandAll(open) {
+  if (!_sfData) return;
+  _sfOpen.clear();
+  if (open) _sfData.pilots.forEach(p => {
+    _sfOpen.add('p:' + p.name);
+    (p.children || []).forEach(d => _sfOpen.add('d:' + p.name + '|' + d.leader + '|' + d.base));
+  });
+  renderSwuforge();
+}
+
+function renderSwuforge() {
+  const wrap = document.getElementById('sf-wrap');
+  if (!_sfData) return;
+  if (!_sfData.pilots.length) { wrap.innerHTML = '<div class="empty-state" style="padding:24px">// no games in this period</div>'; return; }
+  const q = (document.getElementById('sf-search')?.value || '').toLowerCase().trim();
+  const match = n => !q || (n.leader + ' ' + n.base + ' ' + (n.deck_names || []).join(' ')).toLowerCase().includes(q);
+
+  const pct = n => n.win_rate == null ? '—' : (n.win_rate * 100).toFixed(1) + '%';
+  const col = n => n.win_rate == null ? 'var(--text3)' : n.win_rate >= 0.55 ? 'var(--green)' : n.win_rate < 0.45 ? 'var(--red2)' : 'var(--conv-mid)';
+  const date = n => n.last_played ? new Date(n.last_played).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+  const cells = n => `
+    <td class="sf-w">${n.wins}</td>
+    <td class="sf-l">${n.losses}</td>
+    <td><span class="sf-wr"><span class="sf-bar"><i style="width:${Math.round((n.win_rate || 0) * 100)}%;background:${col(n)}"></i></span><span style="color:${col(n)}">${pct(n)}</span></span></td>
+    <td class="sf-hide-sm">${n.games}</td>
+    <td class="sf-hide-sm sf-date">${date(n)}</td>`;
+
+  let html = `<table class="sf-table"><thead><tr>
+    <th>Pilot / deck / opponent</th><th>W</th><th>L</th><th>Win %</th><th class="sf-hide-sm">Games</th><th class="sf-hide-sm">Last played</th>
+  </tr></thead><tbody>`;
+  for (const p of _sfData.pilots) {
+    const decks = (p.children || []).filter(d => match(d) || (d.children || []).some(match));
+    if (q && !decks.length) continue;
+    const pid = 'p:' + p.name;
+    const pOpen = _sfOpen.has(pid) || !!q;
+    html += `<tr class="sf-row sf-l0${pOpen ? ' sf-open' : ''}" data-sf="${escHtml(pid)}"><td><span class="sf-chev">▸</span>${escHtml(p.name)}</td>${cells(p)}</tr>`;
+    if (!pOpen) continue;
+    for (const d of decks) {
+      const did = 'd:' + p.name + '|' + d.leader + '|' + d.base;
+      const opps = (d.children || []).filter(o => !q || match(d) || match(o));
+      const dOpen = _sfOpen.has(did) || (!!q && !match(d));
+      const names = (d.deck_names || []).length ? `<span class="sf-decknames">${d.deck_names.map(escHtml).join(' · ')}</span>` : '';
+      html += `<tr class="sf-row sf-l1${dOpen ? ' sf-open' : ''}${d.games < 5 ? ' sf-low' : ''}" data-sf="${escHtml(did)}"><td><span class="sf-chev">▸</span>${escHtml(shortName(d.leader))}<span class="sf-base">${escHtml(d.base)}</span>${names}</td>${cells(d)}</tr>`;
+      if (!dOpen) continue;
+      for (const o of opps) {
+        html += `<tr class="sf-l2 sf-leaf${o.games < 3 ? ' sf-low' : ''}"><td>vs ${escHtml(shortName(o.leader))}<span class="sf-base">${escHtml(o.base)}</span></td>${cells(o)}</tr>`;
+      }
+    }
+  }
+  html += '</tbody></table>';
+  wrap.innerHTML = html;
+  wrap.onclick = e => {
+    const row = e.target.closest('tr[data-sf]');
+    if (row) sfToggle(row.dataset.sf);
+  };
 }
 
 // ══ KARABAST PAGE ════════════════════════════════════════════════════════════
