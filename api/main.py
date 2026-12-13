@@ -5611,28 +5611,63 @@ def generate_deck(
     type_targets = {k: round(v) for k, v in type_targets.items()}
 
     # ── 0-copy filter ─────────────────────────────────────────────────────────
-    # For each card, compare avg deck_score of standings that include it vs
-    # standings that don't. If non-runners outperform runners by >5%, remove
-    # the card — including it hurts more than helps.
-    _sid_to_cards: dict[int, set[str]] = defaultdict(set)
-    _sid_to_sb_cards: dict[int, set[str]] = defaultdict(set)
-    for _r in card_rows:
-        if not _r["is_sideboard"]:
-            _sid_to_cards[_r["standing_id"]].add(_r["card_name"])
-        else:
-            _sid_to_sb_cards[_r["standing_id"]].add(_r["card_name"])
-    _all_sids = set(standing_ids)
+    # Evaluated against the leader's FULL decklist pool (same base/world/date
+    # filters, every placement), not just the reference decks: compare the
+    # top-8 rate of decks running the card vs decks that don't — the same
+    # signal as the cards-tab conversion. A card is removed only when:
+    #   • it's in < 40% of reference decks (core cards are never 0-copied;
+    #     normal scoring decides their copy count),
+    #   • both sides have ≥ 5 pool decks, and
+    #   • non-runners convert significantly better (one-sided two-proportion
+    #     z-test, z ≥ 1.28 ≈ 90% confidence).
+    _ZC_MAX_INCLUSION = 0.40
+    _ZC_MIN_SIDE      = 5
+    _ZC_MIN_Z         = 1.28
+    _pool_tier_sql    = _tier_sql    if not date_sql else ""
+    _pool_tier_params = _tier_params if not date_sql else []
+    _pool_rows = db.fetchall(f"""
+        SELECT s.id, (s.placement <= 8) AS is_t8
+        FROM {t['standings']} s
+        JOIN {t['events']} e ON e.id = s.event_id
+        WHERE s.leader = %s
+          AND s.has_decklist = TRUE
+          AND s.placement IS NOT NULL
+          AND e.player_count >= 16
+          {date_sql}
+          {base_filter}
+          {world_filter}
+          {_pool_tier_sql}
+    """, [leader, *date_params, *base_params, *world_params, *_pool_tier_params])
+    _pool_t8  = {r["id"]: bool(r["is_t8"]) for r in _pool_rows}
+    _pool_ids = list(_pool_t8.keys())
+    _pool_cards: dict[tuple[str, bool], set[int]] = defaultdict(set)
+    if _pool_ids:
+        for _r in db.fetchall(f"""
+            SELECT DISTINCT standing_id, card_name, is_sideboard
+            FROM {t['decklist_cards']}
+            WHERE standing_id = ANY(%s::int[])
+        """, [_pool_ids]):
+            _pool_cards[(_r["card_name"], bool(_r["is_sideboard"]))].add(_r["standing_id"])
+    _pool_n  = len(_pool_ids)
+    _pool_t8_total = sum(_pool_t8.values())
+
     _zero_copy_removed: list[str] = []
-    for (_cname, _is_sb) in list(card_data.keys()):
-        _lookup = _sid_to_sb_cards if _is_sb else _sid_to_cards
-        _inc = {s for s in _all_sids if _cname in _lookup.get(s, set())}
-        _exc = _all_sids - _inc
-        if len(_inc) < 2 or len(_exc) < 2:
+    for _key in list(card_data.keys()):
+        _cname, _is_sb = _key
+        if card_data[_key]["deck_count"] / n_ref >= _ZC_MAX_INCLUSION:
             continue
-        _avg_inc = sum(score_by_id.get(s, 0) for s in _inc) / len(_inc)
-        _avg_exc = sum(score_by_id.get(s, 0) for s in _exc) / len(_exc)
-        if _avg_exc > _avg_inc * 1.05:
-            del card_data[(_cname, _is_sb)]
+        _inc = _pool_cards.get(_key, set())
+        _n_inc = len(_inc)
+        _n_exc = _pool_n - _n_inc
+        if _n_inc < _ZC_MIN_SIDE or _n_exc < _ZC_MIN_SIDE:
+            continue
+        _t8_inc = sum(1 for s in _inc if _pool_t8.get(s))
+        _t8_exc = _pool_t8_total - _t8_inc
+        _p_inc, _p_exc = _t8_inc / _n_inc, _t8_exc / _n_exc
+        _p_all = _pool_t8_total / _pool_n
+        _se = (_p_all * (1 - _p_all) * (1 / _n_inc + 1 / _n_exc)) ** 0.5
+        if _se > 0 and (_p_exc - _p_inc) / _se >= _ZC_MIN_Z:
+            del card_data[_key]
             if not _is_sb:
                 _zero_copy_removed.append(_cname)
 
