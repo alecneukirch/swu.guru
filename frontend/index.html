@@ -242,7 +242,7 @@ body::before {
   white-space: nowrap;
 }
 
-input[type="text"], select {
+input[type="text"], input[type="number"], select {
   background: var(--surface2);
   border: 1px solid var(--border2);
   border-radius: 4px;
@@ -253,7 +253,8 @@ input[type="text"], select {
   outline: none;
   transition: border-color 0.15s;
 }
-input[type="text"]:focus, select:focus { border-color: var(--highlight); }
+input[type="text"]:focus, input[type="number"]:focus, select:focus { border-color: var(--highlight); }
+.controls input[type="number"] { font-family: var(--mono); font-size: 14px; padding: 5px 8px; }
 select option { background: var(--surface2); }
 
 .btn {
@@ -411,6 +412,9 @@ select option { background: var(--surface2); }
   border-radius: 3px 3px 0 0;
   min-height: 2px;
 }
+.elo-bucket-col.low-n { opacity: 0.45; }
+.elo-bucket-col.low-n:hover { opacity: 0.8; }
+.elo-chart-hint { font-family: var(--mono); font-size: 11px; color: var(--text3); margin-top: 8px; }
 .elo-bucket-label {
   font-family: var(--mono);
   font-size: 13px;
@@ -1248,6 +1252,24 @@ select option { background: var(--surface2); }
   transition: color 0.15s, border-color 0.15s;
 }
 .share-btn:hover { color: var(--text1); border-color: var(--text2); }
+.lh-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.gen-deck-btn {
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 10px 18px;
+  font-family: var(--display); font-size: 15px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  color: #0b0b12;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  cursor: pointer;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 30%, transparent);
+  transition: filter 0.15s, box-shadow 0.15s, transform 0.1s;
+}
+.gen-deck-btn:hover { filter: brightness(1.1); box-shadow: 0 0 26px color-mix(in srgb, var(--accent) 45%, transparent); }
+.gen-deck-btn:active { transform: translateY(1px); }
+.gen-deck-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.gen-deck-btn .gdb-sub { font-family: var(--mono); font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; opacity: 0.75; }
+.lh-actions .share-btn { padding: 9px 14px; font-size: 12px; }
 .share-btn.copied { color: var(--green); border-color: var(--green); }
 .lh-stats {
   display: flex;
@@ -1440,6 +1462,15 @@ select option { background: var(--surface2); }
   .controls { flex-wrap: wrap; }
   .leader-top-row { flex-direction: column; }
   .leader-top-left { border-right: none; border-bottom: 1px solid var(--border); }
+  .elo-chart-wrap { display: flex; width: 100%; min-width: 0; padding: 14px 12px 10px; }
+  .elo-bars-area { gap: 2px; }
+  .elo-bucket-col { width: auto; flex: 1 1 0; min-width: 34px; padding: 4px 0; }
+  .elo-bar-stack { width: 70%; }
+  .elo-bucket-bars { height: 120px; }
+  .elo-col-n { font-size: 10px; }
+  .elo-col-mwr { font-size: 12px; }
+  .elo-col-t8 { font-size: 9px; }
+  .elo-bucket-label { font-size: 11px; }
 
   /* Matrix — narrower sticky row header */
   .mx-row-hdr {
@@ -2175,7 +2206,7 @@ select option { background: var(--surface2); }
   position: fixed;
   inset: 0;
   background: rgba(0,0,0,0.7);
-  z-index: 200;
+  z-index: 1100;  /* above the Generate Deck modal (1000) */
   backdrop-filter: blur(4px);
   align-items: center;
   justify-content: center;
@@ -2225,6 +2256,7 @@ select option { background: var(--surface2); }
     rgba(9,9,15,0.2) 100%
   );
 }
+#modal-header .modal-close { background: rgba(9,9,15,0.7); backdrop-filter: blur(4px); }
 #modal-header-content {
   position: relative;
   z-index: 2;
@@ -2591,6 +2623,42 @@ select option { background: var(--surface2); }
 .matrix-cell:hover { filter: brightness(1.3); }
 .matrix-cell.best-cell { border-color: rgba(46,204,113,0.5); box-shadow: 0 0 0 2px rgba(46,204,113,0.2); }
 .matrix-cell.no-data   { background: rgba(255,255,255,0.02); cursor: default; }
+.matrix-cell.low-n .mc-val { opacity: 0.45; }
+.matrix-card.current { border-color: color-mix(in srgb, var(--highlight) 55%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--highlight) 25%, transparent); }
+.this-deck-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 3px; font-family: var(--mono); font-size: 10px; letter-spacing: 0.04em; color: var(--highlight); border: 1px solid color-mix(in srgb, var(--highlight) 45%, transparent); vertical-align: middle; }
+.cbl-row.current .cbl-name { color: var(--highlight); }
+/* ── Generate Deck modal ─────────────────────────────────────── */
+#gendeck-modal { background: var(--surface); border: 1px solid var(--border2); border-radius: 12px; width: min(720px, 95vw); max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; }
+.gd-head { display: flex; align-items: flex-start; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--border); }
+.gd-head > div:first-child { flex: 1; min-width: 0; }
+.gd-title { font-family: var(--display); font-size: 20px; font-weight: 700; }
+.gd-subtitle { font-size: 13px; color: var(--text3); margin-top: 2px; }
+.gd-toolbar { padding: 10px 20px; background: var(--surface2); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.gd-label { font-family: var(--mono); font-size: 12px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.06em; }
+#gendeck-cutoff { font-family: var(--mono); font-size: 13px; padding: 4px 8px; cursor: pointer; }
+.gd-view-toggle { display: inline-flex; margin-left: auto; border: 1px solid var(--border2); border-radius: 5px; overflow: hidden; }
+.gd-view { background: transparent; border: none; color: var(--text3); font-family: var(--mono); font-size: 12px; padding: 5px 12px; cursor: pointer; }
+.gd-view.active { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); }
+.gd-meta { flex-basis: 100%; font-family: var(--mono); font-size: 12px; color: var(--text3); line-height: 1.6; }
+.gd-meta .gd-filtered { color: var(--red2); }
+.gd-body { flex: 1; overflow-y: auto; padding: 14px 20px; min-height: 200px; }
+.gd-list { columns: 2 280px; column-gap: 24px; }
+.gd-section { break-inside: avoid; margin-bottom: 14px; }
+.gd-section-title { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text3); border-bottom: 1px solid var(--border); padding-bottom: 4px; margin-bottom: 4px; display: flex; justify-content: space-between; }
+.gd-row { display: grid; grid-template-columns: 24px 1fr 46px; align-items: center; gap: 8px; padding: 3px 4px; border-radius: 4px; font-size: 14px; break-inside: avoid; cursor: pointer; }
+.gd-row:hover { background: rgba(255,255,255,0.05); }
+.gd-count { font-family: var(--mono); font-weight: 700; color: var(--text); }
+.gd-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gd-name .gd-sub { color: var(--text3); font-size: 12px; }
+.gd-incl { font-family: var(--mono); font-size: 11px; color: var(--text3); text-align: right; }
+.gd-json-wrap { background: #1a1a2a; border: 1px solid var(--border); border-radius: 8px; overflow: auto; max-height: 60vh; }
+#gendeck-json { margin: 0; padding: 12px; color: var(--text); font-family: var(--mono); font-size: 12px; line-height: 1.5; white-space: pre; }
+.gd-foot { padding: 12px 20px; border-top: 1px solid var(--border); display: flex; gap: 10px; align-items: center; }
+.gd-status { font-family: var(--mono); font-size: 12px; color: var(--text3); margin-left: auto; }
+.lp-tab-desc { font-size: 13px; color: var(--text3); padding: 12px 24px 0; max-width: 980px; line-height: 1.5; }
+.lp-tab-desc b { color: var(--text2); font-weight: 600; }
+@media (max-width: 768px) { .lp-tab-desc { padding: 8px 12px 0; font-size: 12px; } }
+.matrix-note { font-size: 12px; color: var(--text3); margin: -6px 0 14px; line-height: 1.5; }
 .matrix-cell.no-data:hover { filter: none; }
 .matrix-cell.baseline  { background: rgba(179,157,219,0.08); border-color: rgba(179,157,219,0.2); }
 
@@ -3297,6 +3365,7 @@ select.sl-input { cursor: pointer; }
 
   <!-- Cards tab -->
   <div id="lp-panel-cards">
+    <p class="lp-tab-desc">Cards in this deck&rsquo;s decklists. <b>Inclusion</b> = share of lists running it · <b>conversion</b> = top-8 rate of lists with it vs. this deck&rsquo;s average (1.00x = average). Click a card for copy-count breakdowns.</p>
     <div class="table-wrap">
       <div class="card-grid-header">
         <!-- Row 1: sort + min -->
@@ -3349,6 +3418,7 @@ select.sl-input { cursor: pointer; }
 
   <!-- Matchups tab -->
   <div id="lp-panel-matchups" style="display:none">
+    <p class="lp-tab-desc">Match record against each opposing leader + base. Click a matchup to see which cards swing it.</p>
     <div class="controls" style="padding-top:14px">
       <input type="text" id="mu-search" placeholder="Search opponent…" oninput="filterMatchups()" style="width:160px;padding:3px 8px;font-size:12px">
     </div>
@@ -3370,6 +3440,7 @@ select.sl-input { cursor: pointer; }
 
   <!-- Weaknesses tab -->
   <div id="lp-panel-weaknesses" style="display:none">
+    <p class="lp-tab-desc">Opponent cards seen most against this deck. <b>m</b> = matches the opponent had it · <b>%</b> and W–L = the <i>opponent&rsquo;s</i> record in those matches · red pips = most dangerous.</p>
     <div class="controls" style="padding-top:14px">
       <div class="sort-btn-wrap">
         <span class="ctrl-label">Sort</span>
@@ -3387,6 +3458,7 @@ select.sl-input { cursor: pointer; }
 
   <!-- Mirror tab -->
   <div id="lp-panel-mirror" style="display:none">
+    <p class="lp-tab-desc">In the mirror match, cards that moved win rate by 5% or more — what to play (and expect) when facing your own deck.</p>
     <div class="controls" style="padding-top:14px">
       <span class="ctrl-label">Min matches</span>
       <input type="number" id="mr-min-matches" value="5" min="1" aria-label="Minimum mirror matches" style="width:64px" oninput="loadLeaderMirror()">
@@ -3397,6 +3469,7 @@ select.sl-input { cursor: pointer; }
   </div>
 
   <div id="lp-panel-synergy" style="display:none">
+    <p class="lp-tab-desc">Card pairs played together more often than chance. <b>Lift</b> = how much more often than expected (1.5 = 50% more).</p>
     <div class="controls" style="padding-top:14px">
       <span class="ctrl-label">Min plays together</span>
       <input type="number" id="syn-min-co" value="5" min="1" aria-label="Minimum plays together" style="width:64px" oninput="loadLeaderSynergy()">
@@ -3946,34 +4019,43 @@ select.sl-input { cursor: pointer; }
   </div>
 </div>
 
-<!-- ══ CARD MODAL ══ -->
+<!-- ══ GENERATE DECK MODAL ══ -->
 <div id="gendeck-backdrop" onclick="if(event.target===this)closeGenerateDeck()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:1000;align-items:center;justify-content:center">
-  <div id="gendeck-modal" role="dialog" aria-modal="true" aria-labelledby="gendeck-title" style="background:var(--surface);border:1px solid var(--border2);border-radius:12px;width:min(680px,95vw);max-height:85vh;display:flex;flex-direction:column;overflow:hidden">
-    <div style="display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--border)">
-      <div id="gendeck-title" style="font-family:var(--display);font-size:18px;font-weight:700;flex:1"></div>
+  <div id="gendeck-modal" role="dialog" aria-modal="true" aria-labelledby="gendeck-title">
+    <div class="gd-head">
+      <div>
+        <div id="gendeck-title" class="gd-title"></div>
+        <div class="gd-subtitle">Most-played cards and copy counts from top-finishing decklists</div>
+      </div>
       <button class="modal-close" onclick="closeGenerateDeck()" aria-label="Close">✕</button>
     </div>
-    <div style="padding:8px 20px;background:var(--surface2);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <label style="font-family:var(--mono);font-size:12px;color:var(--text3);white-space:nowrap">Reference pool:</label>
-      <select id="gendeck-cutoff" onchange="openGenerateDeck()" style="font-family:var(--mono);font-size:12px;background:var(--surface);border:1px solid var(--border2);color:var(--text);border-radius:4px;padding:3px 8px;cursor:pointer">
+    <div class="gd-toolbar">
+      <label class="gd-label" for="gendeck-cutoff">Reference pool</label>
+      <select id="gendeck-cutoff" onchange="openGenerateDeck()">
         <option value="">All finishers</option>
         <option value="32">Top 32</option>
-        <option value="16">Top 16</option>
+        <option value="16" selected>Top 16</option>
         <option value="8">Top 8</option>
       </select>
-      <div id="gendeck-meta" style="font-family:var(--mono);font-size:12px;color:var(--text3);flex:1"></div>
+      <div class="gd-view-toggle" role="tablist" aria-label="View">
+        <button class="gd-view active" id="gd-view-list" role="tab" aria-selected="true"  onclick="setGenDeckView('list')">List</button>
+        <button class="gd-view"        id="gd-view-json" role="tab" aria-selected="false" onclick="setGenDeckView('json')">JSON</button>
+      </div>
+      <div id="gendeck-meta" class="gd-meta"></div>
     </div>
-    <div style="flex:1;overflow-y:auto;padding:16px 20px">
-      <div style="width:100%;height:420px;background:#1a1a2a;border:1px solid var(--border);border-radius:8px;overflow:auto;box-sizing:border-box"><pre id="gendeck-json" style="margin:0;padding:12px;color:var(--text);font-family:var(--mono);font-size:12px;line-height:1.5;white-space:pre;cursor:text;min-height:100%;background:#1a1a2a"></pre></div>
+    <div class="gd-body">
+      <div id="gendeck-list" class="gd-list"></div>
+      <div id="gendeck-json-wrap" class="gd-json-wrap" style="display:none"><pre id="gendeck-json"></pre></div>
     </div>
-    <div style="padding:12px 20px;border-top:1px solid var(--border);display:flex;gap:10px;align-items:center">
-      <button class="btn" id="gendeck-copy-btn" onclick="copyDeckJson()">Copy JSON</button>
+    <div class="gd-foot">
+      <button class="btn" id="gendeck-copy-btn" onclick="copyDeckJson()" title="Copy swudb-format JSON for importing into deckbuilders / Karabast">Copy JSON</button>
       <span id="gendeck-copy-msg" style="font-family:var(--mono);font-size:12px;color:var(--green);display:none">✓ Copied!</span>
-      <span id="gendeck-status" style="font-family:var(--mono);font-size:12px;color:var(--text3);margin-left:auto"></span>
+      <span id="gendeck-status" class="gd-status"></span>
     </div>
   </div>
 </div>
 
+<!-- ══ CARD MODAL ══ -->
 <div id="modal-backdrop" onclick="closeModal(event)">
   <div id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-card-name">
     <div id="modal-header">
@@ -4037,7 +4119,7 @@ let cardSortDir    = -1;
 let eventsData     = [];
 let modalCard      = '';
 let modalTab       = 'overview';
-let modalPct       = 0.08;
+let modalPct       = null;   // copy-matrix top cut: null = top 8, else top fraction of field
 let modalLeaderData = [];
 let modalMatrixData = {};
 
@@ -4192,6 +4274,9 @@ function convClass(v) {
   if (v >= 0.85) return 'mid';
   return 'bad';
 }
+function escHtml(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
 function cardNameParts(full) {
   const idx = full.indexOf(' | ');
   return idx === -1
@@ -4210,7 +4295,7 @@ function convTooltip(v) {
 }
 
 function convArrow(v) {
-  if (v == null) return '·';
+  if (v == null) return '';
   if (v >= 1.15) return '▲';
   if (v >= 0.85) return '—';
   return '▼';
@@ -4756,13 +4841,18 @@ function renderLeaderGrid() {
 }
 
 // ══ LEADER PAGE ═════════════════════════════════════════════════════════════
+let _heroGen = 0;
 async function renderLeaderHero(name) {
+  // Several loaders call this; a generation token stops an older, slower
+  // response from overwriting (or double-decorating) a newer render.
+  const gen  = ++_heroGen;
   const hero = document.getElementById('leader-hero');
-  hero.innerHTML = '<div style="padding:24px;color:var(--text3);font-family:var(--mono)">loading…</div>';
+  if (!hero.querySelector('.lh-info')) hero.innerHTML = '<div style="padding:24px;color:var(--text3);font-family:var(--mono)">loading…</div>';
   try {
     let statsUrl = '/api/leader/' + encodeURIComponent(name) + '/stats?format=' + currentFormat + metaParam();
     statsUrl += baseParams();
     const stats = await api(statsUrl);
+    if (gen !== _heroGen) return;
     const asp  = aspect(name);
     const cc   = convClass(stats.conversion);
     const t8p  = fmtPct(stats.t8_rate);
@@ -4781,13 +4871,12 @@ async function renderLeaderHero(name) {
       : '';
 
     hero.innerHTML = `
-<div id="leader-hero">
   <div class="lh-art" id="lh-art-img"></div>
   <div class="lh-info">
     <div class="lh-aspect" id="lh-aspect-display">${baseIcon}</div>
     ${baseLine}
     <div class="lh-name">${shortName(name)} <span class="lc-tier ${tier.cls}" style="position:static;display:inline-flex;vertical-align:middle;margin-left:8px">${tier.grade}</span></div>
-    <div class="lh-sub">${subtitle} <button class="share-btn" onclick="shareLeader(this)" title="Copy link">&#128279; Share</button> <button class="share-btn" onclick="openGenerateDeck()" title="Generate starting deck estimate">⚙ Generate Deck</button></div>
+    <div class="lh-sub">${subtitle}</div>
     <div class="lh-stats">
       <div class="lh-stat">
         <div class="lh-stat-val">${stats.total_decks != null ? Math.round(stats.total_decks).toLocaleString() : '—'}</div>
@@ -4812,10 +4901,16 @@ async function renderLeaderHero(name) {
       <div class="lh-pct-stat"><div class="lh-pct-label">Top 10%</div><div class="lh-pct-val" style="color:${pctColor(stats.t10_conv)}">${fmtConv(stats.t10_conv)}</div></div>
       <div class="lh-pct-stat"><div class="lh-pct-label">Top 1%</div><div class="lh-pct-val" style="color:${pctColor(stats.t1_conv)}">${fmtConv(stats.t1_conv)}</div></div>
     </div>
-  </div>
-</div>`;
+    <div class="lh-actions">
+      <button class="gen-deck-btn" onclick="openGenerateDeck()" title="Build a starting decklist from top-finishing decks for this leader${currentLeaderBaseGroup ? ' + base' : ''}">
+        <span aria-hidden="true">⚙</span> Generate Deck <span class="gdb-sub">from top-16 lists</span>
+      </button>
+      <button class="share-btn" onclick="shareLeader(this)" title="Copy link to this page">&#128279; Share</button>
+    </div>
+  </div>`;
 
     fetchLeaderCard(name).then(d => {
+      if (gen !== _heroGen) return;
       const el = document.getElementById('lh-art-img');
       if (el && d?.front_art_url) {
         el.style.backgroundImage = `url(${d.front_art_url})`;
@@ -4826,6 +4921,7 @@ async function renderLeaderHero(name) {
       }
     });
   } catch(e) {
+    if (gen !== _heroGen) return;
     hero.innerHTML = `<div style="padding:24px;color:var(--text3);font-family:var(--mono)">// ${e.message}</div>`;
   }
 }
@@ -4851,21 +4947,54 @@ function shareLeader(btn) {
   });
 }
 
+let _genDeckView = 'list';
+let _genDeckGen  = 0;
+
+function setGenDeckView(v) {
+  _genDeckView = v;
+  document.getElementById('gendeck-list').style.display      = v === 'list' ? '' : 'none';
+  document.getElementById('gendeck-json-wrap').style.display = v === 'json' ? '' : 'none';
+  ['list', 'json'].forEach(k => {
+    const b = document.getElementById('gd-view-' + k);
+    b.classList.toggle('active', k === v);
+    b.setAttribute('aria-selected', k === v ? 'true' : 'false');
+  });
+}
+
+function _genDeckSection(title, cards) {
+  if (!cards || !cards.length) return '';
+  const total = cards.reduce((n, c) => n + c.count, 0);
+  const rows = cards.map(c => {
+    const { name, subtitle } = cardNameParts(c._name || c.id);
+    const incl = c._incRate != null ? Math.round(c._incRate * 100) + '%' : '';
+    return `<div class="gd-row" role="button" tabindex="0" data-card="${escHtml(c._name || '')}" title="${escHtml(c._name || c.id)} · in ${incl} of reference decks">
+  <span class="gd-count">${c.count}×</span>
+  <span class="gd-name">${escHtml(name)}${subtitle ? ` <span class="gd-sub">${escHtml(subtitle)}</span>` : ''}</span>
+  <span class="gd-incl">${incl}</span>
+</div>`;
+  }).join('');
+  return `<div class="gd-section"><div class="gd-section-title"><span>${title}</span><span>${total}</span></div>${rows}</div>`;
+}
+
 async function openGenerateDeck() {
   if (!currentLeader) return;
+  const gen       = ++_genDeckGen;
   const backdrop  = document.getElementById('gendeck-backdrop');
   const title     = document.getElementById('gendeck-title');
   const metaEl    = document.getElementById('gendeck-meta');
+  const listEl    = document.getElementById('gendeck-list');
   const jsonEl    = document.getElementById('gendeck-json');
   const statusEl  = document.getElementById('gendeck-status');
   const cutoffSel = document.getElementById('gendeck-cutoff');
 
   backdrop.style.display = 'flex';
   document.addEventListener('keydown', _gendeckEscHandler);
-  title.textContent = 'Generate Deck — ' + shortName(currentLeader) + (currentLeaderBaseGroup ? ' - ' + currentLeaderBaseGroup : '');
+  title.textContent = 'Generate Deck — ' + shortName(currentLeader) + (currentLeaderBaseGroup && currentLeaderBaseGroup !== 'All bases' ? ' · ' + currentLeaderBaseGroup : '');
   metaEl.textContent = '';
+  listEl.innerHTML = '<div class="loading" style="padding:24px">generating…</div>';
   jsonEl.textContent = '';
-  statusEl.textContent = 'generating…';
+  statusEl.textContent = '';
+  setGenDeckView(_genDeckView);
 
   try {
     let url = '/api/leader/' + encodeURIComponent(currentLeader) + '/generate-deck?format=' + currentFormat + metaParam();
@@ -4873,28 +5002,46 @@ async function openGenerateDeck() {
     const cutoff = cutoffSel ? cutoffSel.value : '';
     if (cutoff) url += '&placement_cutoff=' + cutoff;
     const data = await api(url);
+    if (gen !== _genDeckGen) return;
 
     const m = data._meta;
-    const topOpp = m.topOpponents
+    const topOpp = (m.topOpponents || [])
       .slice(0, 5)
       .map(o => shortName(o.leader) + ' ' + (o.metaShare * 100).toFixed(1) + '%')
       .join(' · ');
-
-    const cutoffLabel = m.placementCutoff ? ` <span style="color:var(--conv-mid)">· top-${m.placementCutoff} only</span>` : '';
-    const filteredLabel = (m.zeroCopyFiltered && m.zeroCopyFiltered.length)
-      ? `<br><span style="color:#e74c3c">0-copy filtered: ${m.zeroCopyFiltered.join(', ')}</span>`
+    const pool = m.placementCutoff ? `top-${m.placementCutoff} finishes` : 'all finishers';
+    const filtered = (m.zeroCopyFiltered && m.zeroCopyFiltered.length)
+      ? `<br><span class="gd-filtered" title="Cards common in the pool whose decks top-cut no better than decks without them">Left out (no top-cut lift): ${m.zeroCopyFiltered.map(escHtml).join(', ')}</span>`
       : '';
     metaEl.innerHTML =
-      `<strong style="color:var(--text2)">${m.referenceDecks} reference decks</strong>${cutoffLabel}` +
-      ` · avg win rate <strong style="color:var(--green)">${(m.avgWinRate * 100).toFixed(1)}%</strong>` +
-      `<br>Top opponents: ${topOpp}` +
-      filteredLabel;
+      `Built from <strong style="color:var(--text)">${m.referenceDecks} decklists</strong> (${pool})` +
+      ` · avg match win rate <strong style="color:var(--green)">${(m.avgWinRate * 100).toFixed(1)}%</strong>` +
+      (topOpp ? `<br>Expected opponents: ${escHtml(topOpp)}` : '') +
+      filtered;
 
+    listEl.innerHTML =
+      _genDeckSection('Main deck', data.deck) +
+      _genDeckSection('Sideboard', data.sideboard) ||
+      '<div class="empty-state">// no cards</div>';
+    listEl.onclick = e => {
+      const row = e.target.closest('.gd-row[data-card]');
+      if (row && row.dataset.card) openModal(row.dataset.card);
+    };
+    listEl.onkeydown = e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const row = e.target.closest('.gd-row[data-card]');
+      if (row && row.dataset.card) { e.preventDefault(); openModal(row.dataset.card); }
+    };
     jsonEl.textContent = JSON.stringify(data, null, 2);
     statusEl.textContent = `${(data.deck||[]).reduce((s,c)=>s+c.count,0)} main · ${(data.sideboard||[]).reduce((s,c)=>s+c.count,0)} sideboard`;
   } catch(e) {
+    if (gen !== _genDeckGen) return;
+    listEl.innerHTML = `<div class="empty-state">// ${escHtml(e.message)}${cutoff_hint()}</div>`;
     jsonEl.textContent = '// Error: ' + e.message;
     statusEl.textContent = '';
+  }
+  function cutoff_hint() {
+    return cutoffSel && cutoffSel.value ? '<br>Try a wider reference pool.' : '';
   }
 }
 
@@ -4902,7 +5049,12 @@ function closeGenerateDeck() {
   document.getElementById('gendeck-backdrop').style.display = 'none';
   document.removeEventListener('keydown', _gendeckEscHandler);
 }
-function _gendeckEscHandler(e) { if (e.key === 'Escape') closeGenerateDeck(); }
+function _gendeckEscHandler(e) {
+  if (e.key !== 'Escape') return;
+  // If a card modal is open on top, let Escape close that first.
+  if (document.getElementById('modal-backdrop').classList.contains('open')) return;
+  closeGenerateDeck();
+}
 
 function copyDeckJson() {
   const jsonEl = document.getElementById('gendeck-json');
@@ -5622,6 +5774,7 @@ function renderLeaderElo(rows) {
   }
 
   const CHART_MIN = 3;
+  const ELO_LOW_N = 8;   // buckets below this are drawn dimmed
   const chartRows = rows.filter(r => r.deck_count >= CHART_MIN);
   if (!chartRows.length) { wrap.innerHTML = ''; return; }
 
@@ -5641,14 +5794,15 @@ function renderLeaderElo(rows) {
     const tPct = r.t8_rate != null ? Math.round(r.t8_rate * 100) + '%' : '—';
     const t8Line = r.t8_rate > 0 ? `<span class="elo-col-t8">${tPct} T8</span>` : '';
     const sel  = _eloFilterBucket === r.elo_bucket ? ' selected' : '';
-    return `<div class="elo-bucket-col${sel}" role="button" tabindex="0" aria-label="ELO ${r.elo_bucket}+ filter" aria-pressed="${sel ? 'true' : 'false'}" onclick="toggleEloFilter(${r.elo_bucket})" onkeydown="if(event.key==='Enter'||event.key===' ')toggleEloFilter(${r.elo_bucket})">
+    const low  = r.deck_count < ELO_LOW_N ? ' low-n' : '';
+    return `<div class="elo-bucket-col${sel}${low}" role="button" tabindex="0" aria-label="Filter cards to players rated ${r.elo_bucket}–${r.elo_bucket + 99}" aria-pressed="${sel ? 'true' : 'false'}" title="${low ? 'Small sample (n=' + r.deck_count + ') · ' : ''}Click to filter cards to players rated ${r.elo_bucket}–${r.elo_bucket + 99}" onclick="toggleEloFilter(${r.elo_bucket})" onkeydown="if(event.key==='Enter'||event.key===' ')toggleEloFilter(${r.elo_bucket})">
   <div class="elo-col-stats">
     <span class="elo-col-n">n=${r.deck_count}</span>
     <span class="elo-col-mwr">${mPct}</span>
     ${t8Line}
   </div>
   <div class="elo-bucket-bars">
-    <div class="elo-bar-stack" style="height:${mH}px" data-tooltip="MWR ${mPct} · T8% ${tPct} · n=${r.deck_count}">
+    <div class="elo-bar-stack" style="height:${mH}px" data-tooltip="Match win rate ${mPct} · Top-8 rate ${tPct} · ${r.deck_count} decks">
       <div class="elo-bar-t8-fill" style="height:${tH}px"></div>
     </div>
   </div>
@@ -5660,11 +5814,12 @@ function renderLeaderElo(rows) {
   <div class="elo-chart-header">
     <div class="elo-chart-title">Performance by Player ELO (HRI Premier)${_eloFilterBucket !== null ? ' <span style="color:var(--highlight);font-size:11px">· filtered</span>' : ''}</div>
     <div class="elo-legend">
-      <div class="elo-legend-item"><div class="elo-legend-dot" style="background:var(--blue)"></div>MWR</div>
-      <div class="elo-legend-item"><div class="elo-legend-dot" style="background:var(--highlight)"></div>Top 8%</div>
+      <div class="elo-legend-item"><div class="elo-legend-dot" style="background:var(--blue)"></div>Match win rate</div>
+      <div class="elo-legend-item"><div class="elo-legend-dot" style="background:var(--highlight)"></div>Top-8 rate</div>
     </div>
   </div>
   <div class="elo-bars-area">${cols}</div>
+  <div class="elo-chart-hint">${_eloFilterBucket !== null ? 'Card list filtered to players rated ' + _eloFilterBucket + '–' + (_eloFilterBucket + 99) + ' · click the bucket again to clear' : 'Click a rating bucket to filter the card list · faded = fewer than ' + ELO_LOW_N + ' decks'}</div>
 </div>`;
 
   // Click outside the chart clears the ELO filter
@@ -6337,7 +6492,8 @@ function openModal(cardName) {
   // Reset tabs — advanced (index 1) is default
   document.querySelectorAll('.modal-tab').forEach((t, i) => t.classList.toggle('active', i === 1));
   // Fetch card art in background
-  api('/api/cards/by-name/' + encodeURIComponent(cardName)).then(card => {
+  const _np = cardNameParts(cardName);
+  api('/api/cards/by-name/' + encodeURIComponent(_np.name) + (_np.subtitle ? '?subtitle=' + encodeURIComponent(_np.subtitle) : '')).then(card => {
     if (!card || !card.front_image_url) return;
     const art = document.getElementById('modal-header-art');
     if (art) art.style.backgroundImage = `url(${card.front_image_url})`;
@@ -6351,11 +6507,28 @@ function openModal(cardName) {
   loadModalData();
 }
 
+// The leader + base group the user is looking at (only while on a leader page).
+function _modalCurrentCombo() {
+  if (!currentLeader || !document.getElementById('page-leader')?.classList.contains('active')) return null;
+  return { leader: currentLeader, base: currentLeaderBaseGroup || null };
+}
+function _isCurrentCombo(leader, base) {
+  const c = _modalCurrentCombo();
+  if (!c || leader !== c.leader) return false;
+  return !c.base || base === c.base || base === 'All bases';
+}
+
 function closeModal(e) {
   if (e && e.target !== document.getElementById('modal-backdrop')) return;
   document.getElementById('modal-backdrop').classList.remove('open');
   modalCard = '';
 }
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.getElementById('modal-backdrop')?.classList.contains('open')) {
+    e.stopImmediatePropagation();  // don't also close the Generate Deck modal underneath
+    closeModal();
+  }
+});
 
 function setModalTab(tab) {
   modalTab = tab;
@@ -6365,26 +6538,37 @@ function setModalTab(tab) {
   renderModalBody();
 }
 
+let _modalGen = 0;
+function _copyMatrixUrl() {
+  return `/api/card/${encodeURIComponent(modalCard)}/copy-matrix?format=${currentFormat}` + metaParam()
+    + (modalPct ? '&top_pct=' + modalPct : '');
+}
+function _setMatrixData(matrix) {
+  modalMatrixData = matrix;
+  // Strip entries with null/empty leader from by_leader map
+  if (modalMatrixData.by_leader) {
+    Object.keys(modalMatrixData.by_leader).forEach(k => {
+      const leader = k.split('|||')[0];
+      if (!leader || leader === 'null') delete modalMatrixData.by_leader[k];
+    });
+  }
+}
 async function loadModalData() {
+  const gen = ++_modalGen;
   document.getElementById('modal-body').innerHTML = '<div class="loading">loading…</div>';
   try {
     const qs = `format=${currentFormat}` + metaParam();
     const [byLeader, matrix] = await Promise.all([
       api(`/api/card/${encodeURIComponent(modalCard)}/by-leader?${qs}`),
-      api(`/api/card/${encodeURIComponent(modalCard)}/copy-matrix?${qs}`),
+      api(_copyMatrixUrl()),
     ]);
+    if (gen !== _modalGen) return;
     modalLeaderData = byLeader.filter(r => r.leader);
-    modalMatrixData = matrix;
-    // Strip entries with null/empty leader from by_leader map
-    if (modalMatrixData.by_leader) {
-      Object.keys(modalMatrixData.by_leader).forEach(k => {
-        const leader = k.split('|||')[0];
-        if (!leader || leader === 'null') delete modalMatrixData.by_leader[k];
-      });
-    }
+    _setMatrixData(matrix);
     renderModalBody();
   } catch(e) {
-    document.getElementById('modal-body').innerHTML = `<div class="empty-state">// ${e.message}</div>`;
+    if (gen !== _modalGen) return;
+    document.getElementById('modal-body').innerHTML = `<div class="empty-state">// ${escHtml(e.message)}</div>`;
   }
 }
 
@@ -6402,8 +6586,11 @@ function renderOverviewTab() {
 
   const totalDecks = modalLeaderData.reduce((s, r) => s + r.deck_count, 0);
   const totalT8s   = modalLeaderData.reduce((s, r) => s + r.t8_count, 0);
-  const avgConv    = modalLeaderData.reduce((s, r) => s + (r.conversion ?? 0), 0) / modalLeaderData.length;
-  const avgIncl    = modalLeaderData.reduce((s, r) => s + (r.inclusion_rate ?? 0), 0) / modalLeaderData.length;
+  // Deck-weighted, so a 2-deck combo doesn't count as much as a 200-deck one
+  const convRows   = modalLeaderData.filter(r => r.conversion != null);
+  const convDecks  = convRows.reduce((s, r) => s + r.deck_count, 0);
+  const avgConv    = convDecks ? convRows.reduce((s, r) => s + r.conversion * r.deck_count, 0) / convDecks : null;
+  const avgIncl    = totalDecks ? modalLeaderData.reduce((s, r) => s + (r.inclusion_rate ?? 0) * r.deck_count, 0) / totalDecks : null;
 
   const overallConv = totalDecks ? totalT8s / totalDecks : 0;
   const cc = convClass(avgConv);
@@ -6412,11 +6599,11 @@ function renderOverviewTab() {
 <div class="modal-stat-row">
   <div class="modal-stat">
     <div class="modal-stat-val">${totalDecks.toLocaleString()}</div>
-    <div class="modal-stat-label">Total Decks</div>
+    <div class="modal-stat-label">Decks playing it</div>
   </div>
   <div class="modal-stat">
     <div class="modal-stat-val">${modalLeaderData.length}</div>
-    <div class="modal-stat-label">Combos Using</div>
+    <div class="modal-stat-label">Leader + base combos</div>
   </div>
   <div class="modal-stat">
     <div class="modal-stat-val" style="color:var(--highlight)">${fmtPct(avgIncl)}</div>
@@ -6430,11 +6617,12 @@ function renderOverviewTab() {
 
 <div class="conv-by-legend">
   <div class="section-title">Usage by Leader + Base</div>
-  ${modalLeaderData.map(r => {
+  ${[...modalLeaderData].sort((a, b) => _isCurrentCombo(b.leader, b.base_group) - _isCurrentCombo(a.leader, a.base_group)).map(r => {
     const cc  = convClass(r.conversion);
+    const cur = _isCurrentCombo(r.leader, r.base_group);
     const bw  = Math.min(100, Math.round((r.inclusion_rate ?? 0) * 100 * 1.5));
-    return `<div class="cbl-row">
-  <div class="cbl-name" title="${r.leader} / ${r.base_group || ''}">${shortName(r.leader)}${r.base_group ? `<div style="font-size:10px;color:var(--text3);font-family:var(--mono);margin-top:1px">${r.base_group}</div>` : ''}</div>
+    return `<div class="cbl-row${cur ? ' current' : ''}">
+  <div class="cbl-name" title="${r.leader} / ${r.base_group || ''}">${shortName(r.leader)}${cur ? '<span class="this-deck-tag">this deck</span>' : ''}${r.base_group ? `<div style="font-size:10px;color:var(--text3);font-family:var(--mono);margin-top:1px">${r.base_group}</div>` : ''}</div>
   <div class="cbl-bar-wrap">
     <div class="cbl-bar-fill ${cc}" style="width:${bw}%"></div>
     <span class="cbl-pill ${cc}">${convArrow(r.conversion)} ${fmtConv(r.conversion)}</span>
@@ -6454,52 +6642,65 @@ function renderAdvancedTab() {
 
   if (!Object.keys(byLeader).length) return '<div class="empty-state">// no copy data available</div>';
 
-  // Total decks per leader = sum of deck_count across all copy config cells
-  const leaderDeckCount = ldr => Object.values(byLeader[ldr] || {})
-    .reduce((s, c) => Math.max(s, c.deck_count ?? 0), 0);
+  // Current leader + base first, then the leader's other bases, then by deck count
+  const _rank = k => {
+    const i = k.indexOf('|||');
+    const ldr = k.slice(0, i), base = k.slice(i + 3);
+    if (_isCurrentCombo(ldr, base)) return 2;
+    return _modalCurrentCombo()?.leader === ldr ? 1 : 0;
+  };
+  const totalOf = k => Object.values(byLeader[k] || {}).reduce((s, c) => s + (c.deck_count || 0), 0);
+  const leaders = Object.keys(byLeader).sort((a, b) => (_rank(b) - _rank(a)) || (totalOf(b) - totalOf(a)));
 
-  // Current leader first, then descending by deck count
-  const leaders = Object.keys(byLeader).sort((a, b) => {
-    const aIsCurrent = a.startsWith(currentLeader + '|||') ? 1 : 0;
-    const bIsCurrent = b.startsWith(currentLeader + '|||') ? 1 : 0;
-    if (aIsCurrent !== bIsCurrent) return bIsCurrent - aIsCurrent;
-    return leaderDeckCount(b) - leaderDeckCount(a);
-  });
-
-  // Percentile selector
+  // Top-cut selector: what counts as a "good finish" for conversion
   const pctHtml = `
 <div class="percentile-selector">
-  <span class="pct-label">Top-cut threshold</span>
+  <span class="pct-label">Good finish =</span>
   ${[
-    [0.5,'Top 50%','Above avg'],
-    [0.25,'Top 25%','Solid'],
-    [0.1,'Top 10%','Strong'],
-    [0.05,'Top 5%','Elite'],
-    [0.01,'Top 1%','Winner'],
+    [null,'Top 8','Default'],
+    [0.5,'Top 50%','of field'],
+    [0.25,'Top 25%','of field'],
+    [0.1,'Top 10%','of field'],
+    [0.05,'Top 5%','of field'],
   ].map(([v, label, sub]) =>
-    `<button class="pct-btn ${modalPct === v ? 'active' : ''}" onclick="setPct(${v})">${label}<br><span style="font-size:9px;opacity:0.6">${sub}</span></button>`
+    `<button class="pct-btn ${modalPct === v ? 'active' : ''}" data-pct="${v}" onclick="setPct(${v})">${label}<br><span style="font-size:9px;opacity:0.6">${sub}</span></button>`
   ).join('')}
 </div>`;
+  const cutLabel = modalPct ? `top ${Math.round(modalPct * 100)}%` : 'top 8';
+  const minBest  = modalMatrixData.min_best || 5;
 
   // Copy matrices
   const matricesHtml = `
 <div class="matrix-section">
   <div class="section-title">Copy Configuration Matrix</div>
-  <p style="font-size:11px;color:var(--text3);margin-bottom:16px">Main deck copies (columns) × Sideboard copies (rows) → T8 conversion</p>
+  <p class="matrix-note">How decks did by copies played — main deck (columns) × sideboard (rows). Each cell is that group's ${cutLabel} rate relative to all decks on the same leader + base: <b>1.00x</b> = average, higher = better. Purple cell = decks without the card. Faded = fewer than ${minBest} decks; "Best" needs at least ${minBest}.</p>
   <div class="matrix-leader-grid">
-    ${leaders.map(ldr => renderMatrixCard(ldr, byLeader[ldr], bestConfig[ldr])).join('')}
+    ${leaders.map(ldr => renderMatrixCard(ldr, byLeader[ldr], bestConfig[ldr], minBest)).join('')}
   </div>
 </div>`;
 
   return pctHtml + matricesHtml;
 }
 
-function setPct(v) {
+async function setPct(v) {
   modalPct = v;
-  renderModalBody();
+  const gen = ++_modalGen;
+  const scroll = document.getElementById('modal-body').scrollTop;
+  document.querySelectorAll('.pct-btn').forEach(b => b.classList.toggle('active', String(b.dataset.pct) === String(v)));
+  document.querySelector('.matrix-leader-grid')?.style.setProperty('opacity', '0.5');
+  try {
+    const matrix = await api(_copyMatrixUrl());
+    if (gen !== _modalGen) return;
+    _setMatrixData(matrix);
+    renderModalBody();
+    document.getElementById('modal-body').scrollTop = scroll;
+  } catch(e) {
+    if (gen !== _modalGen) return;
+    document.getElementById('modal-body').innerHTML = `<div class="empty-state">// ${escHtml(e.message)}</div>`;
+  }
 }
 
-function renderMatrixCard(leaderBase, cells, best) {
+function renderMatrixCard(leaderBase, cells, best, minBest = 5) {
   const sepIdx = leaderBase.indexOf('|||');
   const leader = sepIdx >= 0 ? leaderBase.slice(0, sepIdx) : leaderBase;
   const base   = sepIdx >= 0 ? leaderBase.slice(sepIdx + 3) : '';
@@ -6515,6 +6716,8 @@ function renderMatrixCard(leaderBase, cells, best) {
   maxSb = Math.min(maxSb, 3);
 
   const totalDecks = Object.values(cells).reduce((s, c) => s + c.deck_count, 0);
+  const playing    = totalDecks - (cells['0m_0s']?.deck_count || 0);
+  const isCurrent  = _isCurrentCombo(leader, base);
 
   // Baseline = (0 md, 0 sb) cell — decks that don't play the card
   const baselineKey = '0m_0s';
@@ -6536,8 +6739,10 @@ function renderMatrixCard(leaderBase, cells, best) {
         rowHtml += `<div class="matrix-cell no-data"><span style="color:var(--border2);font-size:10px">—</span></div>`;
       } else {
         const cc  = convClass(cell.conversion);
-        const cls = `matrix-cell${isBest ? ' best-cell' : ''}${isBase ? ' baseline' : ''}`;
-        rowHtml += `<div class="${cls}" title="${md}M + ${sb}SB: ${cell.deck_count} decks">
+        const low = cell.deck_count < minBest;
+        const cls = `matrix-cell${isBest ? ' best-cell' : ''}${isBase ? ' baseline' : ''}${low ? ' low-n' : ''}`;
+        const tip = `${isBase ? 'Without the card' : `${md} main + ${sb} side`}: ${cell.deck_count} decks, ${cell.t8_count ?? 0} good finishes${low ? ' (small sample)' : ''}`;
+        rowHtml += `<div class="${cls}" title="${tip}">
   <div class="mc-val ${cc}">${convArrow(cell.conversion)} ${fmtConv(cell.conversion)}</div>
   <div class="mc-count">${cell.deck_count}${isBase ? '<span style="color:var(--text3);font-size:9px"> ctrl</span>' : ''}</div>
 </div>`;
@@ -6558,12 +6763,12 @@ function renderMatrixCard(leaderBase, cells, best) {
   }).join('')}
 </div>`;
 
-  return `<div class="matrix-card">
+  return `<div class="matrix-card${isCurrent ? ' current' : ''}">
   <div class="matrix-card-header">
     <div>
-      <div class="matrix-card-leader">${shortName(leader)}</div>
+      <div class="matrix-card-leader">${shortName(leader)}${isCurrent ? '<span class="this-deck-tag">this deck</span>' : ''}</div>
       ${base ? `<div class="matrix-card-base">${base}</div>` : ''}
-      <div class="matrix-card-decks">${totalDecks} decks</div>
+      <div class="matrix-card-decks">${totalDecks} decklists · ${playing} play it</div>
     </div>
     ${bestBadge}
   </div>
@@ -6573,7 +6778,7 @@ function renderMatrixCard(leaderBase, cells, best) {
     ${rows}
   </div>
   <div class="matrix-footer">
-    <span>Control (0 copies): <span style="color:var(--purple)">${baseline ? `${fmtConv(baseline.conversion)} · ${baseline.deck_count} decks` : '—'}</span></span>
+    <span>Without it: <span style="color:var(--purple)">${baseline ? `${fmtConv(baseline.conversion)} · ${baseline.deck_count} decks` : 'every list plays it'}</span></span>
     ${best ? `<span>Optimal: ${best.md_copies === 0 && best.sb_copies === 0 ? '0 copies' : `${best.md_copies}M + ${best.sb_copies}SB`} = <span style="color:var(--green)">${fmtConv(best.conversion)}</span></span>` : ''}
   </div>
 </div>`;

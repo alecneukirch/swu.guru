@@ -1199,11 +1199,14 @@ def card_copy_matrix(
     days:      Optional[int] = Query(None),
     ban:       bool          = Query(False),
     decay:     bool          = Query(True),
+    top_pct:   Optional[float] = Query(None, gt=0, le=1, description="Top-cut = top X of each event's field (e.g. 0.25); default top 8"),
+    min_best:  int           = Query(5, ge=1, description="Min decks for a cell to be named best config"),
 ):
     """
     For a single card: the MD-copies × SB-copies conversion matrix,
     broken down per leader + base group. Baselines and the 0/0 control cell
     count only decks with decklists. Counts raw; conversion decay-weighted.
+    "Top cut" is top 8 by default, or the top `top_pct` of each event's field.
     """
     t  = _tnames(format, ban)
     sc = stat_scope(meta_id, days, decay=decay)
@@ -1213,6 +1216,9 @@ def card_copy_matrix(
     _var = "s.leader ~ ' (Vigilance|Heroic)$'"
     _gk  = f"CASE WHEN {_var} THEN '*' ELSE {_bk('s.world', 's.base')} END"
     _gl  = f"CASE WHEN {_var} THEN 'All bases' ELSE {_bg('s.world', 's.base')} END"
+    # Top-cut predicate (inlined: top_pct is a validated float)
+    _cut = (f"s.placement <= GREATEST(1, CEIL(e.player_count * {float(top_pct)!r}))"
+            if top_pct else "s.placement <= 8")
 
     rows = db.fetchall(f"""
         WITH leader_baselines AS (
@@ -1220,9 +1226,9 @@ def card_copy_matrix(
                 s.leader,
                 {_gk} AS base_key,
                 COUNT(*)::INT                                          AS total_decks,
-                COUNT(*) FILTER (WHERE s.placement <= 8)::INT          AS total_t8s,
+                COUNT(*) FILTER (WHERE {_cut})::INT                   AS total_t8s,
                 SUM({w})                                               AS w_total,
-                COALESCE(SUM({w}) FILTER (WHERE s.placement <= 8), 0)  AS w_total_t8
+                COALESCE(SUM({w}) FILTER (WHERE {_cut}), 0)           AS w_total_t8
             FROM {t['standings']} s
             JOIN {t['events']} e ON e.id = s.event_id
             LEFT JOIN base_reference br ON br.name = s.base
@@ -1237,7 +1243,7 @@ def card_copy_matrix(
                 s.leader,
                 {_gk} AS base_key,
                 {_gl} AS base_group,
-                s.placement,
+                ({_cut}) AS is_cut,
                 {w} AS wt,
                 COALESCE(md.quantity, 0) AS md_copies,
                 COALESCE(sb.quantity, 0) AS sb_copies
@@ -1257,9 +1263,9 @@ def card_copy_matrix(
             dc.md_copies,
             dc.sb_copies,
             COUNT(*)::INT                                          AS deck_count,
-            COUNT(*) FILTER (WHERE dc.placement <= 8)::INT         AS t8_count,
+            COUNT(*) FILTER (WHERE dc.is_cut)::INT                AS t8_count,
             SUM(dc.wt)                                             AS w_decks,
-            COALESCE(SUM(dc.wt) FILTER (WHERE dc.placement <= 8), 0) AS w_t8,
+            COALESCE(SUM(dc.wt) FILTER (WHERE dc.is_cut), 0)      AS w_t8,
             lb.total_decks,
             lb.total_t8s,
             lb.w_total,
@@ -1324,9 +1330,12 @@ def card_copy_matrix(
             c.pop("_w_decks", None)
             c.pop("_w_t8", None)
 
-    # Best config: highest conversion across ALL cells (including 0/0)
+    # Best config: highest conversion across ALL cells (including 0/0),
+    # among cells with enough decks to mean something.
     for combo, cells in by_leader.items():
         for cell in cells.values():
+            if cell["deck_count"] < min_best or cell["conversion"] is None:
+                continue
             cur_best = best_config.get(combo)
             if cur_best is None or (cell["conversion"] or 0) > (cur_best["conversion"] or 0):
                 best_config[combo] = {
@@ -1340,6 +1349,8 @@ def card_copy_matrix(
         "card_name":   card_name,
         "by_leader":   by_leader,
         "best_config": best_config,
+        "top_pct":     top_pct,
+        "min_best":    min_best,
     }
 
 
@@ -2120,16 +2131,18 @@ def leader_elo_breakdown(
     w  = sc.w
     base_filter, base_params = _base_group_filter(_parse_base_group(base_group), base_label)
 
+    # Match win rate only counts rows with both wins and losses known: some
+    # standings have wins but NULL losses, which pushed MWR above 100%.
     rows = db.fetchall(f"""
         SELECT
             (FLOOR(pi.hri_rating / %s::float) * %s)::INT          AS elo_bucket,
             COUNT(DISTINCT s.id)::INT                              AS deck_count,
             COUNT(DISTINCT s.id) FILTER (WHERE s.placement <= 8)::INT AS top8_count,
-            SUM(s.match_wins)::INT                                 AS match_wins,
-            (SUM(s.match_wins) + SUM(s.match_losses))::INT         AS match_games,
+            COALESCE(SUM(s.match_wins) FILTER (WHERE s.match_losses IS NOT NULL), 0)::INT AS match_wins,
+            COALESCE(SUM(s.match_wins + s.match_losses), 0)::INT   AS match_games,
             SUM({w})                                               AS w_decks,
             COALESCE(SUM({w}) FILTER (WHERE s.placement <= 8), 0)  AS w_top8,
-            SUM({w} * s.match_wins)                                AS w_mwins,
+            SUM({w} * s.match_wins) FILTER (WHERE s.match_losses IS NOT NULL) AS w_mwins,
             SUM({w} * (s.match_wins + s.match_losses))             AS w_mgames
         FROM {t['standings']} s
         JOIN {t['events']} e ON e.id = s.event_id
@@ -4734,6 +4747,13 @@ def generate_deck(
 
     leader_short     = leader.split(",")[0].strip()
     deck_base_label  = base_label or (base_names[0] if base_names else None)
+    # Variant leaders (Lando "... Heroic"/"... Vigilance") are grouped under the
+    # catch-all 'All bases' label; name the deck after the variant instead.
+    _variant = next((v for v in _DECK_VARIANTS if leader.endswith(' ' + v)), None)
+    if _variant:
+        leader_short = f"{leader_short} ({_variant})"
+        if deck_base_label == 'All bases':
+            deck_base_label = None
 
     return {
         "metadata": {
