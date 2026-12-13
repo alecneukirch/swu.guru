@@ -95,7 +95,6 @@ Hidden/admin pages (not in nav): `decklists`, `leagueLAW`, `leagueHMW`, `confirm
 - **Stat scope + time decay** — every stat endpoint uses `stat_scope()` (meta/day window + PQ+ tier filter, always) and its decay weight `sc.w`: exponential, 30-day half-life (`_DECAY_LAMBDA`), anchored at min(today, meta end − 1 day). Applies inside meta windows too. Convention: displayed counts (decks, matches, T8s) stay raw ints and min-count thresholds use raw counts; rates/shares (meta share, T8 rate, conversion, win rate, inclusion, avg copies, lift) are decay-weighted. `decay=false` gives unweighted rates.
 - **Base groups** — world-aware (`_BG`/`_BK`): a world base counts as e.g. "Aggression Kashyyyk" only when the deck plays that world's cards, else the plain aspect bucket. Leader-page endpoints filter with `_base_group_filter(bases, base_label)`; the frontend's `baseParams()` sends both. Card conversion baselines count only decks with decklists.
 - **Field EV** — Meta Call metric: expected win rate against the current field, weighted by each opponent's meta share. `> 0.5` = positive EV.
-- **Cad Bane ban** — `BAN_LEADER = "Cad Bane, Still Faster than You"`. The `ban=true` query param excludes him from calculations. Toggle in UI.
 - **Event tiers** — PQ, Regional, Major etc. Most stat endpoints default to PQ+ events only.
 
 ---

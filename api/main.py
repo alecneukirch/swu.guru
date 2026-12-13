@@ -46,21 +46,6 @@ app = FastAPI(title="SWU Cards", version="1.0.0")
 # Half-life of 30 days: events from 30d ago count ~50%, 60d ~25%, 120d ~6%.
 _DECAY_LAMBDA = 0.693147 / 30.0  # ln(2) / 30
 
-BAN_LEADER = "Cad Bane, Still Faster than You"
-_BL = BAN_LEADER.replace("'", "''")
-
-def ban_snippets(ban: bool) -> tuple[str, str]:
-    """Returns ("", matches_sql) WHERE fragments for Cad Bane exclusion.
-    Standings filter is handled by the standings_no_bane materialized view via _tnames().
-    """
-    if not ban:
-        return "", ""
-    return (
-        "",  # standings filter handled by standings_no_bane view
-        f"AND p1_leader != '{_BL}' AND p2_leader != '{_BL}'"
-    )
-
-
 PQ_TIERS = ('Planetary Qualifier', 'Sector Qualifier', 'Regional Championship', 'Galactic Championship')
 
 
@@ -171,16 +156,13 @@ def meta_date_filter(meta_id: Optional[str], days: Optional[int] = None,
 
     return "AND " + " AND ".join(parts), params
 
-def _tnames(format: str, ban: bool = False) -> dict:
-    """Return DB table/view names for the standard format."""
+def _tnames(format: str) -> dict:
+    """Return DB table names for the standard format."""
     return {
-        "events":               "events",
-        "standings":            "standings_no_bane" if ban else "standings",
-        "decklist_cards":       "decklist_cards",
-        "matches":              "matches",
-        "mv_leader_stats":      "mv_leader_stats",
-        "mv_card_leader_stats": "mv_card_leader_stats",
-        "mv_card_copy_matrix":  "mv_card_copy_matrix",
+        "events":         "events",
+        "standings":      "standings",
+        "decklist_cards": "decklist_cards",
+        "matches":        "matches",
     }
 
 # ── Deck variant helpers ───────────────────────────────────────────────────────
@@ -335,23 +317,6 @@ def favicon_svg():
 def favicon_ico():
     return FileResponse(str(FRONTEND_DIR / "favicon.svg"), media_type="image/svg+xml")
 
-@app.get("/no-bane", include_in_schema=False)
-def no_bane():
-    content = (FRONTEND_DIR / "index.html").read_text()
-    inject = (
-        "<script>window.__BAN_BANE=true;</script>"
-        "<style>"
-        "#ban-banner{display:block!important}"
-        "</style>"
-    )
-    content = content.replace("</head>", inject + "</head>", 1)
-    return Response(
-        content=content,
-        media_type="text/html",
-        headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
-    )
-
-
 # =============================================================================
 #  HEALTH
 # =============================================================================
@@ -366,14 +331,12 @@ def health():
 # =============================================================================
 
 @app.get("/api/summary")
-def summary(format: str = Query("standard"), meta_id: Optional[str] = Query(None), days: Optional[int] = Query(None), ban: bool = Query(False), min_players: int = Query(0)):
+def summary(format: str = Query("standard"), meta_id: Optional[str] = Query(None), days: Optional[int] = Query(None), min_players: int = Query(0)):
     """Counts for the home stats bar, over the same event scope as the stats
     (meta/day window + PQ+ tier filter)."""
-    t  = _tnames(format, ban)
+    t  = _tnames(format)
     sc = stat_scope(meta_id, days, decay=False)
     ev = stat_scope(meta_id, days, decay=False, alias="ev")
-    ban_s, ban_m = ban_snippets(ban)
-    ban_m_alias = ban_m.replace("p1_leader", "m.p1_leader").replace("p2_leader", "m.p2_leader") if ban else ""
     mp_sql    = f"AND (e.player_count IS NULL OR e.player_count > %s)"  if min_players > 0 else ""
     mp_sql_ev = f"AND (ev.player_count IS NULL OR ev.player_count > %s)" if min_players > 0 else ""
     mp_p = [min_players] if min_players > 0 else []
@@ -389,10 +352,10 @@ def summary(format: str = Query("standard"), meta_id: Optional[str] = Query(None
             MAX(e.date)                                             AS last_event_date,
             (SELECT COUNT(*) FROM {t['matches']} m
              JOIN {t['events']} e ON e.id = m.event_id
-             WHERE 1=1 {sc.sql} {mp_sql} {ban_m_alias})            AS total_matches
+             WHERE 1=1 {sc.sql} {mp_sql})            AS total_matches
         FROM {t['events']} e
         LEFT JOIN {t['standings']} s ON s.event_id = e.id
-        WHERE 1=1 {sc.sql} {ban_s} {mp_sql}
+        WHERE 1=1 {sc.sql} {mp_sql}
     """, ev.params + mp_p + sc.params + mp_p + sc.params + mp_p)
     return row or {}
 
@@ -409,7 +372,7 @@ _karabast_cache: dict = {}      # key: min_matches → {"ts": float, "data": lis
 _LEADERS_TTL = 300              # 5 minutes
 
 
-def _leader_match_rates(t: dict, sc: StatScope, by_base: bool = False, ban_m: str = "") -> dict:
+def _leader_match_rates(t: dict, sc: StatScope, by_base: bool = False) -> dict:
     """Decay-weighted match win rate per leader (or (leader, base) when by_base).
     Returns {key: {match_win_rate (weighted), match_wins, match_games (raw)}}."""
     b1, b2, bk = (", p1_base", ", p2_base", ", base") if by_base else ("", "", "")
@@ -426,7 +389,7 @@ def _leader_match_rates(t: dict, sc: StatScope, by_base: bool = False, ban_m: st
                 COUNT(*)                              AS mg
             FROM {t['matches']}
             WHERE p1_leader IS NOT NULL {'AND p1_base IS NOT NULL' if by_base else ''}
-              AND winner IN ('p1','p2') {ban_m}
+              AND winner IN ('p1','p2')
             GROUP BY event_id, p1_leader{b1}
             UNION ALL
             SELECT event_id, p2_leader{b2},
@@ -434,7 +397,7 @@ def _leader_match_rates(t: dict, sc: StatScope, by_base: bool = False, ban_m: st
                 COUNT(*)
             FROM {t['matches']}
             WHERE p2_leader IS NOT NULL {'AND p2_base IS NOT NULL' if by_base else ''}
-              AND winner IN ('p1','p2') {ban_m}
+              AND winner IN ('p1','p2')
             GROUP BY event_id, p2_leader{b2}
         ) ml
         JOIN {t['events']} e ON e.id = ml.event_id
@@ -445,7 +408,7 @@ def _leader_match_rates(t: dict, sc: StatScope, by_base: bool = False, ban_m: st
 
 
 def _hri_avgs(t: dict, sc: StatScope, group_cols: tuple, t8_only: bool = False,
-              ban_s: str = "", extra_sql: str = "", extra_params: Optional[list] = None) -> list[dict]:
+              extra_sql: str = "", extra_params: Optional[list] = None) -> list[dict]:
     """Decay-weighted average HRI rating of pilots, grouped by group_cols
     (e.g. ("s.leader",) or ("s.leader", "s.base"); () for a global average).
     Each row: group columns + avg_hri_rating + rated_count (raw)."""
@@ -464,7 +427,7 @@ def _hri_avgs(t: dict, sc: StatScope, group_cols: tuple, t8_only: bool = False,
           AND s.placement IS NOT NULL
           AND pi.hri_rating IS NOT NULL
           {'AND s.placement <= 8' if t8_only else ''}
-          {sc.sql} {ban_s} {extra_sql}
+          {sc.sql} {extra_sql}
         {grp}
     """, sc.params + (extra_params or []))
 
@@ -620,7 +583,6 @@ def leaders_by_base(
     format:      str            = Query("standard"),
     days:        Optional[int]  = Query(None),
     decay:       bool           = Query(True),
-    ban:         bool           = Query(False),
     event_level: Optional[str]  = Query(None),
     min_players: int             = Query(0),
 ):
@@ -628,13 +590,12 @@ def leaders_by_base(
     Returns stats for each leader+base-group combo.
     Base groups use aspect/ability classification: plain, splash, force, or rare.
     """
-    _ck = (meta_id, min_decks, or_has_t8, format, days, decay, ban, event_level, min_players)
+    _ck = (meta_id, min_decks, or_has_t8, format, days, decay, event_level, min_players)
     _ce = _by_base_cache.get(_ck)
     if _ce and _time.time() < _ce["ts"] + _LEADERS_TTL:
         return _ce["data"]
 
-    t = _tnames(format, ban)
-    ban_s, ban_m = ban_snippets(ban)
+    t = _tnames(format)
     sc = stat_scope(meta_id, days, event_level, decay)
     if min_players > 0:
         sc = StatScope(sc.sql + " AND (e.player_count IS NULL OR e.player_count > %s)",
@@ -658,7 +619,7 @@ def leaders_by_base(
         LEFT JOIN base_reference br ON br.name = s.base
         WHERE s.leader IS NOT NULL AND s.base IS NOT NULL
           AND s.placement IS NOT NULL
-          {sc.sql} {ban_s}
+          {sc.sql}
         GROUP BY s.leader, s.base, br.label, br.group_key, br.aspect, s.world
         HAVING COUNT(*) >= %s {t8_having}
     """, sc.params + [min_decks])
@@ -666,7 +627,7 @@ def leaders_by_base(
     if not rows:
         return []
 
-    mw_by_lb = _leader_match_rates(t, sc, by_base=True, ban_m=ban_m)
+    mw_by_lb = _leader_match_rates(t, sc, by_base=True)
 
     # Compute meta-wide T8 rate for conversion denominator
     total_w_decks = sum(r['w_decks'] for r in rows)
@@ -675,13 +636,13 @@ def leaders_by_base(
 
     # Avg HRI rating per (leader, base) — weighted into combo groups below
     hri_by_pair    = {(r['leader'], r['base']): r
-                      for r in _hri_avgs(t, sc, ("s.leader", "s.base"), ban_s=ban_s,
+                      for r in _hri_avgs(t, sc, ("s.leader", "s.base"),
                                          extra_sql="AND s.base IS NOT NULL")}
     hri_t8_by_pair = {(r['leader'], r['base']): {'avg_hri_rating_t8': r['avg_hri_rating'],
                                                  't8_rated_count':    r['rated_count']}
-                      for r in _hri_avgs(t, sc, ("s.leader", "s.base"), t8_only=True, ban_s=ban_s,
+                      for r in _hri_avgs(t, sc, ("s.leader", "s.base"), t8_only=True,
                                          extra_sql="AND s.base IS NOT NULL")}
-    global_avg_hri = (_hri_avgs(t, sc, (), ban_s=ban_s) or [{}])[0].get('avg_hri_rating')
+    global_avg_hri = (_hri_avgs(t, sc, ()) or [{}])[0].get('avg_hri_rating')
 
     # Aggregate by leader + base group
     groups: dict = {}
@@ -923,7 +884,6 @@ def leader_cards(
     format:       str             = Query("standard"),
     days:         Optional[int]   = Query(None),
     decay:        bool            = Query(True),
-    ban:          bool            = Query(False),
     event_level:  Optional[str]   = Query(None),
 ):
     """
@@ -932,7 +892,7 @@ def leader_cards(
     group — same aspect/ability/rarity) so they can be filtered together.
     top8_only restricts the deck universe to only decks that made top 8.
     """
-    t  = _tnames(format, ban)
+    t  = _tnames(format)
     sc = stat_scope(meta_id, days, event_level, decay)
     w  = sc.w
     # Base group filter includes the world restriction (e.g. Aggression Kashyyyk
@@ -1114,7 +1074,6 @@ def card_by_leader(
     format:    str           = Query("standard"),
     meta_id:   Optional[str] = Query(None),
     days:      Optional[int] = Query(None),
-    ban:       bool          = Query(False),
     decay:     bool          = Query(True),
 ):
     """
@@ -1123,7 +1082,7 @@ def card_by_leader(
     Baselines count only decks with decklists (the card can only be observed
     in those). Counts are raw; rates are decay-weighted.
     """
-    t  = _tnames(format, ban)
+    t  = _tnames(format)
     sc = stat_scope(meta_id, days, decay=decay)
     w  = sc.w
     _gk = _bk('s.world', 's.base')
@@ -1197,7 +1156,6 @@ def card_copy_matrix(
     format:    str           = Query("standard"),
     meta_id:   Optional[str] = Query(None),
     days:      Optional[int] = Query(None),
-    ban:       bool          = Query(False),
     decay:     bool          = Query(True),
     top_pct:   Optional[float] = Query(None, gt=0, le=1, description="Top-cut = top X of each event's field (e.g. 0.25); default top 8"),
     min_best:  int           = Query(5, ge=1, description="Min decks for a cell to be named best config"),
@@ -1208,7 +1166,7 @@ def card_copy_matrix(
     count only decks with decklists. Counts raw; conversion decay-weighted.
     "Top cut" is top 8 by default, or the top `top_pct` of each event's field.
     """
-    t  = _tnames(format, ban)
+    t  = _tnames(format)
     sc = stat_scope(meta_id, days, decay=decay)
     w  = sc.w
     # Variant leaders (Lando Heroic/Vigilance) already encode their aspect build,
@@ -1433,7 +1391,6 @@ def cards_stats(
     meta_id:   Optional[str] = Query(None),
     days:      Optional[int] = Query(None),
     min_decks: int           = Query(1),
-    ban:       bool          = Query(False),
     decay:     bool          = Query(True),
 ):
     """
@@ -1442,7 +1399,7 @@ def cards_stats(
     Baseline counts only decks with decklists. Counts raw; rates decay-weighted.
     Aspects, traits, keywords are returned for client-side filtering.
     """
-    t  = _tnames(format, ban)
+    t  = _tnames(format)
     sc = stat_scope(meta_id, days, decay=decay)
     w  = sc.w
 
@@ -1699,7 +1656,7 @@ def metas_dropdown(format: str = Query("premiere")):
 #  HEAD-TO-HEAD MATCHUPS
 # =============================================================================
 
-def _matchup_perspective_sql(t: dict, ban_m_a: str, opp_filter: str = "") -> str:
+def _matchup_perspective_sql(t: dict, opp_filter: str = "") -> str:
     """Every decided match seen from {leader}'s side (bind %s = leader twice).
     Columns: event_id, own_sid, opp_sid, opponent, opponent_base, won, lost.
     Mirrors on the same base are excluded."""
@@ -1710,7 +1667,7 @@ def _matchup_perspective_sql(t: dict, ban_m_a: str, opp_filter: str = "") -> str
         FROM {t['matches']} m
         WHERE m.p1_leader = %s AND m.p2_leader IS NOT NULL AND m.p2_base IS NOT NULL
           AND NOT (m.p1_leader = m.p2_leader AND m.p1_base = m.p2_base)
-          AND m.winner IN ('p1', 'p2') {ban_m_a} {opp_filter.replace('$OPP', 'm.p2_leader')}
+          AND m.winner IN ('p1', 'p2') {opp_filter.replace('$OPP', 'm.p2_leader')}
         UNION ALL
         SELECT m.event_id, m.p2_standing_id, m.p1_standing_id,
                m.p1_leader, m.p1_base,
@@ -1718,7 +1675,7 @@ def _matchup_perspective_sql(t: dict, ban_m_a: str, opp_filter: str = "") -> str
         FROM {t['matches']} m
         WHERE m.p2_leader = %s AND m.p1_leader IS NOT NULL AND m.p1_base IS NOT NULL
           AND NOT (m.p1_leader = m.p2_leader AND m.p1_base = m.p2_base)
-          AND m.winner IN ('p1', 'p2') {ban_m_a} {opp_filter.replace('$OPP', 'm.p1_leader')}
+          AND m.winner IN ('p1', 'p2') {opp_filter.replace('$OPP', 'm.p1_leader')}
     """
 
 
@@ -1733,7 +1690,6 @@ def leader_matchups(
     format:      str            = Query("standard"),
     days:        Optional[int]  = Query(None),
     decay:       bool           = Query(True),
-    ban:         bool           = Query(False),
 ):
     """
     Win/loss record for a leader against each opponent leader + base group
@@ -1742,11 +1698,9 @@ def leader_matchups(
     top8_only restricts to matches where at least one player made top 8.
     Counts are raw; win_rate is decay-weighted.
     """
-    t  = _tnames(format, ban)
+    t  = _tnames(format)
     sc = stat_scope(meta_id, days, decay=decay)
     w  = sc.w
-    _, ban_m = ban_snippets(ban)
-    ban_m_a = ban_m.replace("p1_leader", "m.p1_leader").replace("p2_leader", "m.p2_leader")
     base_filter, base_params = _base_group_filter(_parse_base_group(base_group), base_label)
     top8_where = "AND (s.placement <= 8 OR so.placement <= 8)" if top8_only else ""
 
@@ -1759,7 +1713,7 @@ def leader_matchups(
                COUNT(*) FILTER (WHERE p.lost)::INT   AS losses,
                COALESCE(SUM({w}) FILTER (WHERE p.won),  0) AS w_wins,
                COALESCE(SUM({w}) FILTER (WHERE p.lost), 0) AS w_losses
-        FROM ({_matchup_perspective_sql(t, ban_m_a)}) p
+        FROM ({_matchup_perspective_sql(t)}) p
         JOIN {t['events']} e ON e.id = p.event_id
         LEFT JOIN {t['standings']} s  ON s.id  = p.own_sid
         LEFT JOIN {t['standings']} so ON so.id = p.opp_sid
@@ -1827,18 +1781,15 @@ def leader_matchup_cards(
     format:         str             = Query("standard"),
     days:           Optional[int]   = Query(None),
     decay:          bool            = Query(True),
-    ban:            bool            = Query(False),
 ):
     """
     Cards that over/underperform for {leader} vs {opponent}+base group.
     win_rate per card vs baseline_win_rate; sorted by delta DESC.
     Counts raw; win rates decay-weighted.
     """
-    t  = _tnames(format, ban)
+    t  = _tnames(format)
     sc = stat_scope(meta_id, days, decay=decay)
     w  = sc.w
-    _, ban_m = ban_snippets(ban)
-    ban_m_a = ban_m.replace("p1_leader", "m.p1_leader").replace("p2_leader", "m.p2_leader")
     own_filter, own_params = _base_group_filter(_parse_base_group(base_group), base_label)
     opp_filter, opp_params = _base_group_filter(_parse_base_group(opponent_bases),
                                                 opponent_base_label, alias="so")
@@ -1847,7 +1798,7 @@ def leader_matchup_cards(
     rows = db.fetchall(f"""
         WITH matchup_games AS (
             SELECT p.own_sid AS standing_id, p.won, {w} AS wt
-            FROM ({_matchup_perspective_sql(t, ban_m_a, "AND $OPP = %s")}) p
+            FROM ({_matchup_perspective_sql(t, "AND $OPP = %s")}) p
             JOIN {t['events']} e ON e.id = p.event_id
             LEFT JOIN {t['standings']} s  ON s.id  = p.own_sid
             LEFT JOIN {t['standings']} so ON so.id = p.opp_sid
@@ -2028,23 +1979,20 @@ def leader_weaknesses(
     sort:        str           = Query("count"),  # "count" | "delta"
     days:       Optional[int] = Query(None),
     decay:      bool          = Query(True),
-    ban:        bool          = Query(False),
 ):
     """
     Cards with the highest win rates when played against this leader+base group,
     regardless of the opponent deck/leader they're played in.
     Counts raw; win rates decay-weighted.
     """
-    t  = _tnames(format, ban)
+    t  = _tnames(format)
     sc = stat_scope(meta_id, days, decay=decay)
-    _, ban_m = ban_snippets(ban)
-    ban_m_a = ban_m.replace("p1_leader", "m.p1_leader").replace("p2_leader", "m.p2_leader")
     base_filter, base_params = _base_group_filter(_parse_base_group(base_group), base_label)
 
     rows = db.fetchall(f"""
         WITH games AS (
             SELECT p.opp_sid AS standing_id, p.lost AS won, {sc.w} AS wt
-            FROM ({_matchup_perspective_sql(t, ban_m_a, "AND $OPP <> %s")}) p
+            FROM ({_matchup_perspective_sql(t, "AND $OPP <> %s")}) p
             JOIN {t['events']} e ON e.id = p.event_id
             LEFT JOIN {t['standings']} s ON s.id = p.own_sid
             WHERE 1=1 {sc.sql} {base_filter}
@@ -2071,17 +2019,14 @@ def leader_mirror_breakers(
     sort:        str           = Query("count"),  # "count" | "delta"
     days:        Optional[int] = Query(None),
     decay:       bool          = Query(True),
-    ban:         bool          = Query(False),
 ):
     """
     Cards with the highest win rates when played in the mirror matchup
     (both players running the same leader). The baseline is always ~50%.
     Counts raw; win rates decay-weighted.
     """
-    t  = _tnames(format, ban)
+    t  = _tnames(format)
     sc = stat_scope(meta_id, days, decay=decay)
-    _, ban_m = ban_snippets(ban)
-    ban_m_a = ban_m.replace("p1_leader", "m.p1_leader").replace("p2_leader", "m.p2_leader")
     base_filter, base_params = _base_group_filter(_parse_base_group(base_group), base_label)
 
     rows = db.fetchall(f"""
@@ -2089,12 +2034,12 @@ def leader_mirror_breakers(
             SELECT m.event_id, m.p1_standing_id AS standing_id, (m.winner = 'p1') AS won
             FROM {t['matches']} m
             WHERE m.p1_leader = %s AND m.p2_leader = %s
-              AND m.winner IN ('p1', 'p2') {ban_m_a}
+              AND m.winner IN ('p1', 'p2')
             UNION ALL
             SELECT m.event_id, m.p2_standing_id, (m.winner = 'p2')
             FROM {t['matches']} m
             WHERE m.p1_leader = %s AND m.p2_leader = %s
-              AND m.winner IN ('p1', 'p2') {ban_m_a}
+              AND m.winner IN ('p1', 'p2')
         ),
         games AS (
             SELECT sd.standing_id, sd.won, {sc.w} AS wt
@@ -2176,7 +2121,7 @@ def leader_elo_breakdown(
 #  LEADER+BASE MATCHUP MATRIX
 # =============================================================================
 
-def _combo_groups(t: dict, sc: StatScope, ban_s: str, min_decks: int, limit: int) -> list[dict]:
+def _combo_groups(t: dict, sc: StatScope, min_decks: int, limit: int) -> list[dict]:
     """Leader + world-aware base-group combos, as in the leader grid.
     Each: leader, base_group, base_key, base_aspect, bases, decks (raw), w_decks.
     Variant leaders (Lando Heroic/Vigilance) are one combo with base_key '*'."""
@@ -2193,7 +2138,7 @@ def _combo_groups(t: dict, sc: StatScope, ban_s: str, min_decks: int, limit: int
         WHERE s.leader IS NOT NULL AND s.leader != ''
           AND s.base   IS NOT NULL AND s.base   != ''
           AND s.placement IS NOT NULL
-          {sc.sql} {ban_s}
+          {sc.sql}
         GROUP BY s.leader, s.base, br.label, br.group_key, br.aspect, s.world
     """, sc.params)
     groups: dict = {}
@@ -2214,7 +2159,7 @@ def _combo_groups(t: dict, sc: StatScope, ban_s: str, min_decks: int, limit: int
     return combos[:limit]
 
 
-def _combo_matches(t: dict, sc: StatScope, ban_m_a: str, leaders: list[str],
+def _combo_matches(t: dict, sc: StatScope, leaders: list[str],
                    extra_join: str = "", extra_select: str = "", extra_where: str = "") -> list[dict]:
     """Decided non-mirror-leader matches between the given leaders, each tagged
     with both players' world-aware combo keys (p1_key / p2_key) and decay weight wt."""
@@ -2235,7 +2180,7 @@ def _combo_matches(t: dict, sc: StatScope, ban_m_a: str, leaders: list[str],
         WHERE m.winner IN ('p1', 'p2')
           AND m.p1_leader IN ({ph}) AND m.p2_leader IN ({ph})
           AND m.p1_leader != m.p2_leader
-          {sc.sql} {ban_m_a} {extra_where}
+          {sc.sql} {extra_where}
     """, leaders + leaders + sc.params)
 
     def key(leader, bk, base):
@@ -2260,7 +2205,6 @@ def matchup_matrix_by_base(
     format:      str            = Query("standard"),
     days:        Optional[int]  = Query(None),
     decay:       bool           = Query(True),
-    ban:         bool           = Query(False),
 ):
     """
     Win-rate matrix of top leader + base-group combos vs each other
@@ -2269,12 +2213,10 @@ def matchup_matrix_by_base(
     win_rate > 0.5 means the row deck wins more than 50%% vs that column.
     Counts (wins/matches/decks) raw; wr decay-weighted.
     """
-    t  = _tnames(format, ban)
+    t  = _tnames(format)
     sc = stat_scope(meta_id, days, decay=decay)
-    ban_s, ban_m = ban_snippets(ban)
-    ban_m_a = ban_m.replace("p1_leader", "m.p1_leader").replace("p2_leader", "m.p2_leader")
 
-    combos = _combo_groups(t, sc, ban_s, min_decks, top_n)
+    combos = _combo_groups(t, sc, min_decks, top_n)
     if not combos:
         return {"combos": [], "matrix": []}
 
@@ -2289,7 +2231,7 @@ def matchup_matrix_by_base(
             LEFT JOIN player_identities pi2e ON pi2e.id = pm2e.identity_id"""
         extra_select = ", pi1e.hri_rating AS p1_elo, pi2e.hri_rating AS p2_elo"
 
-    matches = _combo_matches(t, sc, ban_m_a, list({c["leader"] for c in combos}),
+    matches = _combo_matches(t, sc, list({c["leader"] for c in combos}),
                              extra_join, extra_select, extra_where)
 
     # Accumulate W/L per ordered combo pair.
@@ -2371,7 +2313,6 @@ def meta_call(
     format:        str            = Query("standard"),
     days:          Optional[int]  = Query(None),
     decay:         bool           = Query(True),
-    ban:           bool           = Query(False),
     min_players:   int            = Query(0, description="Only events with more than this many players"),
 ):
     """
@@ -2380,20 +2321,18 @@ def meta_call(
     field_ev > 0.5 = positive expectation vs the field.
     Counts raw; shares and win rates decay-weighted.
     """
-    _ck = (meta_id, min_decks, min_matches, min_opponents, qualify_top_n, top_n, format, days, decay, ban, min_players)
+    _ck = (meta_id, min_decks, min_matches, min_opponents, qualify_top_n, top_n, format, days, decay, min_players)
     _ce = _meta_call_cache.get(_ck)
     if _ce and _time.time() < _ce["ts"] + _LEADERS_TTL:
         return _ce["data"]
 
-    t  = _tnames(format, ban)
+    t  = _tnames(format)
     sc = stat_scope(meta_id, days, decay=decay)
     if min_players > 0:
         sc = StatScope(sc.sql + " AND (e.player_count IS NULL OR e.player_count > %s)",
                        sc.params + [min_players], sc.w)
-    ban_s, ban_m = ban_snippets(ban)
-    ban_m_a = ban_m.replace("p1_leader", "m.p1_leader").replace("p2_leader", "m.p2_leader")
 
-    combos = _combo_groups(t, sc, ban_s, min_decks, top_n)
+    combos = _combo_groups(t, sc, min_decks, top_n)
     total_w = sum(c["w_decks"] for c in combos)
     total_decks = sum(c["decks"] for c in combos)
     if not combos or not total_w:
@@ -2415,7 +2354,7 @@ def meta_call(
     """, all_leader_names)
     leader_aspect_map = {r["full_name"]: r["aspect"] for r in leader_info}
 
-    matches = _combo_matches(t, sc, ban_m_a, list({c["leader"] for c in combos}))
+    matches = _combo_matches(t, sc, list({c["leader"] for c in combos}))
     pair_stats: dict = defaultdict(lambda: {"wins": 0, "matches": 0, "w_wins": 0.0, "w_matches": 0.0})
     for m in matches:
         p1_key, p2_key, wt = m["p1_key"], m["p2_key"], m["wt"]

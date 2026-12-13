@@ -3267,11 +3267,6 @@ select.sl-input { cursor: pointer; }
 </head>
 <body>
 
-<!-- BAN BANNER (hidden by default; shown on /no-bane via injected CSS) -->
-<div id="ban-banner" style="display:none;background:#7c2d12;color:#fef2f2;text-align:center;padding:6px 12px;font-size:0.85rem;font-weight:600;letter-spacing:0.02em;">
-  Cad Bane excluded — simulated post-ban meta
-</div>
-
 <!-- NAV -->
 <nav id="nav">
   <div class="nav-logo" role="button" tabindex="0" onclick="goHome();loadHome();" onkeydown="if(event.key==='Enter'||event.key===' '){goHome();loadHome();}" aria-label="Go to home" style="cursor:pointer">SWU<span>//</span>GURU</div>
@@ -4125,9 +4120,6 @@ let modalMatrixData = {};
 
 // ── API ─────────────────────────────────────────────────────────────────────
 async function api(path, opts) {
-  if (window.__BAN_BANE) {
-    path = path + (path.includes('?') ? '&' : '?') + 'ban=1';
-  }
   const r = await fetch(API + path, opts || {});
   if (!r.ok) throw new Error(r.status + ' ' + path);
   return r.json();
