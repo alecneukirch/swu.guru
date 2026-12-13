@@ -114,7 +114,7 @@ In-process dict caches on most hot endpoints (5-min TTL = `_LEADERS_TTL = 300`).
 | Mon 2:17am | `scraper.validate` (fix placements, fill decklists, flag drift) |
 | Tue–Thu 2am | `scraper.melee --days 90` (keep upcoming events fresh) |
 | Mon 1pm | `scraper.hri --weekly` (after weekend window closes) |
-| Every 45s | `scraper.swuforge_battlelog` (3-min cycle of sleep offsets + `flock -n`; cron is per-minute) |
+| Every minute | `scraper.swuforge_battlelog` (`flock -n` skips overlapping polls) |
 
 ---
 

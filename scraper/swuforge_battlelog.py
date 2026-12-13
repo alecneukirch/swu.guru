@@ -9,7 +9,7 @@ Env:
   DISCORD_BATTLELOG_USER_ID  optional; Discord user id to @mention on cookie expiry
 
 Usage:
-  python -m scraper.swuforge_battlelog              # poll (cron, every 45s)
+  python -m scraper.swuforge_battlelog              # poll (cron, every minute)
   python -m scraper.swuforge_battlelog --no-notify  # store only, no Discord
 
 The first run (empty table) backfills the full history without posting.
