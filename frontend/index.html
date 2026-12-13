@@ -4054,6 +4054,13 @@ async function api(path, opts) {
 function metaParam() {
   return currentMeta ? '&meta_id=' + encodeURIComponent(currentMeta) : '';
 }
+// Leader-page base group filter: base names + the grid's group label. The label
+// disambiguates world groups (e.g. "Aggression Kashyyyk" vs plain "Aggression").
+function baseParams() {
+  if (!currentLeaderBase) return '';
+  return '&base_group=' + encodeURIComponent(currentLeaderBase)
+    + (currentLeaderBaseGroup ? '&base_label=' + encodeURIComponent(currentLeaderBaseGroup) : '');
+}
 
 async function loadMetas() {
   try {
@@ -4754,7 +4761,7 @@ async function renderLeaderHero(name) {
   hero.innerHTML = '<div style="padding:24px;color:var(--text3);font-family:var(--mono)">loading…</div>';
   try {
     let statsUrl = '/api/leader/' + encodeURIComponent(name) + '/stats?format=' + currentFormat + metaParam();
-    if (currentLeaderBase) statsUrl += '&base_group=' + encodeURIComponent(currentLeaderBase);
+    statsUrl += baseParams();
     const stats = await api(statsUrl);
     const asp  = aspect(name);
     const cc   = convClass(stats.conversion);
@@ -4862,8 +4869,7 @@ async function openGenerateDeck() {
 
   try {
     let url = '/api/leader/' + encodeURIComponent(currentLeader) + '/generate-deck?format=' + currentFormat + metaParam();
-    if (currentLeaderBase)      url += '&base_group=' + encodeURIComponent(currentLeaderBase);
-    if (currentLeaderBaseGroup) url += '&base_label=' + encodeURIComponent(currentLeaderBaseGroup);
+    url += baseParams();
     const cutoff = cutoffSel ? cutoffSel.value : '';
     if (cutoff) url += '&placement_cutoff=' + cutoff;
     const data = await api(url);
@@ -4915,7 +4921,7 @@ async function loadLeaderCards() {
   document.getElementById('leader-cards-tbody').innerHTML = '<div class="loading" style="padding:24px;grid-column:1/-1">loading…</div>';
   try {
     let url = '/api/leader/' + encodeURIComponent(currentLeader) + '/cards?format=' + currentFormat + metaParam();
-    if (currentLeaderBase)         url += '&base_group=' + encodeURIComponent(currentLeaderBase);
+    url += baseParams();
     if (_eloFilterBucket !== null) url += '&elo_bucket=' + _eloFilterBucket;
     leaderData = await api(url) || [];
     filterCards();
@@ -5175,7 +5181,7 @@ async function loadLeaderMatchups() {
   if (!currentLeader) return;
   grid.innerHTML = '<div class="loading" style="grid-column:1/-1;padding:24px">loading…</div>';
   let url = '/api/leader/' + encodeURIComponent(currentLeader) + '/matchups?format=' + currentFormat + metaParam();
-  if (currentLeaderBase) url += '&base_group=' + encodeURIComponent(currentLeaderBase);
+  url += baseParams();
   try {
     const data = await api(url);
     if (gen !== _matchupGen) return;
@@ -5282,8 +5288,9 @@ async function openMatchupDetail(matchup) {
   let url = '/api/leader/' + encodeURIComponent(currentLeader) + '/matchup-cards'
     + '?opponent=' + encodeURIComponent(matchup.opponent)
     + '&opponent_bases=' + encodeURIComponent((matchup.bases || []).join('|'))
+    + (matchup.opponent_base_group ? '&opponent_base_label=' + encodeURIComponent(matchup.opponent_base_group) : '')
     + '&format=' + currentFormat + metaParam();
-  if (currentLeaderBase) url += '&base_group=' + encodeURIComponent(currentLeaderBase);
+  url += baseParams();
 
   try {
     const data = await api(url);
@@ -5371,7 +5378,7 @@ async function loadLeaderWeaknesses() {
   const minMatches = parseInt(document.getElementById('wk-min-matches').value) || 20;
   let url = '/api/leader/' + encodeURIComponent(currentLeader)
     + '/weaknesses?min_matches=' + minMatches + '&sort=' + weaknessSort + '&format=' + currentFormat + metaParam() + '&limit=60';
-  if (currentLeaderBase) url += '&base_group=' + encodeURIComponent(currentLeaderBase);
+  url += baseParams();
   try {
     weaknessesData = await api(url);
     renderWeaknesses();
@@ -5454,7 +5461,7 @@ async function loadLeaderMirror() {
   const minMatches = parseInt(document.getElementById('mr-min-matches').value) || 5;
   let url = '/api/leader/' + encodeURIComponent(currentLeader)
     + '/mirror-breakers?min_matches=' + minMatches + '&sort=delta&format=' + currentFormat + metaParam() + '&limit=500';
-  if (currentLeaderBase) url += '&base_group=' + encodeURIComponent(currentLeaderBase);
+  url += baseParams();
   try {
     mirrorData = await api(url);
     renderMirror();
@@ -5531,8 +5538,9 @@ async function loadLeaderSynergy() {
   const minCo   = Math.max(1, parseInt(document.getElementById('syn-min-co')?.value  || 5));
   const minLift = Math.max(1.0, parseFloat(document.getElementById('syn-min-lift')?.value || 1.1));
   let url = '/api/leader/' + encodeURIComponent(currentLeader)
-    + '/synergy?min_co=' + minCo + '&min_lift=' + minLift + '&limit=30';
-  if (currentLeaderBase) url += '&base_group=' + encodeURIComponent(currentLeaderBase);
+    + '/synergy?min_co=' + minCo + '&min_lift=' + minLift + '&limit=30'
+    + '&format=' + currentFormat + metaParam();
+  url += baseParams();
   try {
     const rows = await api(url);
     if (gen !== _synergyGen) return;
@@ -5594,7 +5602,7 @@ async function loadLeaderElo() {
 
   let url = '/api/leader/' + encodeURIComponent(currentLeader)
     + '/elo-breakdown?format=' + currentFormat + metaParam();
-  if (currentLeaderBase) url += '&base_group=' + encodeURIComponent(currentLeaderBase);
+  url += baseParams();
 
   try {
     const rows = await api(url);

@@ -22,7 +22,7 @@ import traceback
 from collections import defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Optional
+from typing import NamedTuple, Optional
 
 
 import httpx
@@ -73,6 +73,59 @@ def decay_weight(event_alias: str = "e") -> str:
 
 
 PQ_TIERS = ('Planetary Qualifier', 'Sector Qualifier', 'Regional Championship', 'Galactic Championship')
+
+
+class StatScope(NamedTuple):
+    """Event scope + time-decay weight shared by every stat endpoint.
+
+    sql    — "AND …" fragment on the events alias: not in the future, inside the
+             meta/day window (if any), and the event tier filter (PQ+ default).
+    params — bind params for sql.
+    w      — SQL weight expression per row (exponential decay, 30-day half-life)
+             or "1.0" when decay is off.
+
+    Decay is anchored at the window's end: min(today, meta end_date − 1 day), so a
+    closed meta keeps sensible weights (its last weekend ≈ 1.0) rather than
+    shrinking toward zero. Convention: displayed counts (decks, matches) stay raw;
+    rates and shares (meta share, T8 rate, conversion, win rate, inclusion) use w.
+    """
+    sql: str
+    params: list
+    w: str
+
+
+def stat_scope(meta_id: Optional[str] = None, days: Optional[int] = None,
+               event_level: Optional[str] = None, decay: bool = True,
+               alias: str = "e") -> StatScope:
+    import datetime as _dt
+    parts, params = [f"{alias}.date <= CURRENT_DATE"], []
+    anchor: Optional[_dt.date] = None
+    if days:
+        parts.append(f"{alias}.date >= CURRENT_DATE - %s * INTERVAL '1 day'")
+        params.append(int(days))
+    if meta_id:
+        row = db.fetchone("SELECT start_date, end_date FROM metas WHERE id = %s", (meta_id,))
+        if not row:
+            parts.append(f"{alias}.set_code = %s")
+            params.append(meta_id.split("-")[0])
+        else:
+            if row.get("start_date"):
+                parts.append(f"{alias}.date >= %s")
+                params.append(row["start_date"])
+            if row.get("end_date"):
+                parts.append(f"{alias}.date < %s")
+                params.append(row["end_date"])
+                anchor = min(_dt.date.today(), row["end_date"] - _dt.timedelta(days=1))
+    tsql, tparams = tier_filter_sql(event_level)
+    parts.append(tsql[4:].replace("e.", f"{alias}."))
+    params.extend(tparams)
+    if decay:
+        anchor_sql = f"DATE '{anchor.isoformat()}'" if anchor else "CURRENT_DATE"
+        w = (f"EXP(-{_DECAY_LAMBDA:.6f} * "
+             f"GREATEST(({anchor_sql} - {alias}.date)::FLOAT, 0))")
+    else:
+        w = "1.0::FLOAT"
+    return StatScope("AND " + " AND ".join(parts), params, w)
 
 def tier_filter_sql(event_level: Optional[str] = None) -> tuple[str, list]:
     """SQL fragment + params to filter events by tier.
@@ -203,6 +256,54 @@ def _world_filter_for_bases(base_names: list[str]) -> tuple[str, list]:
         return "AND LOWER(s.world) = %s", [worlds.pop()]
     return "AND s.world IS NULL", []
 
+
+def _parse_base_group(base_group: Optional[str]) -> list[str]:
+    return [b.strip() for b in base_group.split('|') if b.strip()] if base_group else []
+
+
+def _base_group_filter(base_names: list[str], base_label: Optional[str] = None,
+                       alias: str = "s") -> tuple[str, list]:
+    """Base-group restriction on a standings alias: base in the group AND the
+    deck falls in the same world-aware bucket the leader grid shows.
+
+    With base_label (the grid's group label, e.g. "Aggression Kashyyyk" vs
+    "Aggression"), match the grid's _BG expression exactly — this is the only
+    unambiguous form, since a world base played without its world cards lands
+    in the plain bucket with the same base list. Without a label, fall back to
+    inferring the world from the base names. ('', []) when no group."""
+    if not base_names:
+        return "", []
+    if base_label and base_label != "All bases":
+        # Resolve the label per base in Python (mirrors _BG), so the SQL is a
+        # plain OR of (base, world-condition) pairs rather than a correlated subquery.
+        refs = {r["name"]: r for r in db.fetchall(
+            "SELECT name, label, group_key, aspect FROM base_reference WHERE name = ANY(%s::text[])",
+            [base_names])}
+        clauses, params = [], []
+        for b in base_names:
+            r = refs.get(b)
+            m = _WORLD_GK.match((r or {}).get("group_key") or "")
+            if m:
+                world = m.group(1)
+                if (r.get("label") or r.get("group_key") or b) == base_label:
+                    clauses.append(f"({alias}.base = %s AND LOWER({alias}.world) = %s)")
+                    params += [b, world]
+                elif (r.get("aspect") or b) == base_label:
+                    clauses.append(f"({alias}.base = %s AND LOWER(COALESCE({alias}.world, '')) <> %s)")
+                    params += [b, world]
+            elif ((r or {}).get("label") or (r or {}).get("group_key") or b) == base_label:
+                clauses.append(f"{alias}.base = %s")
+                params.append(b)
+        if not clauses:
+            return "AND FALSE", []
+        return "AND (" + " OR ".join(clauses) + ")", params
+    if base_label == "All bases":
+        return f"AND {alias}.base = ANY(%s::text[])", [base_names]
+    wsql, wparams = _world_filter_for_bases(base_names)
+    if alias != "s":
+        wsql = wsql.replace("s.world", f"{alias}.world")
+    return f"AND {alias}.base = ANY(%s::text[]) {wsql}", [base_names, *wparams]
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -277,49 +378,33 @@ def health():
 
 @app.get("/api/summary")
 def summary(format: str = Query("standard"), meta_id: Optional[str] = Query(None), days: Optional[int] = Query(None), ban: bool = Query(False), min_players: int = Query(0)):
-    t = _tnames(format, ban)
-    date_sql, date_params = meta_date_filter(meta_id, days)
+    """Counts for the home stats bar, over the same event scope as the stats
+    (meta/day window + PQ+ tier filter)."""
+    t  = _tnames(format, ban)
+    sc = stat_scope(meta_id, days, decay=False)
+    ev = stat_scope(meta_id, days, decay=False, alias="ev")
     ban_s, ban_m = ban_snippets(ban)
     ban_m_alias = ban_m.replace("p1_leader", "m.p1_leader").replace("p2_leader", "m.p2_leader") if ban else ""
     mp_sql    = f"AND (e.player_count IS NULL OR e.player_count > %s)"  if min_players > 0 else ""
     mp_sql_ev = f"AND (ev.player_count IS NULL OR ev.player_count > %s)" if min_players > 0 else ""
     mp_p = [min_players] if min_players > 0 else []
 
-    if date_sql:
-        date_sql_ev = date_sql.replace("e.date", "ev.date").replace("e.event_level", "ev.event_level")
-        row = db.fetchone(f"""
-            SELECT
-                (SELECT COUNT(*) FROM {t['events']} ev
-                 WHERE 1=1 {date_sql_ev} {mp_sql_ev})                 AS total_events,
-                COUNT(DISTINCT s.id)                                    AS total_standings,
-                COUNT(DISTINCT s.leader) FILTER (WHERE s.leader IS NOT NULL)
-                                                                        AS unique_leaders,
-                COUNT(DISTINCT s.id) FILTER (WHERE s.has_decklist)     AS decklists_with_cards,
-                MAX(e.date)                                             AS last_event_date,
-                (SELECT COUNT(*) FROM {t['matches']} m
-                 JOIN {t['events']} e ON e.id = m.event_id
-                 WHERE 1=1 {date_sql} {mp_sql} {ban_m_alias})         AS total_matches
-            FROM {t['events']} e
-            LEFT JOIN {t['standings']} s ON s.event_id = e.id
-            WHERE 1=1 {date_sql} AND e.date <= CURRENT_DATE {ban_s} {mp_sql}
-        """, date_params + mp_p + date_params + mp_p + date_params + mp_p)
-    else:
-        ban_m_raw = f"AND m.p1_leader != '{_BL}' AND m.p2_leader != '{_BL}'" if ban else ""
-        row = db.fetchone(f"""
-            SELECT
-                (SELECT COUNT(*) FROM {t['events']} WHERE date <= CURRENT_DATE)
-                                                                       AS total_events,
-                (SELECT COUNT(*) FROM {t['standings']})
-                                                                       AS total_standings,
-                (SELECT COUNT(DISTINCT leader) FROM {t['standings']} WHERE leader IS NOT NULL)
-                                                                       AS unique_leaders,
-                (SELECT COUNT(*) FROM {t['standings']} WHERE has_decklist)
-                                                                       AS decklists_with_cards,
-                (SELECT MAX(date) FROM {t['events']} WHERE date <= CURRENT_DATE)
-                                                                       AS last_event_date,
-                (SELECT COUNT(*) FROM {t['matches']} m WHERE 1=1 {ban_m_raw})
-                                                                       AS total_matches
-        """)
+    row = db.fetchone(f"""
+        SELECT
+            (SELECT COUNT(*) FROM {t['events']} ev
+             WHERE 1=1 {ev.sql} {mp_sql_ev})                       AS total_events,
+            COUNT(DISTINCT s.id)                                    AS total_standings,
+            COUNT(DISTINCT s.leader) FILTER (WHERE s.leader IS NOT NULL)
+                                                                    AS unique_leaders,
+            COUNT(DISTINCT s.id) FILTER (WHERE s.has_decklist)     AS decklists_with_cards,
+            MAX(e.date)                                             AS last_event_date,
+            (SELECT COUNT(*) FROM {t['matches']} m
+             JOIN {t['events']} e ON e.id = m.event_id
+             WHERE 1=1 {sc.sql} {mp_sql} {ban_m_alias})            AS total_matches
+        FROM {t['events']} e
+        LEFT JOIN {t['standings']} s ON s.event_id = e.id
+        WHERE 1=1 {sc.sql} {ban_s} {mp_sql}
+    """, ev.params + mp_p + sc.params + mp_p + sc.params + mp_p)
     return row or {}
 
 
@@ -333,6 +418,66 @@ _by_base_cache: dict = {}       # key: param tuple → {"ts": float, "data": lis
 _players_cache: dict = {}       # key: param tuple → {"ts": float, "data": dict}
 _karabast_cache: dict = {}      # key: min_matches → {"ts": float, "data": list}
 _LEADERS_TTL = 300              # 5 minutes
+
+
+def _leader_match_rates(t: dict, sc: StatScope, by_base: bool = False, ban_m: str = "") -> dict:
+    """Decay-weighted match win rate per leader (or (leader, base) when by_base).
+    Returns {key: {match_win_rate (weighted), match_wins, match_games (raw)}}."""
+    b1, b2, bk = (", p1_base", ", p2_base", ", base") if by_base else ("", "", "")
+    rows = db.fetchall(f"""
+        SELECT leader{bk},
+            SUM({sc.w} * mw)::FLOAT / NULLIF(SUM({sc.w} * mg), 0) AS match_win_rate,
+            SUM({sc.w} * mw)::FLOAT AS w_wins,
+            SUM({sc.w} * mg)::FLOAT AS w_games,
+            SUM(mw)::INT AS match_wins,
+            SUM(mg)::INT AS match_games
+        FROM (
+            SELECT event_id, p1_leader AS leader{b1 and ', p1_base AS base'},
+                COUNT(*) FILTER (WHERE winner = 'p1') AS mw,
+                COUNT(*)                              AS mg
+            FROM {t['matches']}
+            WHERE p1_leader IS NOT NULL {'AND p1_base IS NOT NULL' if by_base else ''}
+              AND winner IN ('p1','p2') {ban_m}
+            GROUP BY event_id, p1_leader{b1}
+            UNION ALL
+            SELECT event_id, p2_leader{b2},
+                COUNT(*) FILTER (WHERE winner = 'p2'),
+                COUNT(*)
+            FROM {t['matches']}
+            WHERE p2_leader IS NOT NULL {'AND p2_base IS NOT NULL' if by_base else ''}
+              AND winner IN ('p1','p2') {ban_m}
+            GROUP BY event_id, p2_leader{b2}
+        ) ml
+        JOIN {t['events']} e ON e.id = ml.event_id
+        WHERE 1=1 {sc.sql}
+        GROUP BY leader{bk}
+    """, sc.params)
+    return {((r['leader'], r['base']) if by_base else r['leader']): r for r in rows}
+
+
+def _hri_avgs(t: dict, sc: StatScope, group_cols: tuple, t8_only: bool = False,
+              ban_s: str = "", extra_sql: str = "", extra_params: Optional[list] = None) -> list[dict]:
+    """Decay-weighted average HRI rating of pilots, grouped by group_cols
+    (e.g. ("s.leader",) or ("s.leader", "s.base"); () for a global average).
+    Each row: group columns + avg_hri_rating + rated_count (raw)."""
+    sel = "".join(f"{c}, " for c in group_cols)
+    grp = ("GROUP BY " + ", ".join(group_cols)) if group_cols else ""
+    return db.fetchall(f"""
+        SELECT {sel}
+            ROUND(SUM({sc.w} * pi.hri_rating) / NULLIF(SUM({sc.w}), 0))::INT AS avg_hri_rating,
+            COUNT(*)::INT AS rated_count
+        FROM {t['standings']} s
+        JOIN {t['events']} e ON e.id = s.event_id
+        JOIN player_id_map m ON m.melee_player_id = s.melee_player_id
+            AND m.status != 'rejected'
+        JOIN player_identities pi ON pi.id = m.identity_id
+        WHERE s.leader IS NOT NULL
+          AND s.placement IS NOT NULL
+          AND pi.hri_rating IS NOT NULL
+          {'AND s.placement <= 8' if t8_only else ''}
+          {sc.sql} {ban_s} {extra_sql}
+        {grp}
+    """, sc.params + (extra_params or []))
 
 @app.get("/api/leaders")
 def leaders(
@@ -355,246 +500,68 @@ def leaders(
     if _ce and _time.time() < _ce["ts"] + _LEADERS_TTL:
         return _ce["data"]
 
-    t = _tnames(format)
-    date_sql, date_params = meta_date_filter(meta_id, days, event_level)
-    tier_sql, tier_params = tier_filter_sql(event_level)
+    t  = _tnames(format)
+    sc = stat_scope(meta_id, days, event_level, decay)
+    w  = sc.w
 
-    t8_having_raw = (
-        "OR COUNT(DISTINCT s.id) FILTER "
-        "(WHERE s.placement <= 8) >= 1"
-    ) if or_has_t8 else ""
-    t8_having_mv = "OR SUM(top8_count) >= 1" if or_has_t8 else ""
+    t8_having = "OR COUNT(*) FILTER (WHERE s.placement <= 8) >= 1" if or_has_t8 else ""
 
-    # When meta filtering is active we need to recompute from raw standings
-    # rather than the materialized view (which doesn't have event dates).
-    if date_sql:
-        rows = db.fetchall(f"""
-            SELECT
-                s.leader                                                AS leader,
-                COUNT(DISTINCT s.id)::INT                               AS total_decks,
-                COUNT(DISTINCT s.id) FILTER (
-                    WHERE s.placement <= 8
-                )::INT                                                  AS top8_count,
-                COUNT(DISTINCT s.id) FILTER (
-                    WHERE s.placement = 1
-                )::INT                                                  AS wins
-            FROM {t['standings']} s
-            JOIN {t['events']} e ON e.id = s.event_id
-            WHERE s.leader IS NOT NULL
-              AND s.placement IS NOT NULL
-              {date_sql}
-            GROUP BY s.leader
-            HAVING COUNT(DISTINCT s.id) >= %s {t8_having_raw}
-            ORDER BY COUNT(DISTINCT s.id) DESC
-        """, date_params + [min_decks])
-        mw_rows = db.fetchall(f"""
-            SELECT leader,
-                SUM(mw)::FLOAT / NULLIF(SUM(mg), 0) AS match_win_rate,
-                SUM(mg)::INT                          AS match_games
-            FROM (
-                SELECT event_id, p1_leader AS leader,
-                    COUNT(*) FILTER (WHERE winner='p1')              AS mw,
-                    COUNT(*) FILTER (WHERE winner IN ('p1','p2'))    AS mg
-                FROM {t['matches']} WHERE p1_leader IS NOT NULL AND winner IN ('p1','p2')
-                GROUP BY event_id, p1_leader
-                UNION ALL
-                SELECT event_id, p2_leader,
-                    COUNT(*) FILTER (WHERE winner='p2'),
-                    COUNT(*) FILTER (WHERE winner IN ('p1','p2'))
-                FROM {t['matches']} WHERE p2_leader IS NOT NULL AND winner IN ('p1','p2')
-                GROUP BY event_id, p2_leader
-            ) ml
-            JOIN {t['events']} e ON e.id = ml.event_id
-            WHERE 1=1 {date_sql}
-            GROUP BY leader
-        """, date_params)
-        mw_by_leader = {r['leader']: r for r in mw_rows}
-        rows = [
-            {**r,
-             'match_win_rate': mw_by_leader.get(r['leader'], {}).get('match_win_rate'),
-             'match_games':    mw_by_leader.get(r['leader'], {}).get('match_games', 0)}
-            for r in rows
-        ]
-    elif decay:
-        # Full dataset with exponential time-decay (half-life 30 days)
-        w = decay_weight()
-        t8_having_decay = (
-            f"OR SUM({w}) FILTER "
-            f"(WHERE s.placement <= 8) >= 0.5"
-        ) if or_has_t8 else ""
-        rows = db.fetchall(f"""
-            SELECT
-                s.leader,
-                SUM({w})                                                    AS total_decks,
-                COALESCE(SUM({w}) FILTER (
-                    WHERE s.placement <= 8
-                ), 0)                                                       AS top8_count,
-                COALESCE(SUM({w}) FILTER (WHERE s.placement = 1), 0)       AS wins
-            FROM {t['standings']} s
-            JOIN {t['events']} e ON e.id = s.event_id
-            WHERE s.leader IS NOT NULL
-              AND s.placement IS NOT NULL
-              AND e.date <= CURRENT_DATE
-              {tier_sql}
-            GROUP BY s.leader
-            HAVING SUM({w}) >= %s {t8_having_decay}
-            ORDER BY SUM({w}) DESC
-        """, tier_params + [min_decks])
-        # Match win rates — separate query to avoid standings×matches cross-join
-        mw_rows = db.fetchall(f"""
-            SELECT leader,
-                SUM({w} * mw)::FLOAT / NULLIF(SUM({w} * mg), 0) AS match_win_rate,
-                ROUND(SUM({w} * mg))::INT                        AS match_games
-            FROM (
-                SELECT event_id, p1_leader AS leader,
-                    SUM(CASE WHEN winner='p1' THEN 1 ELSE 0 END) AS mw,
-                    COUNT(*) AS mg
-                FROM {t['matches']} WHERE p1_leader IS NOT NULL AND winner IN ('p1','p2')
-                GROUP BY event_id, p1_leader
-                UNION ALL
-                SELECT event_id, p2_leader,
-                    SUM(CASE WHEN winner='p2' THEN 1 ELSE 0 END),
-                    COUNT(*)
-                FROM {t['matches']} WHERE p2_leader IS NOT NULL AND winner IN ('p1','p2')
-                GROUP BY event_id, p2_leader
-            ) ml
-            JOIN {t['events']} e ON e.id = ml.event_id
-            WHERE e.date <= CURRENT_DATE
-              {tier_sql}
-            GROUP BY leader
-        """, tier_params)
-        mw_by_leader = {r['leader']: r for r in mw_rows}
-        rows = [
-            {**r,
-             'match_win_rate': mw_by_leader.get(r['leader'], {}).get('match_win_rate'),
-             'match_games':    mw_by_leader.get(r['leader'], {}).get('match_games', 0)}
-            for r in rows
-        ]
-    else:
-        # Full dataset, no decay — materialized view (fast path)
-        rows = db.fetchall(f"""
-            SELECT
-                v.leader,
-                v.total_decks,
-                v.top8_count,
-                v.wins,
-                ROUND(ms.match_wins::numeric / NULLIF(ms.match_games, 0), 4) AS match_win_rate,
-                COALESCE(ms.match_games, 0)::INT AS match_games
-            FROM (
-                SELECT leader,
-                       SUM(total_decks)::INT AS total_decks,
-                       SUM(top8_count)::INT  AS top8_count,
-                       SUM(wins)::INT        AS wins
-                FROM {t['mv_leader_stats']}
-                GROUP BY leader
-                HAVING SUM(total_decks) >= %s {t8_having_mv}
-            ) v
-            LEFT JOIN (
-                SELECT leader,
-                       SUM(mw)::INT AS match_wins,
-                       SUM(mg)::INT AS match_games
-                FROM (
-                    SELECT p1_leader AS leader,
-                           COUNT(*) FILTER (WHERE winner = 'p1') AS mw,
-                           COUNT(*) FILTER (WHERE winner IN ('p1','p2')) AS mg
-                    FROM {t['matches']} WHERE p1_leader IS NOT NULL AND winner IS NOT NULL
-                    GROUP BY p1_leader
-                    UNION ALL
-                    SELECT p2_leader,
-                           COUNT(*) FILTER (WHERE winner = 'p2'),
-                           COUNT(*) FILTER (WHERE winner IN ('p1','p2'))
-                    FROM {t['matches']} WHERE p2_leader IS NOT NULL AND winner IS NOT NULL
-                    GROUP BY p2_leader
-                ) t2 GROUP BY leader
-            ) ms ON ms.leader = v.leader
-            ORDER BY v.total_decks DESC
-        """, [min_decks])
+    rows = db.fetchall(f"""
+        SELECT
+            s.leader,
+            COUNT(*)::INT                                          AS total_decks,
+            COUNT(*) FILTER (WHERE s.placement <= 8)::INT          AS top8_count,
+            COUNT(*) FILTER (WHERE s.placement = 1)::INT           AS wins,
+            SUM({w})                                               AS w_decks,
+            COALESCE(SUM({w}) FILTER (WHERE s.placement <= 8), 0)  AS w_top8
+        FROM {t['standings']} s
+        JOIN {t['events']} e ON e.id = s.event_id
+        WHERE s.leader IS NOT NULL
+          AND s.placement IS NOT NULL
+          {sc.sql}
+        GROUP BY s.leader
+        HAVING COUNT(*) >= %s {t8_having}
+    """, sc.params + [min_decks])
+
+    mw_by_leader = _leader_match_rates(t, sc)
+    for r in rows:
+        mw = mw_by_leader.get(r['leader'], {})
+        r['match_win_rate'] = mw.get('match_win_rate')
+        r['match_games']    = mw.get('match_games', 0)
 
     if not rows:
         return []
 
-    total_all_decks = sum(r["total_decks"] for r in rows)
-    total_all_t8s   = sum(r["top8_count"]  for r in rows)
-    meta_t8_rate    = (total_all_t8s / total_all_decks) if total_all_decks else 0
+    total_w_decks = sum(r["w_decks"] for r in rows)
+    total_w_t8s   = sum(r["w_top8"]  for r in rows)
+    meta_t8_rate  = (total_w_t8s / total_w_decks) if total_w_decks else 0
 
-    # Percentile conversions — always from raw standings so both paths get them
+    # Percentile conversions (decay-weighted)
+    def _pct(frac: float) -> str:
+        return (f"ROUND((SUM({w}) FILTER (WHERE s.placement <= "
+                f"GREATEST(CEIL(e.player_count::numeric * {frac})::INT, 1))"
+                f" / NULLIF(SUM({w}), 0) / {frac})::numeric, 3)")
     pct_rows = db.fetchall(f"""
         SELECT
             s.leader,
-            ROUND(COUNT(DISTINCT s.id) FILTER (
-                WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.50)::INT, 1)
-            )::numeric / NULLIF(COUNT(DISTINCT s.id), 0) / 0.50, 3) AS t50_conv,
-            ROUND(COUNT(DISTINCT s.id) FILTER (
-                WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.25)::INT, 1)
-            )::numeric / NULLIF(COUNT(DISTINCT s.id), 0) / 0.25, 3) AS t25_conv,
-            ROUND(COUNT(DISTINCT s.id) FILTER (
-                WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.10)::INT, 1)
-            )::numeric / NULLIF(COUNT(DISTINCT s.id), 0) / 0.10, 3) AS t10_conv,
-            ROUND(COUNT(DISTINCT s.id) FILTER (
-                WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.01)::INT, 1)
-            )::numeric / NULLIF(COUNT(DISTINCT s.id), 0) / 0.01, 3) AS t1_conv
+            {_pct(0.50)} AS t50_conv,
+            {_pct(0.25)} AS t25_conv,
+            {_pct(0.10)} AS t10_conv,
+            {_pct(0.01)} AS t1_conv
         FROM {t['standings']} s
         JOIN {t['events']} e ON e.id = s.event_id
         WHERE s.leader IS NOT NULL
           AND s.placement IS NOT NULL
-          {date_sql}
+          {sc.sql}
         GROUP BY s.leader
-        HAVING COUNT(DISTINCT s.id) >= %s {t8_having_raw}
-    """, date_params + [min_decks])
+    """, sc.params)
     pct_by_leader = {r['leader']: r for r in pct_rows}
 
-    # Average HRI Premier rating of players who piloted each leader
-    hri_rows = db.fetchall(f"""
-        SELECT
-            s.leader,
-            ROUND(AVG(pi.hri_rating))::INT AS avg_hri_rating
-        FROM {t['standings']} s
-        JOIN {t['events']} e ON e.id = s.event_id
-        JOIN player_id_map m ON m.melee_player_id = s.melee_player_id
-            AND m.status != 'rejected'
-        JOIN player_identities pi ON pi.id = m.identity_id
-        WHERE s.leader IS NOT NULL
-          AND s.placement IS NOT NULL
-          AND pi.hri_rating IS NOT NULL
-          {date_sql}
-        GROUP BY s.leader
-    """, date_params)
-    hri_by_leader = {r['leader']: r['avg_hri_rating'] for r in hri_rows}
-
-    # Avg HRI rating of T8 pilots only — basis for skill floor badge
-    hri_t8_rows = db.fetchall(f"""
-        SELECT
-            s.leader,
-            ROUND(AVG(pi.hri_rating))::INT AS avg_hri_rating_t8,
-            COUNT(pi.hri_rating)           AS t8_rated_count
-        FROM {t['standings']} s
-        JOIN {t['events']} e ON e.id = s.event_id
-        JOIN player_id_map m ON m.melee_player_id = s.melee_player_id
-            AND m.status != 'rejected'
-        JOIN player_identities pi ON pi.id = m.identity_id
-        WHERE s.leader IS NOT NULL
-          AND s.placement IS NOT NULL
-          AND pi.hri_rating IS NOT NULL
-          AND s.placement <= 8
-          {date_sql}
-        GROUP BY s.leader
-    """, date_params)
-    hri_t8_by_leader = {r['leader']: r for r in hri_t8_rows}
-
-    # Global avg HRI across all pilots (leader-selection-agnostic baseline)
-    global_hri_row = db.fetchone(f"""
-        SELECT ROUND(AVG(pi.hri_rating))::INT AS global_avg_hri
-        FROM {t['standings']} s
-        JOIN {t['events']} e ON e.id = s.event_id
-        JOIN player_id_map m ON m.melee_player_id = s.melee_player_id
-            AND m.status != 'rejected'
-        JOIN player_identities pi ON pi.id = m.identity_id
-        WHERE s.leader IS NOT NULL
-          AND s.placement IS NOT NULL
-          AND pi.hri_rating IS NOT NULL
-          {date_sql}
-    """, date_params)
-    global_avg_hri = global_hri_row['global_avg_hri'] if global_hri_row else None
+    hri_by_leader    = {r['leader']: r['avg_hri_rating'] for r in _hri_avgs(t, sc, ("s.leader",))}
+    hri_t8_by_leader = {r['leader']: {'avg_hri_rating_t8': r['avg_hri_rating'],
+                                      't8_rated_count':    r['rated_count']}
+                        for r in _hri_avgs(t, sc, ("s.leader",), t8_only=True)}
+    global_avg_hri   = (_hri_avgs(t, sc, ()) or [{}])[0].get('avg_hri_rating')
 
     # Percentile thresholds on delta (leader T8 avg − global all-pilots avg)
     # Normalizes out the bias from good players clustering into popular leaders
@@ -611,7 +578,9 @@ def leaders(
 
     result = []
     for r in rows:
-        t8_rate = r["top8_count"] / r["total_decks"] if r["total_decks"] else 0
+        w_decks = r.pop("w_decks")
+        w_top8  = r.pop("w_top8")
+        t8_rate = w_top8 / w_decks if w_decks else 0
         conversion = round(t8_rate / meta_t8_rate, 3) if meta_t8_rate else None
         pct = pct_by_leader.get(r['leader'], {})
 
@@ -632,7 +601,7 @@ def leaders(
 
         result.append({
             **r,
-            "meta_share":        round(r["total_decks"] / total_all_decks, 4) if total_all_decks else 0,
+            "meta_share":        round(w_decks / total_w_decks, 4) if total_w_decks else 0,
             "t8_rate":           round(t8_rate, 4),
             "conversion":        conversion,
             "t50_conv":          float(pct['t50_conv']) if pct.get('t50_conv') is not None else None,
@@ -645,7 +614,7 @@ def leaders(
             "skill_badge":       skill_badge,
         })
 
-    result.sort(key=lambda x: x["total_decks"], reverse=True)
+    result.sort(key=lambda x: x["meta_share"], reverse=True)
     _leaders_cache[_ck] = {"ts": _time.time(), "data": result}
     return result
 
@@ -676,234 +645,54 @@ def leaders_by_base(
         return _ce["data"]
 
     t = _tnames(format, ban)
-    date_sql, date_params = meta_date_filter(meta_id, days, event_level)
-    tier_sql, tier_params = tier_filter_sql(event_level)
     ban_s, ban_m = ban_snippets(ban)
-    mp_sql = f"AND (e.player_count IS NULL OR e.player_count > %s)" if min_players > 0 else ""
-    mp_p   = [min_players] if min_players > 0 else []
+    sc = stat_scope(meta_id, days, event_level, decay)
+    if min_players > 0:
+        sc = StatScope(sc.sql + " AND (e.player_count IS NULL OR e.player_count > %s)",
+                       sc.params + [min_players], sc.w)
+    w = sc.w
 
-    t8_having_raw = (
-        "OR COUNT(DISTINCT s.id) FILTER "
-        "(WHERE s.placement <= 8) >= 1"
-    ) if or_has_t8 else ""
-    t8_having_mv = "OR SUM(top8_count) >= 1" if or_has_t8 else ""
+    t8_having = "OR COUNT(*) FILTER (WHERE s.placement <= 8) >= 1" if or_has_t8 else ""
 
-    if date_sql:
-        rows = db.fetchall(f"""
-            SELECT s.leader, s.base,
-                   {_bg('s.world','s.base')} AS base_group,
-                   {_bk('s.world','s.base')} AS base_key,
-                   br.aspect     AS base_aspect,
-                   COUNT(DISTINCT s.id)::INT AS total_decks,
-                   COUNT(DISTINCT s.id) FILTER (
-                       WHERE s.placement <= 8
-                   )::INT AS top8_count,
-                   COUNT(DISTINCT s.id) FILTER (WHERE s.placement = 1)::INT AS wins,
-                   COALESCE(MAX(ms.match_wins),  0)::INT AS match_wins,
-                   COALESCE(MAX(ms.match_games), 0)::INT AS match_games
-            FROM {t['standings']} s
-            JOIN {t['events']} e ON e.id = s.event_id
-            LEFT JOIN base_reference br ON br.name = s.base
-            LEFT JOIN (
-                SELECT leader, base,
-                       SUM(mw)::INT AS match_wins,
-                       SUM(mg)::INT AS match_games
-                FROM (
-                    SELECT p1_leader AS leader, p1_base AS base,
-                           COUNT(*) FILTER (WHERE winner = 'p1') AS mw,
-                           COUNT(*) FILTER (WHERE winner IN ('p1','p2')) AS mg
-                    FROM {t['matches']}
-                    WHERE p1_leader IS NOT NULL AND p1_base IS NOT NULL AND winner IS NOT NULL
-                    {ban_m}
-                    GROUP BY p1_leader, p1_base
-                    UNION ALL
-                    SELECT p2_leader, p2_base,
-                           COUNT(*) FILTER (WHERE winner = 'p2'),
-                           COUNT(*) FILTER (WHERE winner IN ('p1','p2'))
-                    FROM {t['matches']}
-                    WHERE p2_leader IS NOT NULL AND p2_base IS NOT NULL AND winner IS NOT NULL
-                    {ban_m}
-                    GROUP BY p2_leader, p2_base
-                ) t2 GROUP BY leader, base
-            ) ms ON ms.leader = s.leader AND ms.base = s.base
-            WHERE s.leader IS NOT NULL AND s.base IS NOT NULL
-              AND s.placement IS NOT NULL
-              {date_sql} {ban_s} {mp_sql}
-            GROUP BY s.leader, s.base, br.label, br.group_key, br.aspect, s.world
-            HAVING COUNT(DISTINCT s.id) >= %s {t8_having_raw}
-        """, date_params + mp_p + [min_decks])
-    elif decay or ban:
-        # Full dataset with exponential time-decay (half-life 30 days).
-        # Also used when ban=True: MV has stale pre-computed top8_count, so bypass it.
-        w = decay_weight()
-        t8_having_decay = (
-            f"OR SUM({w}) FILTER "
-            f"(WHERE s.placement <= 8) >= 0.5"
-        ) if or_has_t8 else ""
-        rows = db.fetchall(f"""
-            SELECT
-                s.leader,
-                s.base,
-                {_bg('s.world','s.base')} AS base_group,
-                {_bk('s.world','s.base')} AS base_key,
-                br.aspect     AS base_aspect,
-                SUM({w})                                                    AS total_decks,
-                COALESCE(SUM({w}) FILTER (
-                    WHERE s.placement <= 8
-                ), 0)                                                       AS top8_count,
-                COALESCE(SUM({w}) FILTER (WHERE s.placement = 1), 0)       AS wins
-            FROM {t['standings']} s
-            JOIN {t['events']} e ON e.id = s.event_id
-            LEFT JOIN base_reference br ON br.name = s.base
-            WHERE s.leader IS NOT NULL AND s.base IS NOT NULL
-              AND s.placement IS NOT NULL
-              AND e.date <= CURRENT_DATE
-              {tier_sql}
-              {ban_s}
-            GROUP BY s.leader, s.base, br.label, br.group_key, br.aspect, s.world
-            HAVING SUM({w}) >= %s {t8_having_decay}
-        """, tier_params + [min_decks])
-        # Match win rates by leader+base — separate query
-        mw_rows = db.fetchall(f"""
-            SELECT leader, base,
-                SUM({w} * mw)::FLOAT / NULLIF(SUM({w} * mg), 0) AS match_win_rate,
-                ROUND(SUM({w} * mg))::INT                        AS match_games
-            FROM (
-                SELECT event_id, p1_leader AS leader, p1_base AS base,
-                    SUM(CASE WHEN winner='p1' THEN 1 ELSE 0 END) AS mw,
-                    COUNT(*) AS mg
-                FROM {t['matches']} WHERE p1_leader IS NOT NULL AND p1_base IS NOT NULL AND winner IN ('p1','p2')
-                {ban_m}
-                GROUP BY event_id, p1_leader, p1_base
-                UNION ALL
-                SELECT event_id, p2_leader, p2_base,
-                    SUM(CASE WHEN winner='p2' THEN 1 ELSE 0 END),
-                    COUNT(*)
-                FROM {t['matches']} WHERE p2_leader IS NOT NULL AND p2_base IS NOT NULL AND winner IN ('p1','p2')
-                {ban_m}
-                GROUP BY event_id, p2_leader, p2_base
-            ) ml
-            JOIN {t['events']} e ON e.id = ml.event_id
-            WHERE e.date <= CURRENT_DATE
-              {tier_sql}
-            GROUP BY leader, base
-        """, tier_params)
-        mw_by_lb = {(r['leader'], r['base']): r for r in mw_rows}
-        rows = [
-            {**r,
-             'match_wins':  (mw_by_lb.get((r['leader'], r['base']), {}).get('match_win_rate') or 0)
-                            * (mw_by_lb.get((r['leader'], r['base']), {}).get('match_games') or 0),
-             'match_games': mw_by_lb.get((r['leader'], r['base']), {}).get('match_games', 0)}
-            for r in rows
-        ]
-    else:
-        # Full dataset, no decay — materialized view (fast path)
-        rows = db.fetchall(f"""
-            SELECT v.leader, v.base,
-                   {_bg('v.world','v.base')} AS base_group,
-                   {_bk('v.world','v.base')} AS base_key,
-                   br.aspect     AS base_aspect,
-                   v.total_decks, v.top8_count, v.wins,
-                   COALESCE(ms.match_wins,  0)::INT AS match_wins,
-                   COALESCE(ms.match_games, 0)::INT AS match_games
-            FROM (
-                SELECT leader, base, world,
-                       SUM(total_decks)::INT AS total_decks,
-                       SUM(top8_count)::INT  AS top8_count,
-                       SUM(wins)::INT        AS wins
-                FROM {t['mv_leader_stats']}
-                WHERE leader IS NOT NULL AND base IS NOT NULL
-                GROUP BY leader, base, world
-                HAVING SUM(total_decks) >= %s {t8_having_mv}
-            ) v
-            LEFT JOIN base_reference br ON br.name = v.base
-            LEFT JOIN (
-                SELECT leader, base,
-                       SUM(mw)::INT AS match_wins,
-                       SUM(mg)::INT AS match_games
-                FROM (
-                    SELECT p1_leader AS leader, p1_base AS base,
-                           COUNT(*) FILTER (WHERE winner = 'p1') AS mw,
-                           COUNT(*) FILTER (WHERE winner IN ('p1','p2')) AS mg
-                    FROM {t['matches']}
-                    WHERE p1_leader IS NOT NULL AND p1_base IS NOT NULL AND winner IS NOT NULL
-                    {ban_m}
-                    GROUP BY p1_leader, p1_base
-                    UNION ALL
-                    SELECT p2_leader, p2_base,
-                           COUNT(*) FILTER (WHERE winner = 'p2'),
-                           COUNT(*) FILTER (WHERE winner IN ('p1','p2'))
-                    FROM {t['matches']}
-                    WHERE p2_leader IS NOT NULL AND p2_base IS NOT NULL AND winner IS NOT NULL
-                    {ban_m}
-                    GROUP BY p2_leader, p2_base
-                ) t2 GROUP BY leader, base
-            ) ms ON ms.leader = v.leader AND ms.base = v.base
-        """, [min_decks])
+    rows = db.fetchall(f"""
+        SELECT s.leader, s.base,
+               {_bg('s.world','s.base')} AS base_group,
+               {_bk('s.world','s.base')} AS base_key,
+               br.aspect     AS base_aspect,
+               COUNT(*)::INT                                          AS total_decks,
+               COUNT(*) FILTER (WHERE s.placement <= 8)::INT          AS top8_count,
+               COUNT(*) FILTER (WHERE s.placement = 1)::INT           AS wins,
+               SUM({w})                                               AS w_decks,
+               COALESCE(SUM({w}) FILTER (WHERE s.placement <= 8), 0)  AS w_top8
+        FROM {t['standings']} s
+        JOIN {t['events']} e ON e.id = s.event_id
+        LEFT JOIN base_reference br ON br.name = s.base
+        WHERE s.leader IS NOT NULL AND s.base IS NOT NULL
+          AND s.placement IS NOT NULL
+          {sc.sql} {ban_s}
+        GROUP BY s.leader, s.base, br.label, br.group_key, br.aspect, s.world
+        HAVING COUNT(*) >= %s {t8_having}
+    """, sc.params + [min_decks])
 
     if not rows:
         return []
 
+    mw_by_lb = _leader_match_rates(t, sc, by_base=True, ban_m=ban_m)
+
     # Compute meta-wide T8 rate for conversion denominator
-    total_all_decks = sum(r['total_decks'] for r in rows)
-    total_all_t8s   = sum(r['top8_count']  for r in rows)
-    meta_t8_rate    = (total_all_t8s / total_all_decks) if total_all_decks else 0
+    total_w_decks = sum(r['w_decks'] for r in rows)
+    total_w_t8s   = sum(r['w_top8']  for r in rows)
+    meta_t8_rate  = (total_w_t8s / total_w_decks) if total_w_decks else 0
 
-    # Avg HRI Premier rating per (leader, base) — weighted into combo groups below
-    hri_rows = db.fetchall(f"""
-        SELECT
-            s.leader,
-            s.base,
-            ROUND(AVG(pi.hri_rating))::INT AS avg_hri_rating,
-            COUNT(pi.hri_rating)           AS rated_count
-        FROM {t['standings']} s
-        JOIN {t['events']} e ON e.id = s.event_id
-        JOIN player_id_map m ON m.melee_player_id = s.melee_player_id
-            AND m.status != 'rejected'
-        JOIN player_identities pi ON pi.id = m.identity_id
-        WHERE s.leader IS NOT NULL AND s.base IS NOT NULL
-          AND s.placement IS NOT NULL
-          AND pi.hri_rating IS NOT NULL
-          {date_sql} {ban_s}
-        GROUP BY s.leader, s.base
-    """, date_params)
-    hri_by_pair = {(r['leader'], r['base']): r for r in hri_rows}
-
-    # Avg HRI rating of T8 pilots per (leader, base) — basis for skill floor badge
-    hri_t8_rows = db.fetchall(f"""
-        SELECT
-            s.leader,
-            s.base,
-            ROUND(AVG(pi.hri_rating))::INT AS avg_hri_rating_t8,
-            COUNT(pi.hri_rating)           AS t8_rated_count
-        FROM {t['standings']} s
-        JOIN {t['events']} e ON e.id = s.event_id
-        JOIN player_id_map m ON m.melee_player_id = s.melee_player_id
-            AND m.status != 'rejected'
-        JOIN player_identities pi ON pi.id = m.identity_id
-        WHERE s.leader IS NOT NULL AND s.base IS NOT NULL
-          AND s.placement IS NOT NULL
-          AND pi.hri_rating IS NOT NULL
-          AND s.placement <= 8
-          {date_sql} {ban_s}
-        GROUP BY s.leader, s.base
-    """, date_params)
-    hri_t8_by_pair = {(r['leader'], r['base']): r for r in hri_t8_rows}
-
-    # Global avg HRI across all pilots (leader-selection-agnostic baseline)
-    global_hri_row = db.fetchone(f"""
-        SELECT ROUND(AVG(pi.hri_rating))::INT AS global_avg_hri
-        FROM {t['standings']} s
-        JOIN {t['events']} e ON e.id = s.event_id
-        JOIN player_id_map m ON m.melee_player_id = s.melee_player_id
-            AND m.status != 'rejected'
-        JOIN player_identities pi ON pi.id = m.identity_id
-        WHERE s.leader IS NOT NULL
-          AND s.placement IS NOT NULL
-          AND pi.hri_rating IS NOT NULL
-          {date_sql} {ban_s}
-    """, date_params)
-    global_avg_hri = global_hri_row['global_avg_hri'] if global_hri_row else None
+    # Avg HRI rating per (leader, base) — weighted into combo groups below
+    hri_by_pair    = {(r['leader'], r['base']): r
+                      for r in _hri_avgs(t, sc, ("s.leader", "s.base"), ban_s=ban_s,
+                                         extra_sql="AND s.base IS NOT NULL")}
+    hri_t8_by_pair = {(r['leader'], r['base']): {'avg_hri_rating_t8': r['avg_hri_rating'],
+                                                 't8_rated_count':    r['rated_count']}
+                      for r in _hri_avgs(t, sc, ("s.leader", "s.base"), t8_only=True, ban_s=ban_s,
+                                         extra_sql="AND s.base IS NOT NULL")}
+    global_avg_hri = (_hri_avgs(t, sc, (), ban_s=ban_s) or [{}])[0].get('avg_hri_rating')
 
     # Aggregate by leader + base group
     groups: dict = {}
@@ -926,7 +715,10 @@ def leaders_by_base(
                 'total_decks':      0,
                 'top8_count':       0,
                 'wins':             0,
-                '_match_wins':      0,
+                '_w_decks':         0.0,
+                '_w_top8':          0.0,
+                '_w_mwins':         0.0,
+                '_w_mgames':        0.0,
                 '_match_games':     0,
                 '_hri_sum':         0,
                 '_hri_count':       0,
@@ -937,8 +729,12 @@ def leaders_by_base(
         groups[combo_key]['total_decks']  += r['total_decks']
         groups[combo_key]['top8_count']   += r['top8_count']
         groups[combo_key]['wins']         += r['wins']
-        groups[combo_key]['_match_wins']  += r.get('match_wins')  or 0
-        groups[combo_key]['_match_games'] += r.get('match_games') or 0
+        groups[combo_key]['_w_decks']     += r['w_decks']
+        groups[combo_key]['_w_top8']      += r['w_top8']
+        mw = mw_by_lb.get((r['leader'], r['base']), {})
+        groups[combo_key]['_w_mwins']     += mw.get('w_wins')  or 0
+        groups[combo_key]['_w_mgames']    += mw.get('w_games') or 0
+        groups[combo_key]['_match_games'] += mw.get('match_games') or 0
         if r['base'] not in groups[combo_key]['bases']:
             groups[combo_key]['bases'].append(r['base'])
         hri = hri_by_pair.get((r['leader'], r['base']))
@@ -964,7 +760,7 @@ def leaders_by_base(
 
     result = []
     for g in groups.values():
-        t8_rate = g['top8_count'] / g['total_decks'] if g['total_decks'] else 0
+        t8_rate = g['_w_top8'] / g['_w_decks'] if g['_w_decks'] else 0
         conversion = round(t8_rate / meta_t8_rate, 3) if meta_t8_rate else None
         avg_hri    = round(g['_hri_sum']    / g['_hri_count'])    if g['_hri_count']    else None
         avg_hri_t8 = round(g['_hri_t8_sum'] / g['_hri_t8_count']) if g['_hri_t8_count'] else None
@@ -980,10 +776,10 @@ def leaders_by_base(
             skill_badge = None
         result.append({
             **{k: v for k, v in g.items() if not k.startswith('_')},
-            'meta_share':        round(g['total_decks'] / total_all_decks, 4) if total_all_decks else 0,
+            'meta_share':        round(g['_w_decks'] / total_w_decks, 4) if total_w_decks else 0,
             't8_rate':           round(t8_rate, 4),
             'conversion':        conversion,
-            'match_win_rate':    round(g['_match_wins'] / g['_match_games'], 4) if g['_match_games'] else None,
+            'match_win_rate':    round(g['_w_mwins'] / g['_w_mgames'], 4) if g['_w_mgames'] else None,
             'match_games':       g['_match_games'],
             'avg_hri_rating':    avg_hri,
             'avg_hri_rating_t8': avg_hri_t8,
@@ -991,7 +787,7 @@ def leaders_by_base(
             'skill_badge':       skill_badge,
         })
 
-    result.sort(key=lambda x: x['total_decks'], reverse=True)
+    result.sort(key=lambda x: x['meta_share'], reverse=True)
     _by_base_cache[_ck] = {"ts": _time.time(), "data": result}
     return result
 
@@ -1013,39 +809,22 @@ def leader_base_groups(
     Used by the frontend to resolve a base_group display label → raw base names
     when routing from a URL that only carries base_group.
     """
-    t = _tnames(format)
-    date_sql, date_params = meta_date_filter(meta_id, days, event_level)
-    tier_sql, tier_params = tier_filter_sql(event_level)
+    t  = _tnames(format)
+    sc = stat_scope(meta_id, days, event_level, decay=False)
 
-    if date_sql:
-        rows = db.fetchall(f"""
-            SELECT s.base,
-                   {_bg('s.world','s.base')} AS base_group,
-                   br.aspect AS base_aspect
-            FROM {t['standings']} s
-            JOIN {t['events']} e ON e.id = s.event_id
-            LEFT JOIN base_reference br ON br.name = s.base
-            WHERE s.leader = %s
-              AND s.base IS NOT NULL
-              AND s.placement IS NOT NULL
-              {date_sql}
-            GROUP BY s.base, br.label, br.group_key, br.aspect, s.world
-        """, [leader] + date_params)
-    else:
-        rows = db.fetchall(f"""
-            SELECT s.base,
-                   {_bg('s.world','s.base')} AS base_group,
-                   br.aspect AS base_aspect
-            FROM {t['standings']} s
-            JOIN {t['events']} e ON e.id = s.event_id
-            LEFT JOIN base_reference br ON br.name = s.base
-            WHERE s.leader = %s
-              AND s.base IS NOT NULL
-              AND s.placement IS NOT NULL
-              AND e.date <= CURRENT_DATE
-              {tier_sql}
-            GROUP BY s.base, br.label, br.group_key, br.aspect, s.world
-        """, [leader] + tier_params)
+    rows = db.fetchall(f"""
+        SELECT s.base,
+               {_bg('s.world','s.base')} AS base_group,
+               br.aspect AS base_aspect
+        FROM {t['standings']} s
+        JOIN {t['events']} e ON e.id = s.event_id
+        LEFT JOIN base_reference br ON br.name = s.base
+        WHERE s.leader = %s
+          AND s.base IS NOT NULL
+          AND s.placement IS NOT NULL
+          {sc.sql}
+        GROUP BY s.base, br.label, br.group_key, br.aspect, s.world
+    """, [leader] + sc.params)
 
     groups: dict = {}
     for r in rows:
@@ -1066,128 +845,65 @@ def leader_base_groups(
 def leader_stats(
     leader:     str,
     meta_id:    Optional[str] = Query(None),
-    base_group: Optional[str] = Query(None, description="Comma-separated base names to filter by"),
+    base_group: Optional[str] = Query(None, description="Pipe-separated base names to filter by"),
+    base_label: Optional[str] = Query(None, description="Grid group label, e.g. 'Aggression Kashyyyk'"),
     format:      str            = Query("standard"),
     days:        Optional[int]  = Query(None),
     decay:       bool           = Query(True),
     event_level: Optional[str]  = Query(None),
 ):
     """Hero stats for the leader page header. Supports base group filtering."""
-    t = _tnames(format)
-    date_sql, date_params = meta_date_filter(meta_id, days, event_level)
-    tier_sql, tier_params = tier_filter_sql(event_level)
-    base_names = [b.strip() for b in base_group.split('|') if b.strip()] if base_group else []
+    t  = _tnames(format)
+    sc = stat_scope(meta_id, days, event_level, decay)
+    w  = sc.w
+    base_filter, base_params = _base_group_filter(_parse_base_group(base_group), base_label)
 
-    if base_names:
-        base_filter = "AND s.base = ANY(%s::text[])"
-        base_params = [base_names]
-    else:
-        base_filter = ""
-        base_params = []
-
-    if date_sql:
-        row = db.fetchone(f"""
-            SELECT
-                s.leader,
-                COUNT(DISTINCT s.id)::INT AS total_decks,
-                COUNT(DISTINCT s.id) FILTER (
-                    WHERE s.placement <= 8
-                )::INT AS top8_count,
-                COUNT(DISTINCT s.id) FILTER (
-                    WHERE s.placement <= 16
-                )::INT AS top16_count,
-                COUNT(DISTINCT s.id) FILTER (WHERE s.placement = 1)::INT AS wins
-            FROM {t['standings']} s
-            JOIN {t['events']} e ON e.id = s.event_id
-            WHERE s.leader = %s AND s.placement IS NOT NULL
-              {date_sql} {base_filter}
-            GROUP BY s.leader
-        """, [leader] + date_params + base_params)
-
-        meta = db.fetchone(f"""
-            SELECT COUNT(DISTINCT s.id) AS all_decks,
-                   COUNT(DISTINCT s.id) FILTER (
-                       WHERE s.placement <= 8
-                   ) AS all_t8s
-            FROM {t['standings']} s
-            JOIN {t['events']} e ON e.id = s.event_id
-            WHERE s.leader IS NOT NULL AND s.placement IS NOT NULL
-              {date_sql}
-        """, date_params)
-    elif decay:
-        w = decay_weight()
-        row = db.fetchone(f"""
-            SELECT
-                s.leader,
-                SUM({w})                                                              AS total_decks,
-                COALESCE(SUM({w}) FILTER (
-                    WHERE s.placement <= 8
-                ), 0)                                                                 AS top8_count,
-                COALESCE(SUM({w}) FILTER (
-                    WHERE s.placement <= 16
-                ), 0)                                                                 AS top16_count,
-                COALESCE(SUM({w}) FILTER (WHERE s.placement = 1), 0)                 AS wins
-            FROM {t['standings']} s
-            JOIN {t['events']} e ON e.id = s.event_id
-            WHERE s.leader = %s AND s.placement IS NOT NULL AND e.date <= CURRENT_DATE
-              {base_filter} {tier_sql}
-            GROUP BY s.leader
-        """, [leader] + base_params + tier_params)
-
-        meta = db.fetchone(f"""
-            SELECT SUM({w}) AS all_decks,
-                   COALESCE(SUM({w}) FILTER (
-                       WHERE s.placement <= 8
-                   ), 0) AS all_t8s
-            FROM {t['standings']} s
-            JOIN {t['events']} e ON e.id = s.event_id
-            WHERE s.leader IS NOT NULL AND s.placement IS NOT NULL AND e.date <= CURRENT_DATE
-              {tier_sql}
-        """, tier_params)
-    else:
-        row = db.fetchone(f"""
-            SELECT leader,
-                   SUM(total_decks)::INT  AS total_decks,
-                   SUM(top8_count)::INT   AS top8_count,
-                   SUM(top16_count)::INT  AS top16_count,
-                   SUM(wins)::INT         AS wins
-            FROM {t['mv_leader_stats']}
-            WHERE leader = %s
-            GROUP BY leader
-        """, [leader])
-
-        meta = db.fetchone(f"""
-            SELECT SUM(total_decks) AS all_decks, SUM(top8_count) AS all_t8s
-            FROM {t['mv_leader_stats']}
-        """)
+    row = db.fetchone(f"""
+        SELECT
+            s.leader,
+            COUNT(*)::INT                                          AS total_decks,
+            COUNT(*) FILTER (WHERE s.placement <= 8)::INT          AS top8_count,
+            COUNT(*) FILTER (WHERE s.placement <= 16)::INT         AS top16_count,
+            COUNT(*) FILTER (WHERE s.placement = 1)::INT           AS wins,
+            SUM({w})                                               AS w_decks,
+            COALESCE(SUM({w}) FILTER (WHERE s.placement <= 8), 0)  AS w_top8
+        FROM {t['standings']} s
+        JOIN {t['events']} e ON e.id = s.event_id
+        WHERE s.leader = %s AND s.placement IS NOT NULL
+          {sc.sql} {base_filter}
+        GROUP BY s.leader
+    """, [leader] + sc.params + base_params)
 
     if not row:
         raise HTTPException(404, f"Leader '{leader}' not found")
 
+    meta = db.fetchone(f"""
+        SELECT SUM({w}) AS all_decks,
+               COALESCE(SUM({w}) FILTER (WHERE s.placement <= 8), 0) AS all_t8s
+        FROM {t['standings']} s
+        JOIN {t['events']} e ON e.id = s.event_id
+        WHERE s.leader IS NOT NULL AND s.placement IS NOT NULL
+          {sc.sql}
+    """, sc.params)
+
+    w_decks, w_top8 = row.pop("w_decks"), row.pop("w_top8")
     meta_t8_rate = (meta["all_t8s"] / meta["all_decks"]) if meta and meta["all_decks"] else 0
-    t8_rate      = row["top8_count"] / row["total_decks"] if row["total_decks"] else 0
+    t8_rate      = w_top8 / w_decks if w_decks else 0
     conversion   = round(t8_rate / meta_t8_rate, 3) if meta_t8_rate else None
 
+    def _pct(frac: float) -> str:
+        return (f"ROUND((SUM({w}) FILTER (WHERE s.placement <= "
+                f"GREATEST(CEIL(e.player_count::numeric * {frac})::INT, 1))"
+                f" / NULLIF(SUM({w}), 0) / {frac})::numeric, 3)")
     pct = db.fetchone(f"""
-        SELECT
-            ROUND(COUNT(DISTINCT s.id) FILTER (
-                WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.50)::INT, 1)
-            )::numeric / NULLIF(COUNT(DISTINCT s.id), 0) / 0.50, 3) AS t50_conv,
-            ROUND(COUNT(DISTINCT s.id) FILTER (
-                WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.25)::INT, 1)
-            )::numeric / NULLIF(COUNT(DISTINCT s.id), 0) / 0.25, 3) AS t25_conv,
-            ROUND(COUNT(DISTINCT s.id) FILTER (
-                WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.10)::INT, 1)
-            )::numeric / NULLIF(COUNT(DISTINCT s.id), 0) / 0.10, 3) AS t10_conv,
-            ROUND(COUNT(DISTINCT s.id) FILTER (
-                WHERE s.placement <= GREATEST(CEIL(e.player_count::numeric * 0.01)::INT, 1)
-            )::numeric / NULLIF(COUNT(DISTINCT s.id), 0) / 0.01, 3) AS t1_conv
+        SELECT {_pct(0.50)} AS t50_conv, {_pct(0.25)} AS t25_conv,
+               {_pct(0.10)} AS t10_conv, {_pct(0.01)} AS t1_conv
         FROM {t['standings']} s
         JOIN {t['events']} e ON e.id = s.event_id
         WHERE s.leader = %s
           AND s.placement IS NOT NULL
-          {date_sql} {base_filter}
-    """, [leader] + date_params + base_params)
+          {sc.sql} {base_filter}
+    """, [leader] + sc.params + base_params)
 
     return {
         **row,
@@ -1202,7 +918,7 @@ def leader_stats(
 
 
 
-_bases_cache: dict = {}  # key: (leader, meta_id) → list
+_bases_cache: dict = {}  # key: (leader, meta_id, …) → {"ts", "data"}
 _leader_image_cache: dict = {}  # key: leader_name → row
 
 @app.get("/api/leader/{leader}/bases")
@@ -1211,6 +927,7 @@ def leader_bases(
     meta_id: Optional[str] = Query(None),
     format:  str            = Query("standard"),
     days:    Optional[int]  = Query(None),
+    decay:   bool           = Query(True),
 ):
     """
     Returns base groups (not individual bases) for the filter dropdown.
@@ -1218,45 +935,33 @@ def leader_bases(
     and whether they have a special ability, since these are functionally
     interchangeable from a deckbuilding perspective.
     """
-    cache_key = (leader, meta_id or '', format, days)
-    if cache_key in _bases_cache:
-        return _bases_cache[cache_key]
+    cache_key = (leader, meta_id or '', format, days, decay)
+    _ce = _bases_cache.get(cache_key)
+    if _ce and _time.time() < _ce["ts"] + _LEADERS_TTL:
+        return _ce["data"]
 
-    t = _tnames(format)
-    date_sql, date_params = meta_date_filter(meta_id, days)
+    t  = _tnames(format)
+    sc = stat_scope(meta_id, days, decay=decay)
+    w  = sc.w
 
     # Get individual base counts from standings, with group info from base_reference
-    if date_sql:
-        rows = db.fetchall(f"""
-            SELECT s.base,
-                   {_bg('s.world','s.base')} AS base_group,
-                   {_bk('s.world','s.base')} AS base_key,
-                   br.aspect    AS base_aspect,
-                   COUNT(DISTINCT s.id)::INT AS decks,
-                   COUNT(DISTINCT s.id) FILTER (
-                       WHERE s.placement <= 8
-                   )::INT AS top8_count
-            FROM {t['standings']} s
-            JOIN {t['events']} e ON e.id = s.event_id
-            LEFT JOIN base_reference br ON br.name = s.base
-            WHERE s.leader = %s AND s.base IS NOT NULL
-              AND s.placement IS NOT NULL
-              {date_sql}
-            GROUP BY s.base, br.label, br.group_key, br.aspect, s.world
-        """, [leader] + date_params)
-    else:
-        rows = db.fetchall(f"""
-            SELECT v.base,
-                   {_bg('v.world','v.base')} AS base_group,
-                   {_bk('v.world','v.base')} AS base_key,
-                   br.aspect    AS base_aspect,
-                   SUM(v.total_decks)::INT AS decks,
-                   SUM(v.top8_count)::INT  AS top8_count
-            FROM {t['mv_leader_stats']} v
-            LEFT JOIN base_reference br ON br.name = v.base
-            WHERE v.leader = %s AND v.base IS NOT NULL
-            GROUP BY v.base, v.world, br.label, br.group_key, br.aspect
-        """, [leader])
+    rows = db.fetchall(f"""
+        SELECT s.base,
+               {_bg('s.world','s.base')} AS base_group,
+               {_bk('s.world','s.base')} AS base_key,
+               br.aspect    AS base_aspect,
+               COUNT(*)::INT                                          AS decks,
+               COUNT(*) FILTER (WHERE s.placement <= 8)::INT          AS top8_count,
+               SUM({w})                                               AS w_decks,
+               COALESCE(SUM({w}) FILTER (WHERE s.placement <= 8), 0)  AS w_top8
+        FROM {t['standings']} s
+        JOIN {t['events']} e ON e.id = s.event_id
+        LEFT JOIN base_reference br ON br.name = s.base
+        WHERE s.leader = %s AND s.base IS NOT NULL
+          AND s.placement IS NOT NULL
+          {sc.sql}
+        GROUP BY s.base, br.label, br.group_key, br.aspect, s.world
+    """, [leader] + sc.params)
 
     if not rows:
         return []
@@ -1278,23 +983,29 @@ def leader_bases(
                 'decks':       0,
                 'top8_count':  0,
                 'bases':       [],
+                '_w_decks':    0.0,
+                '_w_top8':     0.0,
             }
         groups[key]['decks']      += r['decks']
         groups[key]['top8_count'] += r['top8_count']
-        groups[key]['bases'].append(base_name)
+        groups[key]['_w_decks']   += r['w_decks']
+        groups[key]['_w_top8']    += r['w_top8']
+        if base_name not in groups[key]['bases']:
+            groups[key]['bases'].append(base_name)
 
-    result = sorted(groups.values(), key=lambda g: -g['decks'])
+    result = sorted(groups.values(), key=lambda g: -g['_w_decks'])
     for g in result:
-        total = g['decks']
-        g['t8_rate'] = round(g['top8_count'] / total, 4) if total else 0
-    _bases_cache[cache_key] = result
+        wd, wt = g.pop('_w_decks'), g.pop('_w_top8')
+        g['t8_rate'] = round(wt / wd, 4) if wd else 0
+    _bases_cache[cache_key] = {"ts": _time.time(), "data": result}
     return result
 
 
 @app.get("/api/leader/{leader}/cards")
 def leader_cards(
     leader:       str,
-    base_group:   Optional[str]  = Query(None, description="Comma-separated list of base names from a base group"),
+    base_group:   Optional[str]  = Query(None, description="Pipe-separated list of base names from a base group"),
+    base_label:   Optional[str]  = Query(None, description="Grid group label, e.g. 'Aggression Kashyyyk'"),
     meta_id:      Optional[str]  = Query(None),
     is_sideboard: Optional[bool] = Query(None),
     min_decks:    int             = Query(1),
@@ -1313,16 +1024,13 @@ def leader_cards(
     group — same aspect/ability/rarity) so they can be filtered together.
     top8_only restricts the deck universe to only decks that made top 8.
     """
-    t = _tnames(format, ban)
-    date_sql, date_params = meta_date_filter(meta_id, days, event_level)
-    tier_sql, tier_params = tier_filter_sql(event_level)
-    base_names  = [b.strip() for b in base_group.split('|') if b.strip()] if base_group else []
-    sb_filter   = "" if is_sideboard is None else ("AND dc.is_sideboard = true" if is_sideboard else "AND dc.is_sideboard = false")
+    t  = _tnames(format, ban)
+    sc = stat_scope(meta_id, days, event_level, decay)
+    w  = sc.w
     # Base group filter includes the world restriction (e.g. Aggression Kashyyyk
     # only counts decks playing the Kashyyyk world cards), matching the grid.
-    _world_sql, _world_params = _world_filter_for_bases(base_names)
-    base_filter = f"AND s.base = ANY(%s::text[]) {_world_sql}" if base_names else ""
-    base_params = [base_names, *_world_params] if base_names else []
+    base_filter, base_params = _base_group_filter(_parse_base_group(base_group), base_label)
+    sb_filter   = "" if is_sideboard is None else ("AND dc.is_sideboard = true" if is_sideboard else "AND dc.is_sideboard = false")
     t8_filter   = "AND s.placement <= 8" if top8_only else ""
     elo_join    = ""
     elo_filter  = ""
@@ -1332,198 +1040,87 @@ def leader_cards(
                 JOIN player_identities pi ON pi.id = pm.identity_id"""
         elo_filter = f"AND (FLOOR(pi.hri_rating / {int(bucket)}::float) * {int(bucket)})::INT = {int(elo_bucket)}"
 
-    if date_sql:
-        rows = db.fetchall(f"""
-            WITH leader_totals AS (
-                SELECT
-                    COUNT(DISTINCT s.id)::INT                                       AS leader_total_decks,
-                    COUNT(DISTINCT s.id) FILTER (
-                        WHERE s.placement <= 8
-                    )::INT                                                           AS leader_total_t8s
-                FROM {t['standings']} s
-                JOIN {t['events']} e ON e.id = s.event_id
-                JOIN (SELECT DISTINCT standing_id FROM {t['decklist_cards']}) dc_any
-                    ON dc_any.standing_id = s.id
-                {elo_join}
-                WHERE s.leader = %s
-                  AND s.placement IS NOT NULL
-                  {date_sql} {base_filter} {t8_filter} {elo_filter}
-            ),
-            card_stats AS (
-                SELECT
-                    dc.card_name,
-                    dc.is_sideboard,
-                    COUNT(DISTINCT s.id)::INT                                       AS deck_count,
-                    ROUND(SUM(dc.quantity)::numeric / NULLIF(COUNT(DISTINCT s.id),0)::numeric, 2) AS avg_copies,
-                    COUNT(DISTINCT s.id) FILTER (
-                        WHERE s.placement <= 8
-                    )::INT                                                           AS t8_count
-                FROM {t['decklist_cards']} dc
-                JOIN {t['standings']} s ON s.id = dc.standing_id
-                JOIN {t['events']} e ON e.id = s.event_id
-                {elo_join}
-                WHERE s.leader = %s
-                  AND s.placement IS NOT NULL
-                  {date_sql} {base_filter} {sb_filter} {t8_filter} {elo_filter}
-                GROUP BY dc.card_name, dc.is_sideboard
-                HAVING COUNT(DISTINCT s.id) >= %s
+    # Displayed counts (deck_count, t8_count, totals) are raw; rates are decay-weighted.
+    rows = db.fetchall(f"""
+        WITH leader_totals AS (
+            SELECT
+                COUNT(*)::INT                                          AS leader_total_decks,
+                COUNT(*) FILTER (WHERE s.placement <= 8)::INT          AS leader_total_t8s,
+                SUM({w})                                               AS w_total,
+                COALESCE(SUM({w}) FILTER (WHERE s.placement <= 8), 0)  AS w_total_t8
+            FROM {t['standings']} s
+            JOIN {t['events']} e ON e.id = s.event_id
+            JOIN (SELECT DISTINCT standing_id FROM {t['decklist_cards']}) dc_any
+                ON dc_any.standing_id = s.id
+            {elo_join}
+            WHERE s.leader = %s
+              AND s.placement IS NOT NULL
+              {sc.sql} {base_filter} {t8_filter} {elo_filter}
+        ),
+        card_stats AS (
+            SELECT
+                dc.card_name,
+                dc.is_sideboard,
+                COUNT(DISTINCT s.id)::INT                                         AS deck_count,
+                COUNT(DISTINCT s.id) FILTER (WHERE s.placement <= 8)::INT         AS t8_count,
+                SUM({w})                                                          AS w_decks,
+                SUM(dc.quantity * {w})                                            AS w_copies,
+                COALESCE(SUM({w}) FILTER (WHERE s.placement <= 8), 0)             AS w_t8
+            FROM {t['decklist_cards']} dc
+            JOIN {t['standings']} s ON s.id = dc.standing_id
+            JOIN {t['events']} e ON e.id = s.event_id
+            {elo_join}
+            WHERE s.leader = %s
+              AND s.placement IS NOT NULL
+              {sc.sql} {base_filter} {sb_filter} {t8_filter} {elo_filter}
+            GROUP BY dc.card_name, dc.is_sideboard
+            HAVING COUNT(DISTINCT s.id) >= %s
+        )
+        SELECT
+            cs.card_name,
+            cs.is_sideboard,
+            cs.deck_count,
+            ROUND((cs.w_copies / NULLIF(cs.w_decks, 0))::numeric, 2)                AS avg_copies,
+            cs.t8_count,
+            lt.leader_total_decks,
+            lt.leader_total_t8s,
+            ROUND((cs.w_decks / NULLIF(lt.w_total, 0))::numeric, 4)                 AS inclusion_rate,
+            ROUND((cs.w_t8 / NULLIF(cs.w_decks, 0))::numeric, 4)                    AS card_t8_rate,
+            ROUND((lt.w_total_t8 / NULLIF(lt.w_total, 0))::numeric, 4)              AS baseline_t8_rate,
+            ROUND(((cs.w_t8 / NULLIF(cs.w_decks, 0))
+                   / NULLIF(lt.w_total_t8 / NULLIF(lt.w_total, 0), 0))::numeric, 4) AS conversion,
+            cs.w_decks,
+            COALESCE(c.type, 'Unit') AS card_type,
+            COALESCE(c.cost, 0)      AS cost,
+            c.arena                  AS arena,
+            c.aspects                AS aspects
+        FROM card_stats cs
+        CROSS JOIN leader_totals lt
+        LEFT JOIN (
+            SELECT DISTINCT ON (name, COALESCE(subtitle,''))
+                name, subtitle, type, cost, arena, aspects
+            FROM cards
+            WHERE variant_type = 'Standard'
+              AND is_leader = false
+              AND is_base   = false
+            ORDER BY name, COALESCE(subtitle,''), set_code DESC
+        ) c ON c.name = SPLIT_PART(cs.card_name, ' | ', 1)
+            AND (
+                SPLIT_PART(cs.card_name, ' | ', 2) = ''
+                OR c.subtitle = SPLIT_PART(cs.card_name, ' | ', 2)
             )
-            SELECT
-                cs.card_name,
-                cs.is_sideboard,
-                cs.deck_count,
-                cs.avg_copies,
-                cs.t8_count,
-                lt.leader_total_decks,
-                lt.leader_total_t8s,
-                ROUND(cs.deck_count::numeric / NULLIF(lt.leader_total_decks,0)::numeric, 4) AS inclusion_rate,
-                ROUND(cs.t8_count::numeric   / NULLIF(cs.deck_count,0)::numeric, 4)         AS card_t8_rate,
-                ROUND(lt.leader_total_t8s::numeric / NULLIF(lt.leader_total_decks,0)::numeric, 4) AS baseline_t8_rate,
-                ROUND(
-                    (cs.t8_count::numeric / NULLIF(cs.deck_count,0)::numeric)
-                    / NULLIF(lt.leader_total_t8s::numeric / NULLIF(lt.leader_total_decks,0)::numeric, 0),
-                4) AS conversion,
-                COALESCE(c.type, 'Unit') AS card_type,
-                COALESCE(c.cost, 0)      AS cost,
-                c.arena                  AS arena,
-                c.aspects                AS aspects
-            FROM card_stats cs
-            CROSS JOIN leader_totals lt
-            LEFT JOIN (
-                SELECT DISTINCT ON (name, COALESCE(subtitle,''))
-                    name, subtitle, type, cost, arena, aspects
-                FROM cards
-                WHERE variant_type = 'Standard'
-                  AND is_leader = false
-                  AND is_base   = false
-                ORDER BY name, COALESCE(subtitle,''), set_code DESC
-            ) c ON c.name = SPLIT_PART(cs.card_name, ' | ', 1)
-                AND (
-                    SPLIT_PART(cs.card_name, ' | ', 2) = ''
-                    OR c.subtitle = SPLIT_PART(cs.card_name, ' | ', 2)
-                )
-            WHERE c.type IS NOT NULL
-            ORDER BY inclusion_rate DESC, deck_count DESC
-        """, [leader] + date_params + base_params + [leader] + date_params + base_params + [min_decks])
+        WHERE c.type IS NOT NULL
+        ORDER BY inclusion_rate DESC, deck_count DESC
+    """, [leader] + sc.params + base_params + [leader] + sc.params + base_params + [min_decks])
 
-    elif decay:
-        w = decay_weight()
-        rows = db.fetchall(f"""
-            WITH leader_totals AS (
-                SELECT
-                    SUM({w})                                                              AS leader_total_decks,
-                    COALESCE(SUM({w}) FILTER (
-                        WHERE s.placement <= 8
-                    ), 0)                                                                 AS leader_total_t8s
-                FROM {t['standings']} s
-                JOIN {t['events']} e ON e.id = s.event_id
-                JOIN (SELECT DISTINCT standing_id FROM {t['decklist_cards']}) dc_any
-                    ON dc_any.standing_id = s.id
-                {elo_join}
-                WHERE s.leader = %s AND s.placement IS NOT NULL AND e.date <= CURRENT_DATE
-                  {base_filter} {t8_filter} {elo_filter} {tier_sql}
-            ),
-            card_stats AS (
-                SELECT
-                    dc.card_name,
-                    dc.is_sideboard,
-                    COUNT(DISTINCT s.id)                                                  AS raw_deck_count,
-                    SUM({w})                                                              AS deck_count,
-                    SUM(dc.quantity * {w}) / NULLIF(SUM({w}), 0)                         AS avg_copies,
-                    COALESCE(SUM({w}) FILTER (
-                        WHERE s.placement <= 8
-                    ), 0)                                                                 AS t8_count
-                FROM {t['decklist_cards']} dc
-                JOIN {t['standings']} s ON s.id = dc.standing_id
-                JOIN {t['events']} e ON e.id = s.event_id
-                {elo_join}
-                WHERE s.leader = %s AND s.placement IS NOT NULL AND e.date <= CURRENT_DATE
-                  {base_filter} {sb_filter} {t8_filter} {elo_filter} {tier_sql}
-                GROUP BY dc.card_name, dc.is_sideboard
-                HAVING COUNT(DISTINCT s.id) >= %s
-            )
-            SELECT
-                cs.card_name,
-                cs.is_sideboard,
-                ROUND(cs.deck_count::numeric, 1)                                          AS deck_count,
-                ROUND(cs.avg_copies::numeric, 2)                                          AS avg_copies,
-                ROUND(cs.t8_count::numeric, 1)                                            AS t8_count,
-                lt.leader_total_decks,
-                lt.leader_total_t8s,
-                ROUND((cs.deck_count / NULLIF(lt.leader_total_decks, 0))::numeric, 4)     AS inclusion_rate,
-                ROUND((cs.t8_count   / NULLIF(cs.deck_count, 0))::numeric, 4)             AS card_t8_rate,
-                ROUND((lt.leader_total_t8s / NULLIF(lt.leader_total_decks, 0))::numeric, 4) AS baseline_t8_rate,
-                ROUND(
-                    ((cs.t8_count / NULLIF(cs.deck_count, 0))
-                    / NULLIF(lt.leader_total_t8s / NULLIF(lt.leader_total_decks, 0), 0))::numeric,
-                4)                                                                         AS conversion,
-                COALESCE(c.type, 'Unit') AS card_type,
-                COALESCE(c.cost, 0)      AS cost,
-                c.arena                  AS arena,
-                c.aspects                AS aspects
-            FROM card_stats cs
-            CROSS JOIN leader_totals lt
-            LEFT JOIN (
-                SELECT DISTINCT ON (name, COALESCE(subtitle,''))
-                    name, subtitle, type, cost, arena, aspects
-                FROM cards
-                WHERE variant_type = 'Standard'
-                  AND is_leader = false
-                  AND is_base   = false
-                ORDER BY name, COALESCE(subtitle,''), set_code DESC
-            ) c ON c.name = SPLIT_PART(cs.card_name, ' | ', 1)
-                AND (
-                    SPLIT_PART(cs.card_name, ' | ', 2) = ''
-                    OR c.subtitle = SPLIT_PART(cs.card_name, ' | ', 2)
-                )
-            WHERE c.type IS NOT NULL
-            ORDER BY inclusion_rate DESC, deck_count DESC
-        """, [leader] + base_params + tier_params + [leader] + base_params + tier_params + [min_decks])
-
-    else:
-        # Fast path: serve from materialized view (no decay)
-        params: list = [leader, min_decks]
-        filters = "AND leader = %s AND deck_count >= %s"
-        if is_sideboard is not None:
-            filters += " AND is_sideboard = %s"
-            params.append(is_sideboard)
-        rows = db.fetchall(f"""
-            SELECT
-                m.card_name, m.is_sideboard, m.deck_count, m.avg_copies,
-                m.t8_count, m.leader_total_decks, m.leader_total_t8s,
-                m.inclusion_rate, m.card_t8_rate, m.baseline_t8_rate, m.conversion,
-                COALESCE(c.type, 'Unit') AS card_type,
-                COALESCE(c.cost, 0)      AS cost,
-                c.arena                  AS arena,
-                c.aspects                AS aspects
-            FROM {t['mv_card_leader_stats']} m
-            LEFT JOIN (
-                SELECT DISTINCT ON (name, COALESCE(subtitle,''))
-                    name, subtitle, type, cost, arena, aspects
-                FROM cards
-                WHERE variant_type = 'Standard'
-                  AND is_leader = false
-                  AND is_base   = false
-                ORDER BY name, COALESCE(subtitle,''), set_code DESC
-            ) c ON c.name = SPLIT_PART(m.card_name, ' | ', 1)
-                AND (
-                    SPLIT_PART(m.card_name, ' | ', 2) = ''
-                    OR c.subtitle = SPLIT_PART(m.card_name, ' | ', 2)
-                )
-            WHERE 1=1 {filters}
-              AND c.type IS NOT NULL
-            ORDER BY m.inclusion_rate DESC, m.deck_count DESC
-        """, params)
-
-    # Attach per-card match win rate (unweighted — not in the materialized views)
+    # Attach per-card match win rate (decay-weighted).
     # Group by is_sideboard so main-deck and sideboard tiles get separate MWR values.
     if rows:
         card_names = list({r['card_name'] for r in rows})
         mwr_rows = db.fetchall(f"""
             SELECT dc.card_name,
                    dc.is_sideboard,
-                   SUM(p.mw)::INT AS wins,
-                   SUM(p.mg)::INT AS games
+                   SUM({w} * p.mw)::FLOAT / NULLIF(SUM({w} * p.mg), 0) AS mwr
             FROM {t['decklist_cards']} dc
             JOIN {t['standings']} s ON s.id = dc.standing_id
             JOIN {t['events']}    e ON e.id = s.event_id
@@ -1543,13 +1140,12 @@ def leader_cards(
             WHERE s.leader = %s
               AND s.placement IS NOT NULL
               AND dc.card_name = ANY(%s)
-              {date_sql if date_sql else "AND e.date <= CURRENT_DATE"}
-              {base_filter}
+              {sc.sql} {base_filter}
             GROUP BY dc.card_name, dc.is_sideboard
-        """, [leader, card_names] + (date_params if date_sql else []) + base_params)
+        """, [leader, card_names] + sc.params + base_params)
 
         mwr_map = {
-            (r['card_name'], r['is_sideboard']): round(r['wins'] / r['games'], 4) if r.get('games') else None
+            (r['card_name'], r['is_sideboard']): round(r['mwr'], 4) if r.get('mwr') is not None else None
             for r in mwr_rows
         }
         for r in rows:
@@ -1566,40 +1162,37 @@ def leader_cards(
         )
         leader_asp = frozenset(_la['aspects'] or []) if _la else frozenset()
 
-        if date_sql:
-            _base_rows = db.fetchall(f"""
-                SELECT COALESCE(cb.aspects, '{{}}') AS base_asp, COUNT(DISTINCT s.id)::INT AS cnt
+        _base_rows = db.fetchall(f"""
+            SELECT base_asp, COUNT(*)::INT AS cnt, SUM(wt) AS w_cnt
+            FROM (
+                -- DISTINCT ON: reprinted bases would otherwise duplicate rows
+                SELECT DISTINCT ON (s.id)
+                       COALESCE(cb.aspects, '{{}}') AS base_asp, {w} AS wt
                 FROM {t['standings']} s
                 JOIN {t['events']} e ON e.id = s.event_id
-                LEFT JOIN cards cb ON cb.name = s.base AND cb.is_base = TRUE AND cb.variant_type = 'Standard'
-                WHERE s.leader = %s AND s.placement IS NOT NULL
-                  {date_sql} {base_filter} {t8_filter} {elo_filter}
-                GROUP BY cb.aspects
-            """, [leader] + date_params + base_params)
-        else:
-            _w = decay_weight()
-            _base_rows = db.fetchall(f"""
-                SELECT COALESCE(cb.aspects, '{{}}') AS base_asp, SUM({_w}) AS cnt
-                FROM {t['standings']} s
-                JOIN {t['events']} e ON e.id = s.event_id
+                JOIN (SELECT DISTINCT standing_id FROM {t['decklist_cards']}) dc_any
+                    ON dc_any.standing_id = s.id
                 LEFT JOIN cards cb ON cb.name = s.base AND cb.is_base = TRUE AND cb.variant_type = 'Standard'
                 {elo_join}
-                WHERE s.leader = %s AND s.placement IS NOT NULL AND e.date <= CURRENT_DATE
-                  {base_filter} {t8_filter} {elo_filter} {tier_sql}
-                GROUP BY cb.aspects
-            """, [leader] + base_params + tier_params)
+                WHERE s.leader = %s AND s.placement IS NOT NULL
+                  {sc.sql} {base_filter} {t8_filter} {elo_filter}
+                ORDER BY s.id
+            ) d
+            GROUP BY base_asp
+        """, [leader] + sc.params + base_params)
 
         for row in rows:
             card_asp = frozenset(row.get('aspects') or [])
-            in_color = sum(
-                float(br['cnt'])
-                for br in _base_rows
-                if card_asp <= (leader_asp | frozenset(br['base_asp'] or []))
-            )
-            row['in_color_total'] = round(in_color, 1)
-            raw = float(row['deck_count']) / in_color if in_color else None
+            fits = [br for br in _base_rows
+                    if card_asp <= (leader_asp | frozenset(br['base_asp'] or []))]
+            in_color   = sum(br['cnt'] for br in fits)
+            w_in_color = sum(float(br['w_cnt'] or 0) for br in fits)
+            row['in_color_total'] = in_color
+            raw = float(row['w_decks']) / w_in_color if w_in_color else None
             row['in_color_rate']  = round(min(1.0, raw), 4) if raw is not None else None
 
+    for row in rows:
+        row.pop('w_decks', None)
     return rows
 
 
@@ -1614,50 +1207,55 @@ def card_by_leader(
     meta_id:   Optional[str] = Query(None),
     days:      Optional[int] = Query(None),
     ban:       bool          = Query(False),
+    decay:     bool          = Query(True),
 ):
     """
-    For a single card: performance broken down by each leader.
+    For a single card: performance broken down by each leader + base group.
     Used for the 'Conversion by Legend' section in the card modal.
+    Baselines count only decks with decklists (the card can only be observed
+    in those). Counts are raw; rates are decay-weighted.
     """
-    t = _tnames(format, ban)
-    date_sql, date_params = meta_date_filter(meta_id, days)
+    t  = _tnames(format, ban)
+    sc = stat_scope(meta_id, days, decay=decay)
+    w  = sc.w
+    _gk = _bk('s.world', 's.base')
+    _gl = _bg('s.world', 's.base')
 
     rows = db.fetchall(f"""
         WITH leader_totals AS (
             SELECT
                 s.leader,
-                COALESCE(br.group_key, s.base) AS base_key,
-                COALESCE(br.label, s.base)     AS base_group,
-                COUNT(*)::INT AS leader_total_decks,
-                COUNT(*) FILTER (
-                    WHERE s.placement <= 8
-                )::INT AS leader_total_t8s
+                {_gk} AS base_key,
+                COUNT(*)::INT                                          AS leader_total_decks,
+                COUNT(*) FILTER (WHERE s.placement <= 8)::INT          AS leader_total_t8s,
+                SUM({w})                                               AS w_total,
+                COALESCE(SUM({w}) FILTER (WHERE s.placement <= 8), 0)  AS w_total_t8
             FROM {t['standings']} s
             JOIN {t['events']} e ON e.id = s.event_id
             LEFT JOIN base_reference br ON br.name = s.base
             WHERE s.leader IS NOT NULL AND s.base IS NOT NULL
               AND s.placement IS NOT NULL AND e.player_count IS NOT NULL
-              {date_sql}
-            GROUP BY s.leader, COALESCE(br.group_key, s.base), COALESCE(br.label, s.base)
+              AND s.has_decklist
+              {sc.sql}
+            GROUP BY s.leader, {_gk}
         ),
         card_leader AS (
             SELECT
                 s.leader,
-                COALESCE(br.group_key, s.base) AS base_key,
-                COALESCE(br.label, s.base)     AS base_group,
-                COUNT(DISTINCT s.id)::INT AS deck_count,
-                COUNT(DISTINCT s.id) FILTER (
-                    WHERE s.placement <= 8
-                )::INT AS t8_count
-            FROM {t['decklist_cards']} dc
+                {_gk} AS base_key,
+                MIN({_gl}) AS base_group,
+                COUNT(DISTINCT s.id)::INT                                  AS deck_count,
+                COUNT(DISTINCT s.id) FILTER (WHERE s.placement <= 8)::INT  AS t8_count,
+                SUM({w})                                                   AS w_decks,
+                COALESCE(SUM({w}) FILTER (WHERE s.placement <= 8), 0)      AS w_t8
+            FROM (SELECT DISTINCT standing_id FROM {t['decklist_cards']} WHERE card_name = %s) dc
             JOIN {t['standings']} s ON s.id = dc.standing_id
             JOIN {t['events']} e ON e.id = s.event_id
             LEFT JOIN base_reference br ON br.name = s.base
-            WHERE dc.card_name = %s
-              AND s.leader IS NOT NULL AND s.base IS NOT NULL
+            WHERE s.leader IS NOT NULL AND s.base IS NOT NULL
               AND s.placement IS NOT NULL AND e.player_count IS NOT NULL
-              {date_sql}
-            GROUP BY s.leader, COALESCE(br.group_key, s.base), COALESCE(br.label, s.base)
+              {sc.sql}
+            GROUP BY s.leader, {_gk}
         )
         SELECT
             cl.leader,
@@ -1666,13 +1264,11 @@ def card_by_leader(
             cl.t8_count,
             lt.leader_total_decks,
             lt.leader_total_t8s,
-            ROUND(cl.deck_count::numeric / NULLIF(lt.leader_total_decks, 0), 4) AS inclusion_rate,
-            ROUND(cl.t8_count::numeric / NULLIF(cl.deck_count, 0), 4) AS card_t8_rate,
-            ROUND(lt.leader_total_t8s::numeric / NULLIF(lt.leader_total_decks, 0), 4) AS baseline_t8_rate,
-            ROUND(
-                (cl.t8_count::numeric / NULLIF(cl.deck_count, 0))
-                / NULLIF(lt.leader_total_t8s::numeric / NULLIF(lt.leader_total_decks, 0), 0),
-            4) AS conversion
+            ROUND((cl.w_decks / NULLIF(lt.w_total, 0))::numeric, 4)               AS inclusion_rate,
+            ROUND((cl.w_t8 / NULLIF(cl.w_decks, 0))::numeric, 4)                  AS card_t8_rate,
+            ROUND((lt.w_total_t8 / NULLIF(lt.w_total, 0))::numeric, 4)            AS baseline_t8_rate,
+            ROUND(((cl.w_t8 / NULLIF(cl.w_decks, 0))
+                   / NULLIF(lt.w_total_t8 / NULLIF(lt.w_total, 0), 0))::numeric, 4) AS conversion
         FROM card_leader cl
         JOIN leader_totals lt ON lt.leader = cl.leader AND lt.base_key = cl.base_key
         WHERE cl.deck_count >= 3
@@ -1682,7 +1278,7 @@ def card_by_leader(
               WHERE c.is_leader = true AND cl.leader ILIKE c.name || '%%'
           )
         ORDER BY cl.deck_count DESC
-    """, date_params + [card_name] + date_params)
+    """, sc.params + [card_name] + sc.params)
 
     return rows
 
@@ -1694,44 +1290,47 @@ def card_copy_matrix(
     meta_id:   Optional[str] = Query(None),
     days:      Optional[int] = Query(None),
     ban:       bool          = Query(False),
+    decay:     bool          = Query(True),
 ):
     """
     For a single card: the MD-copies × SB-copies conversion matrix,
-    broken down per leader + base combination.
+    broken down per leader + base group. Baselines and the 0/0 control cell
+    count only decks with decklists. Counts raw; conversion decay-weighted.
     """
-    t = _tnames(format, ban)
-    date_sql, date_params = meta_date_filter(meta_id, days)
+    t  = _tnames(format, ban)
+    sc = stat_scope(meta_id, days, decay=decay)
+    w  = sc.w
     # Variant leaders (Lando Heroic/Vigilance) already encode their aspect build,
     # so don't split them further by base trait group: one panel per variant.
     _var = "s.leader ~ ' (Vigilance|Heroic)$'"
-    _bk  = f"CASE WHEN {_var} THEN '*' ELSE COALESCE(br.group_key, s.base) END"
-    _bl  = f"CASE WHEN {_var} THEN 'All bases' ELSE COALESCE(br.label, s.base) END"
+    _gk  = f"CASE WHEN {_var} THEN '*' ELSE {_bk('s.world', 's.base')} END"
+    _gl  = f"CASE WHEN {_var} THEN 'All bases' ELSE {_bg('s.world', 's.base')} END"
 
     rows = db.fetchall(f"""
         WITH leader_baselines AS (
             SELECT
                 s.leader,
-                {_bk} AS base_key,
-                {_bl} AS base_group,
-                COUNT(*)::INT AS total_decks,
-                COUNT(*) FILTER (
-                    WHERE s.placement <= 8
-                )::INT AS total_t8s
+                {_gk} AS base_key,
+                COUNT(*)::INT                                          AS total_decks,
+                COUNT(*) FILTER (WHERE s.placement <= 8)::INT          AS total_t8s,
+                SUM({w})                                               AS w_total,
+                COALESCE(SUM({w}) FILTER (WHERE s.placement <= 8), 0)  AS w_total_t8
             FROM {t['standings']} s
             JOIN {t['events']} e ON e.id = s.event_id
             LEFT JOIN base_reference br ON br.name = s.base
             WHERE s.leader IS NOT NULL AND s.base IS NOT NULL
               AND s.placement IS NOT NULL AND e.player_count IS NOT NULL
-              {date_sql}
-            GROUP BY s.leader, {_bk}, {_bl}
+              AND s.has_decklist
+              {sc.sql}
+            GROUP BY s.leader, {_gk}
         ),
         deck_config AS (
             SELECT
                 s.leader,
-                {_bk} AS base_key,
-                {_bl} AS base_group,
+                {_gk} AS base_key,
+                {_gl} AS base_group,
                 s.placement,
-                e.player_count,
+                {w} AS wt,
                 COALESCE(md.quantity, 0) AS md_copies,
                 COALESCE(sb.quantity, 0) AS sb_copies
             FROM {t['standings']} s
@@ -1742,28 +1341,21 @@ def card_copy_matrix(
             WHERE s.leader IS NOT NULL AND s.base IS NOT NULL
               AND s.placement IS NOT NULL AND e.player_count IS NOT NULL
               AND (md.card_name IS NOT NULL OR sb.card_name IS NOT NULL)
-              {date_sql}
+              {sc.sql}
         )
         SELECT
             dc.leader,
-            dc.base_group,
+            MIN(dc.base_group) AS base_group,
             dc.md_copies,
             dc.sb_copies,
-            COUNT(*)::INT AS deck_count,
-            COUNT(*) FILTER (
-                WHERE dc.placement <= 8
-            )::INT AS t8_count,
-            ROUND(COUNT(*) FILTER (
-                WHERE dc.placement <= 8
-            )::numeric / NULLIF(COUNT(*), 0), 4) AS t8_rate,
-            ROUND(
-                COUNT(*) FILTER (
-                    WHERE dc.placement <= 8
-                )::numeric / NULLIF(COUNT(*), 0)
-                / NULLIF(lb.total_t8s::numeric / NULLIF(lb.total_decks, 0), 0),
-            4) AS conversion,
+            COUNT(*)::INT                                          AS deck_count,
+            COUNT(*) FILTER (WHERE dc.placement <= 8)::INT         AS t8_count,
+            SUM(dc.wt)                                             AS w_decks,
+            COALESCE(SUM(dc.wt) FILTER (WHERE dc.placement <= 8), 0) AS w_t8,
             lb.total_decks,
-            lb.total_t8s
+            lb.total_t8s,
+            lb.w_total,
+            lb.w_total_t8
         FROM deck_config dc
         JOIN leader_baselines lb ON lb.leader = dc.leader AND lb.base_key = dc.base_key
         WHERE dc.leader != ''
@@ -1771,9 +1363,15 @@ def card_copy_matrix(
               SELECT 1 FROM cards c
               WHERE c.is_leader = true AND dc.leader ILIKE c.name || '%%'
           )
-        GROUP BY dc.leader, dc.base_group, dc.md_copies, dc.sb_copies, lb.total_decks, lb.total_t8s
-        ORDER BY dc.leader, dc.base_group, dc.md_copies, dc.sb_copies
-    """, date_params + [card_name, card_name] + date_params)
+        GROUP BY dc.leader, dc.base_key, dc.md_copies, dc.sb_copies,
+                 lb.total_decks, lb.total_t8s, lb.w_total, lb.w_total_t8
+        ORDER BY dc.leader, MIN(dc.base_group), dc.md_copies, dc.sb_copies
+    """, sc.params + [card_name, card_name] + sc.params)
+
+    def _conv(w_t8: float, w_d: float, base_rate: float):
+        if not w_d or not base_rate:
+            return None
+        return round((w_t8 / w_d) / base_rate, 4)
 
     # Pivot into { "leader|||base_group": { "md_X_sb_Y": { deck_count, conversion, ... } } }
     by_leader: dict = {}
@@ -1784,36 +1382,39 @@ def card_copy_matrix(
         combo = f"{r['leader']}|||{r['base_group'] or ''}"
         if combo not in by_leader:
             by_leader[combo] = {}
+        base_rate = (r["w_total_t8"] / r["w_total"]) if r["w_total"] else 0
         cell_key = f"{r['md_copies']}m_{r['sb_copies']}s"
         by_leader[combo][cell_key] = {
             "md_copies":  r["md_copies"],
             "sb_copies":  r["sb_copies"],
             "deck_count": r["deck_count"],
             "t8_count":   r["t8_count"],
-            "conversion": r["conversion"],
+            "conversion": _conv(r["w_t8"], r["w_decks"], base_rate),
+            "_w_decks":   r["w_decks"],
+            "_w_t8":      r["w_t8"],
         }
-        combo_totals[combo] = {"total_decks": r["total_decks"], "total_t8s": r["total_t8s"]}
+        combo_totals[combo] = {"total_decks": r["total_decks"], "total_t8s": r["total_t8s"],
+                               "w_total": r["w_total"], "w_total_t8": r["w_total_t8"]}
 
-    # Compute 0/0 control cell — decks that don't play the card at all
+    # Compute 0/0 control cell — decklist decks that don't play the card at all
     for combo, cells in by_leader.items():
-        totals = combo_totals.get(combo, {})
-        total_d  = totals.get("total_decks") or 0
-        total_t8 = totals.get("total_t8s")   or 0
-        playing_d  = sum(c["deck_count"] for c in cells.values())
-        playing_t8 = sum(c["t8_count"]   for c in cells.values())
-        no_card_d  = total_d  - playing_d
-        no_card_t8 = total_t8 - playing_t8
-        if no_card_d > 0 and total_d > 0:
-            baseline_rate  = total_t8 / total_d
-            no_card_t8_rate = no_card_t8 / no_card_d
-            conv = round(no_card_t8_rate / baseline_rate, 4) if baseline_rate > 0 else None
+        tot = combo_totals.get(combo, {})
+        no_card_d    = (tot.get("total_decks") or 0) - sum(c["deck_count"] for c in cells.values())
+        no_card_t8   = (tot.get("total_t8s")   or 0) - sum(c["t8_count"]   for c in cells.values())
+        no_card_wd   = (tot.get("w_total")     or 0) - sum(c["_w_decks"]   for c in cells.values())
+        no_card_wt8  = (tot.get("w_total_t8")  or 0) - sum(c["_w_t8"]      for c in cells.values())
+        base_rate    = (tot["w_total_t8"] / tot["w_total"]) if tot.get("w_total") else 0
+        if no_card_d > 0:
             cells["0m_0s"] = {
                 "md_copies":  0,
                 "sb_copies":  0,
                 "deck_count": no_card_d,
                 "t8_count":   no_card_t8,
-                "conversion": conv,
+                "conversion": _conv(max(no_card_wt8, 0.0), no_card_wd, base_rate) if no_card_wd > 1e-9 else None,
             }
+        for c in cells.values():
+            c.pop("_w_decks", None)
+            c.pop("_w_t8", None)
 
     # Best config: highest conversion across ALL cells (including 0/0)
     for combo, cells in by_leader.items():
@@ -1914,59 +1515,63 @@ def cards_stats(
     days:      Optional[int] = Query(None),
     min_decks: int           = Query(1),
     ban:       bool          = Query(False),
+    decay:     bool          = Query(True),
 ):
     """
     All non-leader non-base cards with meta-wide conversion stats:
     deck_count, t8_count, inclusion_rate, conversion vs. meta baseline.
+    Baseline counts only decks with decklists. Counts raw; rates decay-weighted.
     Aspects, traits, keywords are returned for client-side filtering.
     """
-    t = _tnames(format, ban)
-    date_sql, date_params = meta_date_filter(meta_id, days)
+    t  = _tnames(format, ban)
+    sc = stat_scope(meta_id, days, decay=decay)
+    w  = sc.w
 
     rows = db.fetchall(f"""
         WITH totals AS (
             SELECT
-                COUNT(DISTINCT s.id)::INT AS total_decks,
-                COUNT(DISTINCT s.id) FILTER (
-                    WHERE s.placement <= 8
-                )::INT AS total_t8s
+                COUNT(*)::INT                                          AS total_decks,
+                COUNT(*) FILTER (WHERE s.placement <= 8)::INT          AS total_t8s,
+                SUM({w})                                               AS w_total,
+                COALESCE(SUM({w}) FILTER (WHERE s.placement <= 8), 0)  AS w_total_t8
             FROM {t['standings']} s
             JOIN {t['events']} e ON e.id = s.event_id
             WHERE s.placement IS NOT NULL
               AND s.leader IS NOT NULL
-              {date_sql}
+              AND s.has_decklist
+              {sc.sql}
         ),
         card_stats AS (
             SELECT
                 dc.card_name,
-                COUNT(DISTINCT s.id)::INT AS deck_count,
-                ROUND(SUM(dc.quantity)::numeric / NULLIF(COUNT(DISTINCT s.id),0)::numeric, 2) AS avg_copies,
-                COUNT(DISTINCT s.id) FILTER (
-                    WHERE s.placement <= 8
-                )::INT AS t8_count
+                COUNT(DISTINCT s.id)::INT                                  AS deck_count,
+                COUNT(DISTINCT s.id) FILTER (WHERE s.placement <= 8)::INT  AS t8_count,
+                SUM({w})                                                   AS w_decks,
+                SUM(dc.quantity * {w})                                     AS w_copies,
+                COALESCE(SUM({w}) FILTER (WHERE s.placement <= 8), 0)      AS w_t8
             FROM {t['decklist_cards']} dc
             JOIN {t['standings']} s ON s.id = dc.standing_id
             JOIN {t['events']} e ON e.id = s.event_id
             WHERE s.placement IS NOT NULL
+              AND s.leader IS NOT NULL
               AND dc.is_sideboard = false
-              {date_sql}
+              {sc.sql}
             GROUP BY dc.card_name
             HAVING COUNT(DISTINCT s.id) >= %s
         )
         SELECT
             cs.card_name,
             cs.deck_count,
-            cs.avg_copies,
+            ROUND((cs.w_copies / NULLIF(cs.w_decks, 0))::numeric, 2)                 AS avg_copies,
             cs.t8_count,
             tot.total_decks,
             tot.total_t8s,
-            ROUND(cs.deck_count::numeric / NULLIF(tot.total_decks,0)::numeric, 4) AS inclusion_rate,
-            ROUND(cs.t8_count::numeric / NULLIF(cs.deck_count,0)::numeric, 4) AS card_t8_rate,
-            ROUND(tot.total_t8s::numeric / NULLIF(tot.total_decks,0)::numeric, 4) AS baseline_t8_rate,
-            ROUND(
-                (cs.t8_count::numeric / NULLIF(cs.deck_count,0)::numeric)
-                / NULLIF(tot.total_t8s::numeric / NULLIF(tot.total_decks,0)::numeric, 0),
-            4) AS conversion,
+            ROUND((cs.w_decks / NULLIF(tot.w_total, 0))::numeric, 4)                 AS inclusion_rate,
+            ROUND((cs.w_t8 / NULLIF(cs.w_decks, 0))::numeric, 4)                     AS card_t8_rate,
+            ROUND((tot.w_total_t8 / NULLIF(tot.w_total, 0))::numeric, 4)             AS baseline_t8_rate,
+            ROUND(((cs.w_t8 / NULLIF(cs.w_decks, 0))
+                   / NULLIF(tot.w_total_t8 / NULLIF(tot.w_total, 0), 0))::numeric, 4) AS conversion,
+            cs.w_decks,
             c.type AS card_type,
             COALESCE(c.cost, 0) AS cost,
             c.arena,
@@ -1993,13 +1598,15 @@ def cards_stats(
             )
         WHERE c.type IS NOT NULL
         ORDER BY cs.deck_count DESC, cs.t8_count DESC
-    """, date_params + date_params + [min_decks])
+    """, sc.params + sc.params + [min_decks])
 
     if rows:
         in_color_rows = db.fetchall(f"""
             WITH deck_aspects AS (
-                SELECT
+                -- DISTINCT ON: reprinted leaders/bases would otherwise duplicate rows
+                SELECT DISTINCT ON (s.id)
                     s.id,
+                    {w} AS wt,
                     ARRAY(SELECT DISTINCT unnest(
                         COALESCE(cl.aspects,'{{}}') || COALESCE(cb.aspects,'{{}}')
                     )) AS avail
@@ -2011,23 +1618,27 @@ def cards_stats(
                                        ' (Vigilance|Heroic)$', '')
                                    AND cl.is_leader = TRUE AND cl.variant_type = 'Standard'
                 LEFT JOIN cards cb ON cb.name = s.base AND cb.is_base = TRUE AND cb.variant_type = 'Standard'
-                WHERE s.placement IS NOT NULL AND s.leader IS NOT NULL {date_sql}
+                WHERE s.placement IS NOT NULL AND s.leader IS NOT NULL
+                  AND s.has_decklist
+                  {sc.sql}
+                ORDER BY s.id
             )
-            SELECT avail, COUNT(DISTINCT id)::INT AS cnt
+            SELECT avail, COUNT(DISTINCT id)::INT AS cnt, SUM(wt) AS w_cnt
             FROM deck_aspects
             GROUP BY avail
-        """, date_params)
+        """, sc.params)
 
         for row in rows:
             card_asp = frozenset(row.get('aspects') or [])
-            in_color = sum(
-                ic['cnt'] for ic in in_color_rows
-                if card_asp <= frozenset(ic['avail'] or [])
-            )
+            fits = [ic for ic in in_color_rows if card_asp <= frozenset(ic['avail'] or [])]
+            in_color   = sum(ic['cnt'] for ic in fits)
+            w_in_color = sum(float(ic['w_cnt'] or 0) for ic in fits)
             row['in_color_total'] = in_color
-            raw = row['deck_count'] / in_color if in_color else None
+            raw = float(row['w_decks']) / w_in_color if w_in_color else None
             row['in_color_rate'] = round(min(1.0, raw), 4) if raw is not None else None
 
+    for row in rows:
+        row.pop('w_decks', None)
     return rows
 
 
@@ -2169,11 +1780,35 @@ def metas_dropdown(format: str = Query("premiere")):
 #  HEAD-TO-HEAD MATCHUPS
 # =============================================================================
 
+def _matchup_perspective_sql(t: dict, ban_m_a: str, opp_filter: str = "") -> str:
+    """Every decided match seen from {leader}'s side (bind %s = leader twice).
+    Columns: event_id, own_sid, opp_sid, opponent, opponent_base, won, lost.
+    Mirrors on the same base are excluded."""
+    return f"""
+        SELECT m.event_id, m.p1_standing_id AS own_sid, m.p2_standing_id AS opp_sid,
+               m.p2_leader AS opponent, m.p2_base AS opponent_base,
+               (m.winner = 'p1') AS won, (m.winner = 'p2') AS lost
+        FROM {t['matches']} m
+        WHERE m.p1_leader = %s AND m.p2_leader IS NOT NULL AND m.p2_base IS NOT NULL
+          AND NOT (m.p1_leader = m.p2_leader AND m.p1_base = m.p2_base)
+          AND m.winner IN ('p1', 'p2') {ban_m_a} {opp_filter.replace('$OPP', 'm.p2_leader')}
+        UNION ALL
+        SELECT m.event_id, m.p2_standing_id, m.p1_standing_id,
+               m.p1_leader, m.p1_base,
+               (m.winner = 'p2'), (m.winner = 'p1')
+        FROM {t['matches']} m
+        WHERE m.p2_leader = %s AND m.p1_leader IS NOT NULL AND m.p1_base IS NOT NULL
+          AND NOT (m.p1_leader = m.p2_leader AND m.p1_base = m.p2_base)
+          AND m.winner IN ('p1', 'p2') {ban_m_a} {opp_filter.replace('$OPP', 'm.p1_leader')}
+    """
+
+
 @app.get("/api/leader/{leader}/matchups")
 def leader_matchups(
     leader:     str,
     meta_id:    Optional[str] = Query(None),
     base_group: Optional[str] = Query(None),
+    base_label: Optional[str] = Query(None),
     min_matches: int            = Query(1),
     top8_only:   bool           = Query(False),
     format:      str            = Query("standard"),
@@ -2182,120 +1817,37 @@ def leader_matchups(
     ban:         bool           = Query(False),
 ):
     """
-    Win/loss record for a leader against each opponent leader+base combo.
-    base_group filters to only matches where THIS leader used those bases.
+    Win/loss record for a leader against each opponent leader + base group
+    (world-aware, same buckets as the leader grid).
+    base_group/base_label filter to matches where THIS leader was in that group.
     top8_only restricts to matches where at least one player made top 8.
+    Counts are raw; win_rate is decay-weighted.
     """
-    t = _tnames(format, ban)
-    date_sql, date_params = meta_date_filter(meta_id, days)
+    t  = _tnames(format, ban)
+    sc = stat_scope(meta_id, days, decay=decay)
+    w  = sc.w
     _, ban_m = ban_snippets(ban)
     ban_m_a = ban_m.replace("p1_leader", "m.p1_leader").replace("p2_leader", "m.p2_leader")
-    own_bases = [b.strip() for b in base_group.split('|') if b.strip()] if base_group else []
+    base_filter, base_params = _base_group_filter(_parse_base_group(base_group), base_label)
+    top8_where = "AND (s.placement <= 8 OR so.placement <= 8)" if top8_only else ""
 
-    own_as_p1  = "AND m.p1_base = ANY(%s::text[])" if own_bases else ""
-    own_as_p2  = "AND m.p2_base = ANY(%s::text[])" if own_bases else ""
-    own_param  = [own_bases] if own_bases else []
-
-    top8_join  = ""
-    top8_where = ""
-    if top8_only:
-        top8_join  = f"""
-            LEFT JOIN {t['standings']} s1t ON s1t.id = m.p1_standing_id
-            LEFT JOIN {t['standings']} s2t ON s2t.id = m.p2_standing_id"""
-        top8_where = """
-            AND (
-                s1t.placement <= 8
-                OR
-                s2t.placement <= 8
-            )"""
-
-    if decay and not date_sql:
-        w = decay_weight()
-        rows = db.fetchall(f"""
-            WITH as_p1 AS (
-                SELECT m.p2_leader AS opponent,
-                       m.p2_base   AS opponent_base,
-                       SUM({w})                                             AS matches,
-                       COALESCE(SUM({w}) FILTER (WHERE m.winner = 'p1'), 0) AS wins,
-                       COALESCE(SUM({w}) FILTER (WHERE m.winner = 'p2'), 0) AS losses
-                FROM {t['matches']} m
-                JOIN {t['events']} e ON e.id = m.event_id
-                {top8_join}
-                WHERE m.p1_leader = %s AND m.p2_leader IS NOT NULL AND m.p2_base IS NOT NULL
-                  AND NOT (m.p1_leader = m.p2_leader AND m.p1_base = m.p2_base)
-                  AND m.winner IS NOT NULL
-                  AND e.date <= CURRENT_DATE {own_as_p1} {top8_where} {ban_m_a}
-                GROUP BY m.p2_leader, m.p2_base
-            ),
-            as_p2 AS (
-                SELECT m.p1_leader AS opponent,
-                       m.p1_base   AS opponent_base,
-                       SUM({w})                                             AS matches,
-                       COALESCE(SUM({w}) FILTER (WHERE m.winner = 'p2'), 0) AS wins,
-                       COALESCE(SUM({w}) FILTER (WHERE m.winner = 'p1'), 0) AS losses
-                FROM {t['matches']} m
-                JOIN {t['events']} e ON e.id = m.event_id
-                {top8_join}
-                WHERE m.p2_leader = %s AND m.p1_leader IS NOT NULL AND m.p1_base IS NOT NULL
-                  AND NOT (m.p1_leader = m.p2_leader AND m.p1_base = m.p2_base)
-                  AND m.winner IS NOT NULL
-                  AND e.date <= CURRENT_DATE {own_as_p2} {top8_where} {ban_m_a}
-                GROUP BY m.p1_leader, m.p1_base
-            )
-            SELECT t.opponent, t.opponent_base,
-                   br.label     AS base_group,
-                   br.group_key AS base_key,
-                   SUM(t.matches) AS matches,
-                   SUM(t.wins)    AS wins,
-                   SUM(t.losses)  AS losses
-            FROM (SELECT * FROM as_p1 UNION ALL SELECT * FROM as_p2) t
-            LEFT JOIN base_reference br ON br.name = t.opponent_base
-            GROUP BY t.opponent, t.opponent_base, br.label, br.group_key
-            ORDER BY SUM(t.matches) DESC
-        """, [leader] + own_param + [leader] + own_param)
-    else:
-        rows = db.fetchall(f"""
-            WITH as_p1 AS (
-                SELECT m.p2_leader AS opponent,
-                       m.p2_base   AS opponent_base,
-                       COUNT(*)::INT AS matches,
-                       COUNT(*) FILTER (WHERE m.winner = 'p1')::INT AS wins,
-                       COUNT(*) FILTER (WHERE m.winner = 'p2')::INT AS losses
-                FROM {t['matches']} m
-                JOIN {t['events']} e ON e.id = m.event_id
-                {top8_join}
-                WHERE m.p1_leader = %s AND m.p2_leader IS NOT NULL AND m.p2_base IS NOT NULL
-                  AND NOT (m.p1_leader = m.p2_leader AND m.p1_base = m.p2_base)
-                  AND m.winner IS NOT NULL
-                  AND e.date <= CURRENT_DATE {date_sql} {own_as_p1} {top8_where} {ban_m_a}
-                GROUP BY m.p2_leader, m.p2_base
-            ),
-            as_p2 AS (
-                SELECT m.p1_leader AS opponent,
-                       m.p1_base   AS opponent_base,
-                       COUNT(*)::INT AS matches,
-                       COUNT(*) FILTER (WHERE m.winner = 'p2')::INT AS wins,
-                       COUNT(*) FILTER (WHERE m.winner = 'p1')::INT AS losses
-                FROM {t['matches']} m
-                JOIN {t['events']} e ON e.id = m.event_id
-                {top8_join}
-                WHERE m.p2_leader = %s AND m.p1_leader IS NOT NULL AND m.p1_base IS NOT NULL
-                  AND NOT (m.p1_leader = m.p2_leader AND m.p1_base = m.p2_base)
-                  AND m.winner IS NOT NULL
-                  AND e.date <= CURRENT_DATE {date_sql} {own_as_p2} {top8_where} {ban_m_a}
-                GROUP BY m.p1_leader, m.p1_base
-            )
-            SELECT t.opponent, t.opponent_base,
-                   br.label     AS base_group,
-                   br.group_key AS base_key,
-                   SUM(t.matches)::INT AS matches,
-                   SUM(t.wins)::INT    AS wins,
-                   SUM(t.losses)::INT  AS losses
-            FROM (SELECT * FROM as_p1 UNION ALL SELECT * FROM as_p2) t
-            LEFT JOIN base_reference br ON br.name = t.opponent_base
-            GROUP BY t.opponent, t.opponent_base, br.label, br.group_key
-            ORDER BY SUM(t.matches) DESC
-        """, [leader] + date_params + own_param + [leader] + date_params + own_param)
+    rows = db.fetchall(f"""
+        SELECT p.opponent, p.opponent_base,
+               {_bg('so.world', 'p.opponent_base')} AS base_group,
+               {_bk('so.world', 'p.opponent_base')} AS base_key,
+               COUNT(*)::INT                         AS matches,
+               COUNT(*) FILTER (WHERE p.won)::INT    AS wins,
+               COUNT(*) FILTER (WHERE p.lost)::INT   AS losses,
+               COALESCE(SUM({w}) FILTER (WHERE p.won),  0) AS w_wins,
+               COALESCE(SUM({w}) FILTER (WHERE p.lost), 0) AS w_losses
+        FROM ({_matchup_perspective_sql(t, ban_m_a)}) p
+        JOIN {t['events']} e ON e.id = p.event_id
+        LEFT JOIN {t['standings']} s  ON s.id  = p.own_sid
+        LEFT JOIN {t['standings']} so ON so.id = p.opp_sid
+        LEFT JOIN base_reference br ON br.name = p.opponent_base
+        WHERE 1=1 {sc.sql} {base_filter} {top8_where}
+        GROUP BY p.opponent, p.opponent_base, br.label, br.group_key, br.aspect, so.world
+    """, [leader, leader] + sc.params + base_params)
 
     if not rows:
         return []
@@ -2304,6 +1856,9 @@ def leader_matchups(
     for r in rows:
         grp_key = r['base_key']   or r['opponent_base'] or ''
         grp_lbl = r['base_group'] or r['opponent_base'] or ''
+        # Variant leaders (Lando Heroic/Vigilance) aren't split by base group (as in the grid)
+        if _canonical_leader(r['opponent']) != r['opponent']:
+            grp_key, grp_lbl = '*', 'All bases'
         combo   = f"{r['opponent']}|||{grp_key}"
         if combo not in groups:
             groups[combo] = {
@@ -2314,23 +1869,25 @@ def leader_matchups(
                 'matches':             0,
                 'wins':                0,
                 'losses':              0,
+                '_w_wins':             0.0,
+                '_w_losses':           0.0,
             }
-        if r['opponent_base'] not in groups[combo]['bases']:
-            groups[combo]['bases'].append(r['opponent_base'])
-        groups[combo]['matches'] += r['matches']
-        groups[combo]['wins']    += r['wins']
-        groups[combo]['losses']  += r['losses']
+        g = groups[combo]
+        if r['opponent_base'] not in g['bases']:
+            g['bases'].append(r['opponent_base'])
+        g['matches']   += r['matches']
+        g['wins']      += r['wins']
+        g['losses']    += r['losses']
+        g['_w_wins']   += r['w_wins']
+        g['_w_losses'] += r['w_losses']
 
     result = []
     for g in groups.values():
-        total = g['wins'] + g['losses']
-        if total >= min_matches:
+        if g['wins'] + g['losses'] >= min_matches:
+            w_tot = g['_w_wins'] + g['_w_losses']
             result.append({
-                **g,
-                'matches': round(g['matches']),
-                'wins':    round(g['wins']),
-                'losses':  round(g['losses']),
-                'win_rate': round(g['wins'] / total, 4) if total > 0 else None,
+                **{k: v for k, v in g.items() if not k.startswith('_')},
+                'win_rate': round(g['_w_wins'] / w_tot, 4) if w_tot > 0 else None,
             })
 
     result.sort(key=lambda x: (-x['matches'], -(x['win_rate'] or 0)))
@@ -2341,83 +1898,59 @@ def leader_matchups(
 def leader_matchup_cards(
     leader:         str,
     opponent:       str,
-    opponent_bases: str            = Query("", description="Comma-separated opponent base names"),
-    base_group:     Optional[str]  = Query(None, description="Comma-separated base names for this leader"),
+    opponent_bases: str            = Query("", description="Pipe-separated opponent base names"),
+    opponent_base_label: Optional[str] = Query(None, description="Opponent's grid group label"),
+    base_group:     Optional[str]  = Query(None, description="Pipe-separated base names for this leader"),
+    base_label:     Optional[str]  = Query(None),
     meta_id:        Optional[str]  = Query(None),
     min_matches:    int             = Query(1),
     top8_only:      bool            = Query(False),
     format:         str             = Query("standard"),
     days:           Optional[int]   = Query(None),
+    decay:          bool            = Query(True),
     ban:            bool            = Query(False),
 ):
     """
-    Cards that over/underperform for {leader} vs {opponent}+bases.
+    Cards that over/underperform for {leader} vs {opponent}+base group.
     win_rate per card vs baseline_win_rate; sorted by delta DESC.
+    Counts raw; win rates decay-weighted.
     """
-    t = _tnames(format, ban)
-    date_sql, date_params = meta_date_filter(meta_id, days)
-
-    own_bases = [b.strip() for b in base_group.split('|') if b.strip()] if base_group else []
-    opp_bases = [b.strip() for b in opponent_bases.split('|') if b.strip()] if opponent_bases else []
-
-    own_as_p1  = "AND m.p1_base = ANY(%s::text[])" if own_bases else ""
-    own_as_p2  = "AND m.p2_base = ANY(%s::text[])" if own_bases else ""
-    opp_as_p1  = "AND m.p2_base = ANY(%s::text[])" if opp_bases else ""
-    opp_as_p2  = "AND m.p1_base = ANY(%s::text[])" if opp_bases else ""
-    own_param  = [own_bases] if own_bases else []
-    opp_param  = [opp_bases] if opp_bases else []
-
+    t  = _tnames(format, ban)
+    sc = stat_scope(meta_id, days, decay=decay)
+    w  = sc.w
     _, ban_m = ban_snippets(ban)
     ban_m_a = ban_m.replace("p1_leader", "m.p1_leader").replace("p2_leader", "m.p2_leader")
-
-    top8_join  = ""
-    top8_where = ""
-    if top8_only:
-        top8_join  = f"""
-            LEFT JOIN {t['standings']} s1t ON s1t.id = m.p1_standing_id
-            LEFT JOIN {t['standings']} s2t ON s2t.id = m.p2_standing_id"""
-        top8_where = """
-            AND (
-                s1t.placement <= 8
-                OR
-                s2t.placement <= 8
-            )"""
-
-    branch_params = [leader, opponent] + date_params + own_param + opp_param
+    own_filter, own_params = _base_group_filter(_parse_base_group(base_group), base_label)
+    opp_filter, opp_params = _base_group_filter(_parse_base_group(opponent_bases),
+                                                opponent_base_label, alias="so")
+    top8_where = "AND (s.placement <= 8 OR so.placement <= 8)" if top8_only else ""
 
     rows = db.fetchall(f"""
         WITH matchup_games AS (
-            SELECT m.p1_standing_id AS standing_id,
-                   (m.winner = 'p1') AS won
-            FROM {t['matches']} m
-            JOIN {t['events']} e ON e.id = m.event_id
-            {top8_join}
-            WHERE m.p1_leader = %s AND m.p2_leader = %s
-              AND m.winner IS NOT NULL
-              AND e.date <= CURRENT_DATE {date_sql} {own_as_p1} {opp_as_p1} {top8_where} {ban_m_a}
-            UNION ALL
-            SELECT m.p2_standing_id AS standing_id,
-                   (m.winner = 'p2') AS won
-            FROM {t['matches']} m
-            JOIN {t['events']} e ON e.id = m.event_id
-            {top8_join}
-            WHERE m.p2_leader = %s AND m.p1_leader = %s
-              AND m.winner IS NOT NULL
-              AND e.date <= CURRENT_DATE {date_sql} {own_as_p2} {opp_as_p2} {top8_where} {ban_m_a}
+            SELECT p.own_sid AS standing_id, p.won, {w} AS wt
+            FROM ({_matchup_perspective_sql(t, ban_m_a, "AND $OPP = %s")}) p
+            JOIN {t['events']} e ON e.id = p.event_id
+            LEFT JOIN {t['standings']} s  ON s.id  = p.own_sid
+            LEFT JOIN {t['standings']} so ON so.id = p.opp_sid
+            WHERE 1=1 {sc.sql} {own_filter} {opp_filter} {top8_where}
         ),
         totals AS (
-            SELECT COUNT(*)::INT AS total_matches,
-                   SUM(CASE WHEN won THEN 1 ELSE 0 END)::INT AS total_wins
+            SELECT COUNT(*)::INT                           AS total_matches,
+                   COUNT(*) FILTER (WHERE won)::INT        AS total_wins,
+                   SUM(wt)                                 AS w_total,
+                   COALESCE(SUM(wt) FILTER (WHERE won), 0) AS w_total_wins
             FROM matchup_games
         ),
         card_stats AS (
             SELECT dc.card_name,
-                   COUNT(*)::INT AS match_count,
-                   SUM(CASE WHEN mg.won THEN 1 ELSE 0 END)::INT AS card_wins
+                   COUNT(*)::INT                              AS match_count,
+                   COUNT(*) FILTER (WHERE mg.won)::INT        AS card_wins,
+                   SUM(mg.wt)                                 AS w_count,
+                   COALESCE(SUM(mg.wt) FILTER (WHERE mg.won), 0) AS w_wins
             FROM matchup_games mg
             JOIN {t['decklist_cards']} dc ON dc.standing_id = mg.standing_id
-            WHERE dc.is_sideboard = false
-              AND NOT EXISTS (
+                                         AND dc.is_sideboard = false
+            WHERE NOT EXISTS (
                   SELECT 1 FROM cards c
                   WHERE c.name = SPLIT_PART(dc.card_name, ' | ', 1)
                     AND (c.is_leader = true OR c.is_base = true)
@@ -2428,17 +1961,15 @@ def leader_matchup_cards(
         SELECT cs.card_name,
                cs.match_count,
                cs.card_wins AS wins,
-               ROUND(cs.card_wins::numeric / NULLIF(cs.match_count, 0), 4) AS win_rate,
+               ROUND((cs.w_wins / NULLIF(cs.w_count, 0))::numeric, 4)          AS win_rate,
                t.total_matches,
                t.total_wins,
-               ROUND(t.total_wins::numeric / NULLIF(t.total_matches, 0), 4) AS baseline_win_rate,
-               ROUND(
-                   cs.card_wins::numeric / NULLIF(cs.match_count, 0)
-                   - t.total_wins::numeric / NULLIF(t.total_matches, 0),
-               4) AS delta
+               ROUND((t.w_total_wins / NULLIF(t.w_total, 0))::numeric, 4)      AS baseline_win_rate,
+               ROUND((cs.w_wins / NULLIF(cs.w_count, 0)
+                      - t.w_total_wins / NULLIF(t.w_total, 0))::numeric, 4)    AS delta
         FROM card_stats cs, totals t
         ORDER BY delta DESC
-    """, branch_params + branch_params + [min_matches])
+    """, [leader, opponent, leader, opponent] + sc.params + own_params + opp_params + [min_matches])
 
     return rows
 
@@ -2448,59 +1979,44 @@ def matchup_matrix(
     meta_id:     Optional[str] = Query(None),
     min_matches: int            = Query(1),
     days:        Optional[int]  = Query(None),
+    decay:       bool           = Query(True),
 ):
     """
     Full symmetric matchup matrix: every leader vs every leader.
     Returns flattened list of {leader, opponent, matches, wins, losses, win_rate}.
+    Counts raw; win_rate decay-weighted.
     """
-    date_sql, date_params = meta_date_filter(meta_id, days)
-
-    if date_sql:
-        rows = db.fetchall(f"""
-            WITH raw AS (
-                SELECT m.p1_leader AS leader, m.p2_leader AS opponent,
-                       COUNT(*)::INT AS matches,
-                       COUNT(*) FILTER (WHERE m.winner = 'p1')::INT AS wins,
-                       COUNT(*) FILTER (WHERE m.winner = 'p2')::INT AS losses
-                FROM matches m
-                JOIN events e ON e.id = m.event_id
-                WHERE m.p1_leader IS NOT NULL AND m.p2_leader IS NOT NULL
-                  AND m.p1_leader != m.p2_leader AND m.winner IS NOT NULL
-                  {date_sql}
-                GROUP BY m.p1_leader, m.p2_leader
-            ),
-            sym AS (
-                SELECT leader, opponent, matches, wins, losses FROM raw
-                UNION ALL
-                SELECT opponent, leader, matches, losses, wins FROM raw
-            )
-            SELECT leader, opponent,
-                   SUM(matches)::INT AS matches,
-                   SUM(wins)::INT    AS wins,
-                   SUM(losses)::INT  AS losses,
-                   ROUND(SUM(wins)::numeric / NULLIF(SUM(wins)+SUM(losses),0), 4) AS win_rate
-            FROM sym
-            GROUP BY leader, opponent
-            HAVING SUM(matches) >= %s
-            ORDER BY leader, SUM(matches) DESC
-        """, date_params + [min_matches])
-    else:
-        rows = db.fetchall("""
-            WITH sym AS (
-                SELECT leader, opponent, matches, wins, losses FROM mv_leader_matchups
-                UNION ALL
-                SELECT opponent, leader, matches, losses, wins FROM mv_leader_matchups
-            )
-            SELECT leader, opponent,
-                   SUM(matches)::INT AS matches,
-                   SUM(wins)::INT    AS wins,
-                   SUM(losses)::INT  AS losses,
-                   ROUND(SUM(wins)::numeric / NULLIF(SUM(wins)+SUM(losses),0), 4) AS win_rate
-            FROM sym
-            GROUP BY leader, opponent
-            HAVING SUM(matches) >= %s
-            ORDER BY leader, SUM(matches) DESC
-        """, [min_matches])
+    sc = stat_scope(meta_id, days, decay=decay)
+    rows = db.fetchall(f"""
+        WITH raw AS (
+            SELECT m.p1_leader AS leader, m.p2_leader AS opponent,
+                   COUNT(*)::INT                                    AS matches,
+                   COUNT(*) FILTER (WHERE m.winner = 'p1')::INT     AS wins,
+                   COUNT(*) FILTER (WHERE m.winner = 'p2')::INT     AS losses,
+                   COALESCE(SUM({sc.w}) FILTER (WHERE m.winner = 'p1'), 0) AS w_wins,
+                   COALESCE(SUM({sc.w}) FILTER (WHERE m.winner = 'p2'), 0) AS w_losses
+            FROM matches m
+            JOIN events e ON e.id = m.event_id
+            WHERE m.p1_leader IS NOT NULL AND m.p2_leader IS NOT NULL
+              AND m.p1_leader != m.p2_leader AND m.winner IN ('p1', 'p2')
+              {sc.sql}
+            GROUP BY m.p1_leader, m.p2_leader
+        ),
+        sym AS (
+            SELECT leader, opponent, matches, wins, losses, w_wins, w_losses FROM raw
+            UNION ALL
+            SELECT opponent, leader, matches, losses, wins, w_losses, w_wins FROM raw
+        )
+        SELECT leader, opponent,
+               SUM(matches)::INT AS matches,
+               SUM(wins)::INT    AS wins,
+               SUM(losses)::INT  AS losses,
+               ROUND((SUM(w_wins) / NULLIF(SUM(w_wins) + SUM(w_losses), 0))::numeric, 4) AS win_rate
+        FROM sym
+        GROUP BY leader, opponent
+        HAVING SUM(matches) >= %s
+        ORDER BY leader, SUM(matches) DESC
+    """, sc.params + [min_matches])
 
     return rows
 
@@ -2512,74 +2028,116 @@ def matchup_matrix(
 @app.get("/api/leader/{leader}/synergy")
 def leader_synergy(
     leader:     str,
-    min_co:     int   = Query(10, description="Minimum co-occurrence count"),
+    min_co:     int   = Query(10, description="Minimum co-occurrence count (raw decks)"),
     min_lift:   float = Query(1.1, description="Minimum lift (1.0 = independent)"),
     limit:      int   = Query(30),
     base_group: Optional[str] = Query(None),
+    base_label: Optional[str] = Query(None),
+    format:     str           = Query("standard"),
+    meta_id:    Optional[str] = Query(None),
+    days:       Optional[int] = Query(None),
+    decay:      bool          = Query(True),
 ):
     """
-    Card synergy pairs for a leader.
-    When base_group is provided, runs a live query filtered to those bases.
-    Otherwise serves from the materialized view.
+    Card synergy pairs for a leader (main deck).
     lift > 1 = positively correlated (played together more than chance).
+    Counts raw; lift decay-weighted.
     """
-    base_names = [b.strip() for b in base_group.split('|') if b.strip()] if base_group else []
-
-    # Shared query template — pre-materialize standing IDs and leader cards
-    # to avoid repeated standings joins in the self-join step.
-    if base_names:
-        ph = ','.join(['%s'] * len(base_names))
-        base_filter = f"AND s.base IN ({ph})"
-        base_params = base_names
-    else:
-        base_filter = ""
-        base_params = []
+    t  = _tnames(format)
+    sc = stat_scope(meta_id, days, decay=decay)
+    base_filter, base_params = _base_group_filter(_parse_base_group(base_group), base_label)
 
     rows = db.fetchall(f"""
         WITH leader_sids AS (
-            SELECT s.id
-            FROM standings s
-            WHERE s.leader = %s AND s.has_decklist = TRUE {base_filter}
+            SELECT s.id, {sc.w} AS wt
+            FROM {t['standings']} s
+            JOIN {t['events']} e ON e.id = s.event_id
+            WHERE s.leader = %s AND s.has_decklist = TRUE AND s.placement IS NOT NULL
+              {sc.sql} {base_filter}
         ),
         leader_cards AS (
-            SELECT dc.standing_id, dc.card_name
-            FROM decklist_cards dc
-            WHERE dc.standing_id IN (SELECT id FROM leader_sids)
-              AND dc.is_sideboard = FALSE
+            SELECT DISTINCT dc.standing_id, dc.card_name, ls.wt
+            FROM {t['decklist_cards']} dc
+            JOIN leader_sids ls ON ls.id = dc.standing_id
+            WHERE dc.is_sideboard = FALSE
         ),
         leader_decks AS (
-            SELECT COUNT(DISTINCT standing_id)::INT AS total_decks FROM leader_cards
+            SELECT COUNT(*)::INT AS total_decks, SUM(wt) AS w_total
+            FROM (SELECT DISTINCT standing_id, wt FROM leader_cards) d
         ),
         card_incl AS (
-            SELECT card_name, COUNT(DISTINCT standing_id)::INT AS deck_count
+            SELECT card_name, COUNT(*)::INT AS deck_count, SUM(wt) AS w_count
             FROM leader_cards
             GROUP BY card_name
         ),
         pairs AS (
             SELECT a.card_name AS card_a, b.card_name AS card_b,
-                   COUNT(DISTINCT a.standing_id)::INT AS co_occur
+                   COUNT(*)::INT AS co_occur,
+                   SUM(a.wt)     AS w_co
             FROM leader_cards a
             JOIN leader_cards b ON b.standing_id = a.standing_id AND b.card_name > a.card_name
             GROUP BY a.card_name, b.card_name
-            HAVING COUNT(DISTINCT a.standing_id) >= %s
+            HAVING COUNT(*) >= %s
+        ),
+        scored AS (
+            SELECT p.card_a, p.card_b, p.co_occur,
+                   ca.deck_count AS incl_a, cb.deck_count AS incl_b,
+                   ld.total_decks,
+                   ROUND((p.w_co / NULLIF(ca.w_count * cb.w_count / NULLIF(ld.w_total, 0), 0))::numeric, 3) AS lift
+            FROM pairs p
+            JOIN card_incl ca ON ca.card_name = p.card_a
+            JOIN card_incl cb ON cb.card_name = p.card_b
+            CROSS JOIN leader_decks ld
         )
-        SELECT p.card_a, p.card_b, p.co_occur,
-               ca.deck_count AS incl_a, cb.deck_count AS incl_b,
-               ld.total_decks,
-               ROUND(p.co_occur::numeric
-                 / NULLIF((ca.deck_count::numeric * cb.deck_count::numeric)
-                          / NULLIF(ld.total_decks, 0), 0), 3) AS lift
-        FROM pairs p
-        JOIN card_incl ca ON ca.card_name = p.card_a
-        JOIN card_incl cb ON cb.card_name = p.card_b
-        CROSS JOIN leader_decks ld
-        WHERE ROUND(p.co_occur::numeric
-                 / NULLIF((ca.deck_count::numeric * cb.deck_count::numeric)
-                          / NULLIF(ld.total_decks, 0), 0), 3) >= %s
+        SELECT * FROM scored
+        WHERE lift >= %s
         ORDER BY lift DESC, co_occur DESC
         LIMIT %s
-    """, [leader] + base_params + [min_co, min_lift, limit])
+    """, [leader] + sc.params + base_params + [min_co, min_lift, limit])
     return rows
+
+
+def _card_winrate_vs_sql(t: dict, sort: str) -> str:
+    """Shared tail for weaknesses / mirror-breakers: per-card weighted win rate of
+    the decks in CTE `games(standing_id, won, wt)` vs their overall baseline."""
+    return f"""
+        totals AS (
+            SELECT COUNT(*)::INT                           AS total_matches,
+                   COUNT(*) FILTER (WHERE won)::INT        AS total_wins,
+                   SUM(wt)                                 AS w_total,
+                   COALESCE(SUM(wt) FILTER (WHERE won), 0) AS w_total_wins
+            FROM games
+        ),
+        card_stats AS (
+            SELECT dc.card_name,
+                   COUNT(*)::INT                                 AS match_count,
+                   COUNT(*) FILTER (WHERE g.won)::INT            AS wins,
+                   SUM(g.wt)                                     AS w_count,
+                   COALESCE(SUM(g.wt) FILTER (WHERE g.won), 0)   AS w_wins
+            FROM games g
+            JOIN {t['decklist_cards']} dc ON dc.standing_id = g.standing_id
+                                         AND dc.is_sideboard = false
+            WHERE NOT EXISTS (
+                  SELECT 1 FROM cards c
+                  WHERE c.name = SPLIT_PART(dc.card_name, ' | ', 1)
+                    AND (c.is_leader = true OR c.is_base = true)
+              )
+            GROUP BY dc.card_name
+            HAVING COUNT(*) >= %s
+        )
+        SELECT cs.card_name,
+               cs.match_count,
+               cs.wins,
+               ROUND((cs.w_wins / NULLIF(cs.w_count, 0))::numeric, 4)        AS win_rate,
+               t.total_matches,
+               t.total_wins,
+               ROUND((t.w_total_wins / NULLIF(t.w_total, 0))::numeric, 4)    AS baseline_win_rate,
+               ROUND((cs.w_wins / NULLIF(cs.w_count, 0)
+                      - t.w_total_wins / NULLIF(t.w_total, 0))::numeric, 4)  AS delta
+        FROM card_stats cs, totals t
+        ORDER BY {'cs.match_count DESC' if sort == 'count' else 'delta DESC'}, cs.match_count DESC
+        LIMIT %s
+    """
 
 
 # =============================================================================
@@ -2590,6 +2148,7 @@ def leader_synergy(
 def leader_weaknesses(
     leader:     str,
     base_group: Optional[str] = Query(None),
+    base_label: Optional[str] = Query(None),
     format:     str           = Query("standard"),
     meta_id:    Optional[str] = Query(None),
     min_matches: int           = Query(1),
@@ -2600,134 +2159,26 @@ def leader_weaknesses(
     ban:        bool          = Query(False),
 ):
     """
-    Cards with the highest win rates when played against this leader+base combo,
+    Cards with the highest win rates when played against this leader+base group,
     regardless of the opponent deck/leader they're played in.
+    Counts raw; win rates decay-weighted.
     """
-    t = _tnames(format, ban)
-    date_sql, date_params = meta_date_filter(meta_id, days)
-
-    base_names = [b.strip() for b in base_group.split('|') if b.strip()] if base_group else []
-    base_as_p1 = "AND m.p1_base = ANY(%s::text[])" if base_names else ""
-    base_as_p2 = "AND m.p2_base = ANY(%s::text[])" if base_names else ""
-    base_param = [base_names] if base_names else []
-
+    t  = _tnames(format, ban)
+    sc = stat_scope(meta_id, days, decay=decay)
     _, ban_m = ban_snippets(ban)
     ban_m_a = ban_m.replace("p1_leader", "m.p1_leader").replace("p2_leader", "m.p2_leader")
+    base_filter, base_params = _base_group_filter(_parse_base_group(base_group), base_label)
 
-    if decay and not date_sql:
-        w = decay_weight()
-        rows = db.fetchall(f"""
-            WITH target_matches AS (
-                SELECT m.p2_standing_id AS standing_id,
-                       {w}              AS weight,
-                       (m.winner = 'p2') AS won
-                FROM {t['matches']} m
-                JOIN {t['events']} e ON e.id = m.event_id
-                WHERE m.p1_leader = %s AND m.winner IS NOT NULL
-                  AND m.p1_leader != m.p2_leader
-                  AND e.date <= CURRENT_DATE {base_as_p1} {ban_m_a}
-                UNION ALL
-                SELECT m.p1_standing_id AS standing_id,
-                       {w}              AS weight,
-                       (m.winner = 'p1') AS won
-                FROM {t['matches']} m
-                JOIN {t['events']} e ON e.id = m.event_id
-                WHERE m.p2_leader = %s AND m.winner IS NOT NULL
-                  AND m.p1_leader != m.p2_leader
-                  AND e.date <= CURRENT_DATE {base_as_p2} {ban_m_a}
-            ),
-            totals AS (
-                SELECT SUM(weight) AS total_matches,
-                       SUM(weight) FILTER (WHERE won) AS total_wins
-                FROM target_matches
-            ),
-            card_stats AS (
-                SELECT dc.card_name,
-                       COUNT(*)          AS raw_match_count,
-                       SUM(tm.weight)    AS match_count,
-                       SUM(tm.weight) FILTER (WHERE tm.won) AS wins
-                FROM target_matches tm
-                JOIN {t['decklist_cards']} dc ON dc.standing_id = tm.standing_id
-                WHERE dc.is_sideboard = false
-                  AND NOT EXISTS (
-                      SELECT 1 FROM cards c
-                      WHERE c.name = SPLIT_PART(dc.card_name, ' | ', 1)
-                        AND (c.is_leader = true OR c.is_base = true)
-                  )
-                GROUP BY dc.card_name
-                HAVING COUNT(*) >= %s
-            )
-            SELECT cs.card_name,
-                   ROUND(cs.match_count::numeric, 1) AS match_count,
-                   ROUND(cs.wins::numeric, 1)        AS wins,
-                   ROUND((cs.wins / NULLIF(cs.match_count, 0))::numeric, 4) AS win_rate,
-                   ROUND(t.total_matches::numeric, 1) AS total_matches,
-                   ROUND(t.total_wins::numeric, 1)    AS total_wins,
-                   ROUND((t.total_wins / NULLIF(t.total_matches, 0))::numeric, 4) AS baseline_win_rate,
-                   ROUND(
-                       (cs.wins / NULLIF(cs.match_count, 0)
-                       - t.total_wins / NULLIF(t.total_matches, 0))::numeric,
-                   4) AS delta
-            FROM card_stats cs, totals t
-            ORDER BY {'cs.match_count DESC' if sort == 'count' else 'delta DESC'}, cs.match_count DESC
-            LIMIT %s
-        """, [leader] + base_param + [leader] + base_param + [min_matches, limit])
-    else:
-        rows = db.fetchall(f"""
-            WITH target_matches AS (
-                SELECT m.p2_standing_id AS standing_id,
-                       (m.winner = 'p2') AS won
-                FROM {t['matches']} m
-                JOIN {t['events']} e ON e.id = m.event_id
-                WHERE m.p1_leader = %s AND m.winner IS NOT NULL
-                  AND m.p1_leader != m.p2_leader
-                  AND e.date <= CURRENT_DATE {date_sql} {base_as_p1} {ban_m_a}
-                UNION ALL
-                SELECT m.p1_standing_id AS standing_id,
-                       (m.winner = 'p1') AS won
-                FROM {t['matches']} m
-                JOIN {t['events']} e ON e.id = m.event_id
-                WHERE m.p2_leader = %s AND m.winner IS NOT NULL
-                  AND m.p1_leader != m.p2_leader
-                  AND e.date <= CURRENT_DATE {date_sql} {base_as_p2} {ban_m_a}
-            ),
-            totals AS (
-                SELECT COUNT(*)::INT AS total_matches,
-                       SUM(CASE WHEN won THEN 1 ELSE 0 END)::INT AS total_wins
-                FROM target_matches
-            ),
-            card_stats AS (
-                SELECT dc.card_name,
-                       COUNT(*)::INT AS match_count,
-                       SUM(CASE WHEN tm.won THEN 1 ELSE 0 END)::INT AS wins
-                FROM target_matches tm
-                JOIN {t['decklist_cards']} dc ON dc.standing_id = tm.standing_id
-                WHERE dc.is_sideboard = false
-                  AND NOT EXISTS (
-                      SELECT 1 FROM cards c
-                      WHERE c.name = SPLIT_PART(dc.card_name, ' | ', 1)
-                        AND (c.is_leader = true OR c.is_base = true)
-                  )
-                GROUP BY dc.card_name
-                HAVING COUNT(*) >= %s
-            )
-            SELECT cs.card_name,
-                   cs.match_count,
-                   cs.wins,
-                   ROUND(cs.wins::numeric / NULLIF(cs.match_count, 0), 4) AS win_rate,
-                   t.total_matches,
-                   t.total_wins,
-                   ROUND(t.total_wins::numeric / NULLIF(t.total_matches, 0), 4) AS baseline_win_rate,
-                   ROUND(
-                       cs.wins::numeric / NULLIF(cs.match_count, 0)
-                       - t.total_wins::numeric / NULLIF(t.total_matches, 0),
-                   4) AS delta
-            FROM card_stats cs, totals t
-            ORDER BY {'match_count DESC' if sort == 'count' else 'win_rate ASC'}, match_count DESC
-            LIMIT %s
-        """, [leader] + date_params + base_param +
-             [leader] + date_params + base_param +
-             [min_matches, limit])
+    rows = db.fetchall(f"""
+        WITH games AS (
+            SELECT p.opp_sid AS standing_id, p.lost AS won, {sc.w} AS wt
+            FROM ({_matchup_perspective_sql(t, ban_m_a, "AND $OPP <> %s")}) p
+            JOIN {t['events']} e ON e.id = p.event_id
+            LEFT JOIN {t['standings']} s ON s.id = p.own_sid
+            WHERE 1=1 {sc.sql} {base_filter}
+        ),
+        {_card_winrate_vs_sql(t, sort)}
+    """, [leader, leader, leader, leader] + sc.params + base_params + [min_matches, limit])
 
     return rows
 
@@ -2740,6 +2191,7 @@ def leader_weaknesses(
 def leader_mirror_breakers(
     leader:      str,
     base_group:  Optional[str] = Query(None),
+    base_label:  Optional[str] = Query(None),
     format:      str           = Query("standard"),
     meta_id:     Optional[str] = Query(None),
     min_matches: int           = Query(1),
@@ -2752,132 +2204,35 @@ def leader_mirror_breakers(
     """
     Cards with the highest win rates when played in the mirror matchup
     (both players running the same leader). The baseline is always ~50%.
+    Counts raw; win rates decay-weighted.
     """
-    t = _tnames(format, ban)
-    date_sql, date_params = meta_date_filter(meta_id, days)
-
-    base_names  = [b.strip() for b in base_group.split('|') if b.strip()] if base_group else []
-    base_as_p1  = "AND m.p1_base = ANY(%s::text[])" if base_names else ""
-    base_as_p2  = "AND m.p2_base = ANY(%s::text[])" if base_names else ""
-    base_param  = [base_names] if base_names else []
-
+    t  = _tnames(format, ban)
+    sc = stat_scope(meta_id, days, decay=decay)
     _, ban_m = ban_snippets(ban)
     ban_m_a = ban_m.replace("p1_leader", "m.p1_leader").replace("p2_leader", "m.p2_leader")
+    base_filter, base_params = _base_group_filter(_parse_base_group(base_group), base_label)
 
-    if decay and not date_sql:
-        w = decay_weight()
-        rows = db.fetchall(f"""
-            WITH mirror_matches AS (
-                SELECT m.p1_standing_id AS standing_id,
-                       {w}              AS weight,
-                       (m.winner = 'p1') AS won
-                FROM {t['matches']} m
-                JOIN {t['events']} e ON e.id = m.event_id
-                WHERE m.p1_leader = %s AND m.p2_leader = %s
-                  AND m.winner IS NOT NULL
-                  AND e.date <= CURRENT_DATE {base_as_p1} {ban_m_a}
-                UNION ALL
-                SELECT m.p2_standing_id AS standing_id,
-                       {w}              AS weight,
-                       (m.winner = 'p2') AS won
-                FROM {t['matches']} m
-                JOIN {t['events']} e ON e.id = m.event_id
-                WHERE m.p1_leader = %s AND m.p2_leader = %s
-                  AND m.winner IS NOT NULL
-                  AND e.date <= CURRENT_DATE {base_as_p2} {ban_m_a}
-            ),
-            totals AS (
-                SELECT SUM(weight)                                    AS total_matches,
-                       COALESCE(SUM(weight) FILTER (WHERE won), 0)   AS total_wins
-                FROM mirror_matches
-            ),
-            card_stats AS (
-                SELECT dc.card_name,
-                       COUNT(*)                                                   AS raw_match_count,
-                       SUM(mm.weight)                                             AS match_count,
-                       COALESCE(SUM(mm.weight) FILTER (WHERE mm.won), 0)          AS wins
-                FROM mirror_matches mm
-                JOIN {t['decklist_cards']} dc ON dc.standing_id = mm.standing_id
-                WHERE dc.is_sideboard = false
-                  AND NOT EXISTS (
-                      SELECT 1 FROM cards c
-                      WHERE c.name = SPLIT_PART(dc.card_name, ' | ', 1)
-                        AND (c.is_leader = true OR c.is_base = true)
-                  )
-                GROUP BY dc.card_name
-                HAVING COUNT(*) >= %s
-            )
-            SELECT cs.card_name,
-                   ROUND(cs.match_count::numeric, 1)                        AS match_count,
-                   ROUND(cs.wins::numeric, 1)                               AS wins,
-                   ROUND((cs.wins / NULLIF(cs.match_count, 0))::numeric, 4) AS win_rate,
-                   ROUND(t.total_matches::numeric, 1)                       AS total_matches,
-                   ROUND(t.total_wins::numeric, 1)                          AS total_wins,
-                   ROUND((t.total_wins / NULLIF(t.total_matches, 0))::numeric, 4) AS baseline_win_rate,
-                   ROUND(
-                       (cs.wins / NULLIF(cs.match_count, 0)
-                       - t.total_wins / NULLIF(t.total_matches, 0))::numeric,
-                   4) AS delta
-            FROM card_stats cs, totals t
-            ORDER BY {'cs.match_count DESC' if sort == 'count' else 'delta DESC'}, cs.match_count DESC
-            LIMIT %s
-        """, [leader, leader] + base_param + [leader, leader] + base_param + [min_matches, limit])
-    else:
-        rows = db.fetchall(f"""
-            WITH mirror_matches AS (
-                SELECT m.p1_standing_id AS standing_id,
-                       (m.winner = 'p1') AS won
-                FROM {t['matches']} m
-                JOIN {t['events']} e ON e.id = m.event_id
-                WHERE m.p1_leader = %s AND m.p2_leader = %s
-                  AND m.winner IS NOT NULL
-                  AND e.date <= CURRENT_DATE {date_sql} {base_as_p1} {ban_m_a}
-                UNION ALL
-                SELECT m.p2_standing_id AS standing_id,
-                       (m.winner = 'p2') AS won
-                FROM {t['matches']} m
-                JOIN {t['events']} e ON e.id = m.event_id
-                WHERE m.p1_leader = %s AND m.p2_leader = %s
-                  AND m.winner IS NOT NULL
-                  AND e.date <= CURRENT_DATE {date_sql} {base_as_p2} {ban_m_a}
-            ),
-            totals AS (
-                SELECT COUNT(*)::INT                                      AS total_matches,
-                       SUM(CASE WHEN won THEN 1 ELSE 0 END)::INT         AS total_wins
-                FROM mirror_matches
-            ),
-            card_stats AS (
-                SELECT dc.card_name,
-                       COUNT(*)::INT                                      AS match_count,
-                       SUM(CASE WHEN mm.won THEN 1 ELSE 0 END)::INT      AS wins
-                FROM mirror_matches mm
-                JOIN {t['decklist_cards']} dc ON dc.standing_id = mm.standing_id
-                WHERE dc.is_sideboard = false
-                  AND NOT EXISTS (
-                      SELECT 1 FROM cards c
-                      WHERE c.name = SPLIT_PART(dc.card_name, ' | ', 1)
-                        AND (c.is_leader = true OR c.is_base = true)
-                  )
-                GROUP BY dc.card_name
-                HAVING COUNT(*) >= %s
-            )
-            SELECT cs.card_name,
-                   cs.match_count,
-                   cs.wins,
-                   ROUND(cs.wins::numeric / NULLIF(cs.match_count, 0), 4)  AS win_rate,
-                   t.total_matches,
-                   t.total_wins,
-                   ROUND(t.total_wins::numeric / NULLIF(t.total_matches, 0), 4) AS baseline_win_rate,
-                   ROUND(
-                       cs.wins::numeric / NULLIF(cs.match_count, 0)
-                       - t.total_wins::numeric / NULLIF(t.total_matches, 0),
-                   4) AS delta
-            FROM card_stats cs, totals t
-            ORDER BY {'match_count DESC' if sort == 'count' else 'delta DESC'}, match_count DESC
-            LIMIT %s
-        """, [leader, leader] + date_params + base_param +
-             [leader, leader] + date_params + base_param +
-             [min_matches, limit])
+    rows = db.fetchall(f"""
+        WITH sides AS (
+            SELECT m.event_id, m.p1_standing_id AS standing_id, (m.winner = 'p1') AS won
+            FROM {t['matches']} m
+            WHERE m.p1_leader = %s AND m.p2_leader = %s
+              AND m.winner IN ('p1', 'p2') {ban_m_a}
+            UNION ALL
+            SELECT m.event_id, m.p2_standing_id, (m.winner = 'p2')
+            FROM {t['matches']} m
+            WHERE m.p1_leader = %s AND m.p2_leader = %s
+              AND m.winner IN ('p1', 'p2') {ban_m_a}
+        ),
+        games AS (
+            SELECT sd.standing_id, sd.won, {sc.w} AS wt
+            FROM sides sd
+            JOIN {t['events']} e ON e.id = sd.event_id
+            LEFT JOIN {t['standings']} s ON s.id = sd.standing_id
+            WHERE 1=1 {sc.sql} {base_filter}
+        ),
+        {_card_winrate_vs_sql(t, sort)}
+    """, [leader, leader, leader, leader] + sc.params + base_params + [min_matches, limit])
 
     return rows
 
@@ -2893,25 +2248,28 @@ def leader_elo_breakdown(
     meta_id:    Optional[str] = Query(None),
     days:       Optional[int] = Query(None),
     base_group: Optional[str] = Query(None),
+    base_label: Optional[str] = Query(None),
     bucket:     int           = Query(100, ge=50, le=200),
+    decay:      bool          = Query(True),
 ):
-    """Performance stats bucketed by player HRI Premier rating."""
-    t = _tnames(format)
-    date_sql, date_params = meta_date_filter(meta_id, days)
-
-    base_names = [b.strip() for b in base_group.split('|') if b.strip()] if base_group else []
-    base_sql   = "AND s.base = ANY(%s::text[])" if base_names else ""
-    base_param = [base_names] if base_names else []
+    """Performance stats bucketed by player HRI Premier rating.
+    Counts raw; mwr and t8_rate decay-weighted."""
+    t  = _tnames(format)
+    sc = stat_scope(meta_id, days, decay=decay)
+    w  = sc.w
+    base_filter, base_params = _base_group_filter(_parse_base_group(base_group), base_label)
 
     rows = db.fetchall(f"""
         SELECT
-            (FLOOR(pi.hri_rating / %s::float) * %s)::INT AS elo_bucket,
-            COUNT(DISTINCT s.id)::INT                     AS deck_count,
-            COUNT(DISTINCT s.id) FILTER (
-                WHERE s.placement <= 8
-            )::INT                                        AS top8_count,
-            SUM(s.match_wins)::INT                        AS match_wins,
-            (SUM(s.match_wins) + SUM(s.match_losses))::INT AS match_games
+            (FLOOR(pi.hri_rating / %s::float) * %s)::INT          AS elo_bucket,
+            COUNT(DISTINCT s.id)::INT                              AS deck_count,
+            COUNT(DISTINCT s.id) FILTER (WHERE s.placement <= 8)::INT AS top8_count,
+            SUM(s.match_wins)::INT                                 AS match_wins,
+            (SUM(s.match_wins) + SUM(s.match_losses))::INT         AS match_games,
+            SUM({w})                                               AS w_decks,
+            COALESCE(SUM({w}) FILTER (WHERE s.placement <= 8), 0)  AS w_top8,
+            SUM({w} * s.match_wins)                                AS w_mwins,
+            SUM({w} * (s.match_wins + s.match_losses))             AS w_mgames
         FROM {t['standings']} s
         JOIN {t['events']} e ON e.id = s.event_id
         JOIN player_id_map pm ON pm.melee_player_id = s.melee_player_id
@@ -2920,24 +2278,22 @@ def leader_elo_breakdown(
         WHERE s.leader = %s
           AND s.placement IS NOT NULL
           AND pi.hri_rating IS NOT NULL
-          {date_sql}
-          {base_sql}
+          {sc.sql}
+          {base_filter}
         GROUP BY elo_bucket
         ORDER BY elo_bucket
-    """, [bucket, bucket, leader] + date_params + base_param)
+    """, [bucket, bucket, leader] + sc.params + base_params)
 
     result = []
     for r in rows:
-        mwr = round(r['match_wins'] / r['match_games'], 4) if r['match_games'] else None
-        t8r = round(r['top8_count'] / r['deck_count'], 4) if r['deck_count'] else None
         result.append({
             'elo_bucket':  r['elo_bucket'],
             'deck_count':  r['deck_count'],
             'top8_count':  r['top8_count'],
             'match_wins':  r['match_wins'],
             'match_games': r['match_games'],
-            'mwr':         mwr,
-            't8_rate':     t8r,
+            'mwr':         round(float(r['w_mwins']) / float(r['w_mgames']), 4) if r['w_mgames'] else None,
+            't8_rate':     round(float(r['w_top8']) / float(r['w_decks']), 4) if r['w_decks'] else None,
         })
     return result
 
@@ -2945,6 +2301,78 @@ def leader_elo_breakdown(
 # =============================================================================
 #  LEADER+BASE MATCHUP MATRIX
 # =============================================================================
+
+def _combo_groups(t: dict, sc: StatScope, ban_s: str, min_decks: int, limit: int) -> list[dict]:
+    """Leader + world-aware base-group combos, as in the leader grid.
+    Each: leader, base_group, base_key, base_aspect, bases, decks (raw), w_decks.
+    Variant leaders (Lando Heroic/Vigilance) are one combo with base_key '*'."""
+    rows = db.fetchall(f"""
+        SELECT s.leader, s.base,
+               {_bg('s.world','s.base')} AS base_group,
+               {_bk('s.world','s.base')} AS base_key,
+               br.aspect    AS base_aspect,
+               COUNT(*)::INT AS decks,
+               SUM({sc.w})   AS w_decks
+        FROM {t['standings']} s
+        JOIN {t['events']} e ON e.id = s.event_id
+        LEFT JOIN base_reference br ON br.name = s.base
+        WHERE s.leader IS NOT NULL AND s.leader != ''
+          AND s.base   IS NOT NULL AND s.base   != ''
+          AND s.placement IS NOT NULL
+          {sc.sql} {ban_s}
+        GROUP BY s.leader, s.base, br.label, br.group_key, br.aspect, s.world
+    """, sc.params)
+    groups: dict = {}
+    for r in rows:
+        key, lbl = r["base_key"] or r["base"], r["base_group"] or r["base"]
+        if _canonical_leader(r["leader"]) != r["leader"]:
+            key, lbl = "*", "All bases"
+        combo = f"{r['leader']}|||{key}"
+        g = groups.setdefault(combo, {"leader": r["leader"], "base_group": lbl, "base_key": key,
+                                      "base_aspect": r["base_aspect"] or "none",
+                                      "bases": [], "decks": 0, "w_decks": 0.0})
+        g["decks"]   += r["decks"]
+        g["w_decks"] += r["w_decks"]
+        if r["base"] not in g["bases"]:
+            g["bases"].append(r["base"])
+    combos = [g for g in groups.values() if g["decks"] >= min_decks]
+    combos.sort(key=lambda g: -g["w_decks"])
+    return combos[:limit]
+
+
+def _combo_matches(t: dict, sc: StatScope, ban_m_a: str, leaders: list[str],
+                   extra_join: str = "", extra_select: str = "", extra_where: str = "") -> list[dict]:
+    """Decided non-mirror-leader matches between the given leaders, each tagged
+    with both players' world-aware combo keys (p1_key / p2_key) and decay weight wt."""
+    ph = ','.join(['%s'] * len(leaders))
+    bk1 = _bk('s1.world', 'm.p1_base').replace('br.', 'br1.')
+    bk2 = _bk('s2.world', 'm.p2_base').replace('br.', 'br2.')
+    rows = db.fetchall(f"""
+        SELECT m.p1_leader, m.p2_leader, m.winner,
+               {bk1} AS p1_bk, {bk2} AS p2_bk, m.p1_base, m.p2_base,
+               {sc.w} AS wt {extra_select}
+        FROM {t['matches']} m
+        JOIN {t['events']} e ON e.id = m.event_id
+        LEFT JOIN {t['standings']} s1 ON s1.id = m.p1_standing_id
+        LEFT JOIN {t['standings']} s2 ON s2.id = m.p2_standing_id
+        LEFT JOIN base_reference br1 ON br1.name = m.p1_base
+        LEFT JOIN base_reference br2 ON br2.name = m.p2_base
+        {extra_join}
+        WHERE m.winner IN ('p1', 'p2')
+          AND m.p1_leader IN ({ph}) AND m.p2_leader IN ({ph})
+          AND m.p1_leader != m.p2_leader
+          {sc.sql} {ban_m_a} {extra_where}
+    """, leaders + leaders + sc.params)
+
+    def key(leader, bk, base):
+        if _canonical_leader(leader) != leader:
+            return f"{leader}|||*"
+        return f"{leader}|||{bk or base}"
+    for m in rows:
+        m["p1_key"] = key(m["p1_leader"], m["p1_bk"], m["p1_base"])
+        m["p2_key"] = key(m["p2_leader"], m["p2_bk"], m["p2_base"])
+    return rows
+
 
 @app.get("/api/matrix")
 def matchup_matrix_by_base(
@@ -2957,168 +2385,92 @@ def matchup_matrix_by_base(
     opp_min_elo: int            = Query(0, description="Min HRI rating for the opponent (0 = no filter)"),
     format:      str            = Query("standard"),
     days:        Optional[int]  = Query(None),
+    decay:       bool           = Query(True),
     ban:         bool           = Query(False),
 ):
     """
-    Win-rate matrix of top leader+base combos vs each other.
+    Win-rate matrix of top leader + base-group combos vs each other
+    (world-aware groups, same as the leader grid).
     Rows = player's deck, columns = opponent's deck.
     win_rate > 0.5 means the row deck wins more than 50%% vs that column.
+    Counts (wins/matches/decks) raw; wr decay-weighted.
     """
-    t = _tnames(format, ban)
-    date_sql, date_params = meta_date_filter(meta_id, days)
+    t  = _tnames(format, ban)
+    sc = stat_scope(meta_id, days, decay=decay)
     ban_s, ban_m = ban_snippets(ban)
+    ban_m_a = ban_m.replace("p1_leader", "m.p1_leader").replace("p2_leader", "m.p2_leader")
 
-    # Step 1: get the top combos by deck count, with group info from base_reference
-    combos_raw = db.fetchall(f"""
-        SELECT s.leader, s.base,
-               br.label     AS base_group,
-               br.group_key AS base_key,
-               COUNT(DISTINCT s.id)::INT AS decks
-        FROM {t['standings']} s
-        JOIN {t['events']} e ON e.id = s.event_id
-        LEFT JOIN base_reference br ON br.name = s.base
-        WHERE s.leader IS NOT NULL AND s.leader != ''
-          AND s.base   IS NOT NULL AND s.base   != ''
-          AND e.date <= CURRENT_DATE {date_sql} {ban_s}
-        GROUP BY s.leader, s.base, br.label, br.group_key
-        HAVING COUNT(DISTINCT s.id) >= %s
-        ORDER BY decks DESC
-        LIMIT %s
-    """, date_params + [min_decks, top_n * 3])
-
-    if not combos_raw:
-        return {"combos": [], "matrix": []}
-
-    # Aggregate into leader+base_group combos
-    groups: dict = {}
-    for r in combos_raw:
-        grp_key = r["base_key"]   or r["base"]
-        grp_lbl = r["base_group"] or r["base"]
-        combo   = f"{r['leader']}|||{grp_key}"
-        if combo not in groups:
-            groups[combo] = {
-                "leader":     r["leader"],
-                "base_group": grp_lbl,
-                "base_key":   grp_key,
-                "bases":      [],
-                "decks":      0,
-            }
-        groups[combo]["decks"]  += r["decks"]
-        if r["base"] not in groups[combo]["bases"]:
-            groups[combo]["bases"].append(r["base"])
-
-    # Sort by decks, take top_n
-    combos = sorted(groups.values(), key=lambda x: -x["decks"])[:top_n]
+    combos = _combo_groups(t, sc, ban_s, min_decks, top_n)
     if not combos:
         return {"combos": [], "matrix": []}
 
-    # Step 2: H2H win rates — use denorm leader/base columns directly (no standings join)
-    all_leaders = list({c["leader"] for c in combos})
-    ldr_ph = ','.join(['%s'] * len(all_leaders))
-
-    extra_join   = ""
-    extra_select = ""
-    extra_where  = ""
+    extra_join = extra_select = extra_where = ""
     if top8_only:
-        extra_join  = f"""
-            LEFT JOIN {t['standings']} s1t ON s1t.id = m.p1_standing_id
-            LEFT JOIN {t['standings']} s2t ON s2t.id = m.p2_standing_id
-            LEFT JOIN {t['events']}    et  ON et.id  = m.event_id"""
-        extra_where = """
-            AND (
-                s1t.placement <= 8
-                OR
-                s2t.placement <= 8
-            )"""
+        extra_where = "AND (s1.placement <= 8 OR s2.placement <= 8)"
     elif min_elo > 0 or opp_min_elo > 0:
-        extra_join  = f"""
-            LEFT JOIN {t['standings']} s1e ON s1e.id = m.p1_standing_id
-            LEFT JOIN player_id_map pm1e  ON pm1e.melee_player_id = s1e.melee_player_id AND pm1e.status != 'rejected'
+        extra_join  = """
+            LEFT JOIN player_id_map pm1e  ON pm1e.melee_player_id = s1.melee_player_id AND pm1e.status != 'rejected'
             LEFT JOIN player_identities pi1e ON pi1e.id = pm1e.identity_id
-            LEFT JOIN {t['standings']} s2e ON s2e.id = m.p2_standing_id
-            LEFT JOIN player_id_map pm2e  ON pm2e.melee_player_id = s2e.melee_player_id AND pm2e.status != 'rejected'
+            LEFT JOIN player_id_map pm2e  ON pm2e.melee_player_id = s2.melee_player_id AND pm2e.status != 'rejected'
             LEFT JOIN player_identities pi2e ON pi2e.id = pm2e.identity_id"""
         extra_select = ", pi1e.hri_rating AS p1_elo, pi2e.hri_rating AS p2_elo"
 
-    ban_m_alias = ban_m.replace("p1_leader", "m.p1_leader").replace("p2_leader", "m.p2_leader") if ban else ""
-    matches = db.fetchall(f"""
-        SELECT m.p1_leader, m.p1_base, m.p2_leader, m.p2_base, m.winner{extra_select}
-        FROM {t['matches']} m
-        JOIN {t['events']} e ON e.id = m.event_id
-        {extra_join}
-        WHERE m.winner IS NOT NULL
-          AND m.p1_leader IS NOT NULL AND m.p2_leader IS NOT NULL
-          AND m.p1_leader IN ({ldr_ph}) AND m.p2_leader IN ({ldr_ph})
-          AND m.p1_leader != m.p2_leader
-          AND e.date <= CURRENT_DATE {date_sql}
-          {ban_m_alias}
-          {extra_where}
-    """, all_leaders + all_leaders + date_params)
-
-    # Map base -> combo_key for fast lookup
-    base_to_combo: dict = {}
-    for c in combos:
-        for b in c["bases"]:
-            base_to_combo[f"{c['leader']}||{b}"] = f"{c['leader']}|||{c['base_key']}"
+    matches = _combo_matches(t, sc, ban_m_a, list({c["leader"] for c in combos}),
+                             extra_join, extra_select, extra_where)
 
     # Accumulate W/L per ordered combo pair.
     # When min_elo is set, only record a direction if the row player meets the threshold.
-    pair_stats: dict = defaultdict(lambda: {"wins": 0, "matches": 0})
-
+    pair_stats: dict = defaultdict(lambda: {"wins": 0, "matches": 0, "w_wins": 0.0, "w_matches": 0.0})
     for m in matches:
-        p1_key = base_to_combo.get(f"{m['p1_leader']}||{m['p1_base']}")
-        p2_key = base_to_combo.get(f"{m['p2_leader']}||{m['p2_base']}")
-        if not p1_key or not p2_key or p1_key == p2_key:
+        p1_key, p2_key, wt = m["p1_key"], m["p2_key"], m["wt"]
+        if p1_key == p2_key:
             continue
         p1_elo = m.get("p1_elo") or 0
         p2_elo = m.get("p2_elo") or 0
-        if (not min_elo or p1_elo >= min_elo) and (not opp_min_elo or p2_elo >= opp_min_elo):
-            pair_stats[(p1_key, p2_key)]["matches"] += 1
-            if m["winner"] == "p1":
-                pair_stats[(p1_key, p2_key)]["wins"] += 1
-        if (not min_elo or p2_elo >= min_elo) and (not opp_min_elo or p1_elo >= opp_min_elo):
-            pair_stats[(p2_key, p1_key)]["matches"] += 1
-            if m["winner"] == "p2":
-                pair_stats[(p2_key, p1_key)]["wins"] += 1
+        for a, b, a_elo, b_elo, a_won in ((p1_key, p2_key, p1_elo, p2_elo, m["winner"] == "p1"),
+                                          (p2_key, p1_key, p2_elo, p1_elo, m["winner"] == "p2")):
+            if (not min_elo or a_elo >= min_elo) and (not opp_min_elo or b_elo >= opp_min_elo):
+                st = pair_stats[(a, b)]
+                st["matches"]   += 1
+                st["w_matches"] += wt
+                if a_won:
+                    st["wins"]   += 1
+                    st["w_wins"] += wt
+
+    keys = [f"{c['leader']}|||{c['base_key']}" for c in combos]
+    empty = {"wins": 0, "matches": 0, "w_wins": 0.0, "w_matches": 0.0}
 
     # Build matrix rows
     matrix = []
-    for row_c in combos:
-        row_key  = f"{row_c['leader']}|||{row_c['base_key']}"
+    for row_key in keys:
         row_cells = []
-        for col_c in combos:
-            col_key = f"{col_c['leader']}|||{col_c['base_key']}"
-            if row_key == col_key:
-                row_cells.append(None)  # diagonal
-                continue
-            stat = pair_stats.get((row_key, col_key), {"wins": 0, "matches": 0})
-            if stat["matches"] < min_matches:
-                row_cells.append(None)
+        for col_key in keys:
+            stat = pair_stats.get((row_key, col_key), empty)
+            if row_key == col_key or stat["matches"] < min_matches:
+                row_cells.append(None)  # diagonal / too few
             else:
                 row_cells.append({
                     "wins":    stat["wins"],
                     "matches": stat["matches"],
-                    "wr":      round(stat["wins"] / stat["matches"], 4),
+                    "wr":      round(stat["w_wins"] / stat["w_matches"], 4),
                 })
         matrix.append(row_cells)
 
-    # Compute overall win rate for each combo by summing across all opponents.
-    # Diagonal entries (mirror matchups) are skipped since a combo can't play itself.
+    # Overall win rate for each combo across all other combos (mirrors skipped).
     overall = []
-    for ri, row_c in enumerate(combos):
-        row_key = f"{row_c['leader']}|||{row_c['base_key']}"
-        total_wins = total_matches = 0
-        for col_c in combos:
-            col_key = f"{col_c['leader']}|||{col_c['base_key']}"
+    for row_key in keys:
+        tw = tm = 0
+        ww = wm = 0.0
+        for col_key in keys:
             if row_key == col_key:
                 continue
-            stat = pair_stats.get((row_key, col_key), {"wins": 0, "matches": 0})
-            total_wins    += stat["wins"]
-            total_matches += stat["matches"]
+            stat = pair_stats.get((row_key, col_key), empty)
+            tw += stat["wins"];   tm += stat["matches"]
+            ww += stat["w_wins"]; wm += stat["w_matches"]
         overall.append({
-            "wins":    total_wins,
-            "matches": total_matches,
-            "wr":      round(total_wins / total_matches, 4) if total_matches >= min_matches else None,
+            "wins":    tw,
+            "matches": tm,
+            "wr":      round(ww / wm, 4) if tm >= min_matches and wm else None,
         })
 
     return {
@@ -3144,54 +2496,38 @@ def meta_call(
     top_n:         int            = Query(30),
     format:        str            = Query("standard"),
     days:          Optional[int]  = Query(None),
+    decay:         bool           = Query(True),
     ban:           bool           = Query(False),
     min_players:   int            = Query(0, description="Only events with more than this many players"),
 ):
     """
-    Ranks leader+base combos by field EV: expected win rate against the current
-    meta field, weighted by each opponent's meta share.
+    Ranks leader + base-group combos by field EV: expected win rate against the
+    current meta field, weighted by each opponent's meta share.
     field_ev > 0.5 = positive expectation vs the field.
+    Counts raw; shares and win rates decay-weighted.
     """
-    _ck = (meta_id, min_decks, min_matches, min_opponents, qualify_top_n, top_n, format, days, ban, min_players)
+    _ck = (meta_id, min_decks, min_matches, min_opponents, qualify_top_n, top_n, format, days, decay, ban, min_players)
     _ce = _meta_call_cache.get(_ck)
     if _ce and _time.time() < _ce["ts"] + _LEADERS_TTL:
         return _ce["data"]
 
-    t = _tnames(format, ban)
-    date_sql, date_params = meta_date_filter(meta_id, days)
+    t  = _tnames(format, ban)
+    sc = stat_scope(meta_id, days, decay=decay)
+    if min_players > 0:
+        sc = StatScope(sc.sql + " AND (e.player_count IS NULL OR e.player_count > %s)",
+                       sc.params + [min_players], sc.w)
     ban_s, ban_m = ban_snippets(ban)
     ban_m_a = ban_m.replace("p1_leader", "m.p1_leader").replace("p2_leader", "m.p2_leader")
-    mp_sql = "AND (e.player_count IS NULL OR e.player_count > %s)" if min_players > 0 else ""
-    mp_p   = [min_players] if min_players > 0 else []
 
-    # Use scanned_marker (1 or NULL) instead of standing_id so GROUP BY
-    # aggregates multiple decklists per leader+base+world rather than
-    # splitting every standing into its own group.
-    combos_raw = db.fetchall(f"""
-        SELECT s.leader, s.base,
-               {_bg('s.world','s.base')} AS base_group,
-               {_bk('s.world','s.base')} AS base_key,
-               br.aspect    AS base_aspect,
-               COUNT(DISTINCT s.id)::INT AS decks
-        FROM {t['standings']} s
-        JOIN {t['events']} e ON e.id = s.event_id
-        LEFT JOIN base_reference br ON br.name = s.base
-        WHERE s.leader IS NOT NULL AND s.leader != ''
-          AND s.base   IS NOT NULL AND s.base   != ''
-          AND e.date <= CURRENT_DATE {date_sql} {mp_sql} {ban_s}
-        GROUP BY s.leader, s.base, br.label, br.group_key, br.aspect, s.world
-        HAVING COUNT(DISTINCT s.id) >= %s
-        ORDER BY decks DESC
-        LIMIT %s
-    """, date_params + mp_p + [min_decks, top_n * 3])
-
-    if not combos_raw:
+    combos = _combo_groups(t, sc, ban_s, min_decks, top_n)
+    total_w = sum(c["w_decks"] for c in combos)
+    total_decks = sum(c["decks"] for c in combos)
+    if not combos or not total_w:
         return {"decks": [], "total_decks": 0}
 
     # Variant labels (e.g. "… Heroic") aren't card names: look up the canonical leader
-    all_leader_names = list({_canonical_leader(r["leader"]) for r in combos_raw})
+    all_leader_names = list({_canonical_leader(c["leader"]) for c in combos})
     ldr_ph = ','.join(['%s'] * len(all_leader_names))
-
     leader_info = db.fetchall(f"""
         SELECT DISTINCT ON (full_name) full_name,
                COALESCE(aspects[1], 'none') AS aspect
@@ -3205,56 +2541,20 @@ def meta_call(
     """, all_leader_names)
     leader_aspect_map = {r["full_name"]: r["aspect"] for r in leader_info}
 
-    groups: dict = {}
-    for r in combos_raw:
-        grp_key = r["base_key"]   or r["base"]
-        grp_lbl = r["base_group"] or r["base"]
-        combo   = f"{r['leader']}|||{grp_key}"
-        if combo not in groups:
-            groups[combo] = {"leader": r["leader"], "base_group": grp_lbl,
-                             "base_key": grp_key, "base_aspect": r["base_aspect"] or "none",
-                             "leader_aspect": leader_aspect_map.get(_canonical_leader(r["leader"]), "none"),
-                             "bases": [], "decks": 0}
-        groups[combo]["decks"] += r["decks"]
-        if r["base"] not in groups[combo]["bases"]:
-            groups[combo]["bases"].append(r["base"])
-
-    combos = sorted(groups.values(), key=lambda x: -x["decks"])[:top_n]
-    total_decks = sum(c["decks"] for c in combos)
-    if not combos or not total_decks:
-        return {"decks": [], "total_decks": 0}
-
-    all_leaders = list({c["leader"] for c in combos})
-    ldr_ph = ','.join(['%s'] * len(all_leaders))
-
-    matches = db.fetchall(f"""
-        SELECT m.p1_leader, m.p1_base, m.p2_leader, m.p2_base, m.winner
-        FROM {t['matches']} m
-        JOIN {t['events']} e ON e.id = m.event_id
-        WHERE m.winner IS NOT NULL
-          AND m.p1_leader IS NOT NULL AND m.p2_leader IS NOT NULL
-          AND m.p1_leader IN ({ldr_ph}) AND m.p2_leader IN ({ldr_ph})
-          AND m.p1_leader != m.p2_leader
-          AND e.date <= CURRENT_DATE {date_sql} {mp_sql} {ban_m_a}
-    """, all_leaders + all_leaders + date_params + mp_p)
-
-    base_to_combo: dict = {}
-    for c in combos:
-        for b in c["bases"]:
-            base_to_combo[f"{c['leader']}||{b}"] = f"{c['leader']}|||{c['base_key']}"
-
-    pair_stats: dict = defaultdict(lambda: {"wins": 0, "matches": 0})
+    matches = _combo_matches(t, sc, ban_m_a, list({c["leader"] for c in combos}))
+    pair_stats: dict = defaultdict(lambda: {"wins": 0, "matches": 0, "w_wins": 0.0, "w_matches": 0.0})
     for m in matches:
-        p1_key = base_to_combo.get(f"{m['p1_leader']}||{m['p1_base']}")
-        p2_key = base_to_combo.get(f"{m['p2_leader']}||{m['p2_base']}")
-        if not p1_key or not p2_key or p1_key == p2_key:
+        p1_key, p2_key, wt = m["p1_key"], m["p2_key"], m["wt"]
+        if p1_key == p2_key:
             continue
-        pair_stats[(p1_key, p2_key)]["matches"] += 1
-        pair_stats[(p2_key, p1_key)]["matches"] += 1
-        if m["winner"] == "p1":
-            pair_stats[(p1_key, p2_key)]["wins"] += 1
-        else:
-            pair_stats[(p2_key, p1_key)]["wins"] += 1
+        for a, b, a_won in ((p1_key, p2_key, m["winner"] == "p1"),
+                            (p2_key, p1_key, m["winner"] == "p2")):
+            st = pair_stats[(a, b)]
+            st["matches"]   += 1
+            st["w_matches"] += wt
+            if a_won:
+                st["wins"]   += 1
+                st["w_wins"] += wt
 
     # Keys of top-N decks used to qualify entries (by meta share)
     top_qual_keys = {f"{c['leader']}|||{c['base_key']}" for c in combos[:qualify_top_n]}
@@ -3262,7 +2562,7 @@ def meta_call(
     result = []
     for deck in combos:
         deck_key   = f"{deck['leader']}|||{deck['base_key']}"
-        deck_share = deck["decks"] / total_decks
+        deck_share = deck["w_decks"] / total_w
 
         # Require data against min_opponents of the top qualify_top_n decks
         qual_count = sum(
@@ -3273,19 +2573,17 @@ def meta_call(
         if qual_count < min_opponents:
             continue
 
-        ev_num      = 0.0
-        ev_den      = 0.0
-        matchups    = []
-
+        ev_num = ev_den = 0.0
+        matchups = []
         for opp in combos:
-            opp_key   = f"{opp['leader']}|||{opp['base_key']}"
+            opp_key = f"{opp['leader']}|||{opp['base_key']}"
             if opp_key == deck_key:
                 continue
-            opp_share = opp["decks"] / total_decks
-            stat      = pair_stats.get((deck_key, opp_key), {"wins": 0, "matches": 0})
-            if stat["matches"] < min_matches:
+            stat = pair_stats.get((deck_key, opp_key))
+            if not stat or stat["matches"] < min_matches or not stat["w_matches"]:
                 continue
-            wr = stat["wins"] / stat["matches"]
+            opp_share = opp["w_decks"] / total_w
+            wr = stat["w_wins"] / stat["w_matches"]
             ev_num += opp_share * wr
             ev_den += opp_share
             matchups.append({
@@ -3305,7 +2603,7 @@ def meta_call(
             "base_group":    deck["base_group"],
             "base_key":      deck["base_key"],
             "base_aspect":   deck["base_aspect"],
-            "leader_aspect": deck["leader_aspect"],
+            "leader_aspect": leader_aspect_map.get(_canonical_leader(deck["leader"]), "none"),
             "bases":         deck["bases"],
             "decks":      deck["decks"],
             "meta_share": round(deck_share, 4),
@@ -5434,6 +4732,8 @@ def generate_deck(
     ref_decks:        int           = Query(50, ge=1, le=200, description="Max reference decks to aggregate from"),
     min_decks:        int           = Query(1,               description="Minimum reference decks required"),
     placement_cutoff: Optional[int] = Query(None, ge=1, le=64, description="Only use decklists from top-N finishers (e.g. 8 = top-8 only)"),
+    days:             Optional[int] = Query(None),
+    decay:            bool          = Query(True),
 ):
     """
     Generate a starting-point deck estimate for a leader.
@@ -5446,15 +4746,17 @@ def generate_deck(
     4. Build a 10-card sideboard the same way from sideboard cards.
     5. Return meta context: reference deck count, avg win rate, top opponents by meta share.
     """
-    t = _tnames(format)
-    date_sql, date_params = meta_date_filter(meta_id)
+    t  = _tnames(format)
+    sc = stat_scope(meta_id, days, decay=decay)
+    # Shared scope: window + PQ+ tier filter (always), decay weight sc.w.
+    date_sql, date_params = sc.sql, sc.params
 
-    base_names  = [b.strip() for b in base_group.split('|') if b.strip()] if base_group else []
-    base_filter = "AND s.base = ANY(%s::text[])" if base_names else ""
-    base_params = [base_names] if base_names else []
+    base_names = _parse_base_group(base_group)
+    # Base group filter is world-aware (same buckets as the leader grid).
+    base_filter, base_params = _base_group_filter(base_names, base_label)
 
     swt_join     = ""
-    world_filter, world_params = _world_filter_for_bases(base_names)
+    world_filter, world_params = "", []
 
     # ── Step 1: find top reference standings ─────────────────────────────────
     # Score = 0.5 × match_win_rate + 0.5 × (1 - placement / player_count)
@@ -5468,12 +4770,9 @@ def generate_deck(
     cutoff_params = [placement_cutoff] if placement_cutoff else []
     effective_limit = 10_000 if placement_cutoff else ref_decks
 
-    # Apply the PQ+ tier filter only when placement_cutoff is set and no
-    # explicit meta/date filter is already in play (meta_date_filter already
-    # appends a tier filter when meta_id or days is specified).
-    _tier_sql, _tier_params = tier_filter_sql()      # default → PQ+
-    extra_tier_sql    = _tier_sql    if (placement_cutoff and not date_sql) else ""
-    extra_tier_params = _tier_params if (placement_cutoff and not date_sql) else []
+    # The PQ+ tier filter is part of the shared scope (date_sql), always on.
+    _tier_sql, _tier_params = "", []
+    extra_tier_sql, extra_tier_params = "", []
 
     ref_rows = db.fetchall(f"""
         SELECT
@@ -5485,7 +4784,8 @@ def generate_deck(
             (
                 COALESCE(s.match_win_rate, 0) * 0.5
                 + (1.0 - s.placement::float / NULLIF(e.player_count, 0)) * 0.5
-            )                                                          AS deck_score
+            )                                                          AS deck_score,
+            {sc.w}                                                     AS decay_w
         FROM {t['standings']} s
         JOIN {t['events']} e ON e.id = s.event_id
         {swt_join}
@@ -5510,7 +4810,8 @@ def generate_deck(
         )
 
     standing_ids   = [r["standing_id"]  for r in ref_rows]
-    score_by_id    = {r["standing_id"]: float(r["deck_score"]) for r in ref_rows}
+    # Card weight = deck score × time decay (recent strong finishes count most)
+    score_by_id    = {r["standing_id"]: float(r["deck_score"]) * float(r["decay_w"]) for r in ref_rows}
     total_score    = sum(score_by_id.values())
     n_ref          = len(ref_rows)
     avg_win_rate   = sum(float(r["match_win_rate"] or 0) for r in ref_rows) / n_ref
@@ -5943,15 +5244,16 @@ def generate_deck(
         SELECT
             s.leader                                     AS leader_name,
             COUNT(*)::INT                                AS total_decks,
-            COUNT(*) * 1.0 / SUM(COUNT(*)) OVER ()      AS meta_share
+            SUM({sc.w}) / SUM(SUM({sc.w})) OVER ()       AS meta_share
         FROM {t['standings']} s
         JOIN {t['events']} e ON e.id = s.event_id
         WHERE s.leader IS NOT NULL
           AND s.leader != %s
+          AND s.placement IS NOT NULL
           AND e.player_count >= 16
           {date_sql}
         GROUP BY s.leader
-        ORDER BY total_decks DESC
+        ORDER BY meta_share DESC
         LIMIT 8
     """, [leader, *date_params])
 
