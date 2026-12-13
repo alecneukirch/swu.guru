@@ -2314,14 +2314,20 @@ def meta_call(
     days:          Optional[int]  = Query(None),
     decay:         bool           = Query(True),
     min_players:   int            = Query(0, description="Only events with more than this many players"),
+    prior_matches: float          = Query(10.0, ge=0, le=100, description="Shrinkage: pseudo-matches at 50%% added to every matchup"),
 ):
     """
     Ranks leader + base-group combos by field EV: expected win rate against the
     current meta field, weighted by each opponent's meta share.
     field_ev > 0.5 = positive expectation vs the field.
+
+    Each matchup win rate is shrunk toward 50%: (wins + k/2) / (matches + k) with
+    k = prior_matches (decay-weighted counts), and opponents never faced count as
+    50%. So EV always covers the whole field, and a deck can't top the list on a
+    handful of lucky results. coverage = share of the field actually played.
     Counts raw; shares and win rates decay-weighted.
     """
-    _ck = (meta_id, min_decks, min_matches, min_opponents, qualify_top_n, top_n, format, days, decay, min_players)
+    _ck = (meta_id, min_decks, min_matches, min_opponents, qualify_top_n, top_n, format, days, decay, min_players, prior_matches)
     _ce = _meta_call_cache.get(_ck)
     if _ce and _time.time() < _ce["ts"] + _LEADERS_TTL:
         return _ce["data"]
@@ -2386,30 +2392,41 @@ def meta_call(
         if qual_count < min_opponents:
             continue
 
-        ev_num = ev_den = 0.0
+        k = prior_matches
+        ev_num = ev_den = covered = 0.0
+        raw_num = raw_den = 0.0
+        total_matches = 0
         matchups = []
         for opp in combos:
             opp_key = f"{opp['leader']}|||{opp['base_key']}"
             if opp_key == deck_key:
                 continue
-            stat = pair_stats.get((deck_key, opp_key))
-            if not stat or stat["matches"] < min_matches or not stat["w_matches"]:
-                continue
             opp_share = opp["w_decks"] / total_w
-            wr = stat["w_wins"] / stat["w_matches"]
-            ev_num += opp_share * wr
+            stat = pair_stats.get((deck_key, opp_key))
+            has = bool(stat and stat["matches"] >= min_matches and stat["w_matches"])
+            ww, wm = (stat["w_wins"], stat["w_matches"]) if has else (0.0, 0.0)
+            adj = (ww + 0.5 * k) / (wm + k) if (wm + k) > 0 else 0.5
+            ev_num += opp_share * adj
             ev_den += opp_share
+            if not has:
+                continue
+            wr = ww / wm
+            covered += opp_share
+            raw_num += opp_share * wr
+            raw_den += opp_share
+            total_matches += stat["matches"]
             matchups.append({
                 "opponent":            opp["leader"],
                 "opponent_base_group": opp["base_group"],
                 "opponent_base_key":   opp["base_key"],
                 "opponent_share":      round(opp_share, 4),
                 "win_rate":            round(wr, 4),
+                "adj_win_rate":        round(adj, 4),
                 "matches":             stat["matches"],
             })
 
         field_ev = round(ev_num / ev_den, 4) if ev_den > 0 else None
-        matchups.sort(key=lambda x: -x["win_rate"])
+        matchups.sort(key=lambda x: -x["adj_win_rate"])
 
         result.append({
             "leader":        deck["leader"],
@@ -2421,12 +2438,14 @@ def meta_call(
             "decks":      deck["decks"],
             "meta_share": round(deck_share, 4),
             "field_ev":   field_ev,
-            "coverage":   round(ev_den, 4),
+            "raw_field_ev": round(raw_num / raw_den, 4) if raw_den > 0 else None,
+            "coverage":   round(covered / ev_den, 4) if ev_den > 0 else 0,
+            "matches":    total_matches,
             "matchups":   matchups,
         })
 
     result.sort(key=lambda x: (-(x["field_ev"] or 0), -x["decks"]))
-    out = {"decks": result, "total_decks": total_decks}
+    out = {"decks": result, "total_decks": total_decks, "prior_matches": prior_matches}
     _meta_call_cache[_ck] = {"ts": _time.time(), "data": out}
     return out
 

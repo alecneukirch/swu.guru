@@ -804,9 +804,14 @@ select option { background: var(--surface2); }
   display: block;
 }
 #leader-grid.tier-grouped .tier-section-grid {
-  grid-template-columns: repeat(auto-fill, minmax(200px, 240px));
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   justify-content: start;
 }
+#leader-grid.tier-grouped .tier-combo-row .tier-section-grid {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 250px));
+}
+.page-explainer { font-family: var(--body); font-size: 14px; max-width: 900px; line-height: 1.5; margin-top: 6px; }
+.page-explainer b { color: var(--text2); font-weight: 600; }
 
 .leader-card {
   background: var(--surface2);
@@ -975,7 +980,8 @@ select option { background: var(--surface2); }
   cursor: default;
   filter: drop-shadow(0 1px 4px rgba(0,0,0,0.9));
 }
-.lc-stat-label { font-size: 12px; color: rgba(255,255,255,0.8); text-transform: uppercase; letter-spacing: 0.05em; text-shadow: 0 1px 4px rgba(0,0,0,0.95); }
+.lc-stat { min-width: 0; }
+.lc-stat-label { font-size: 10px; color: rgba(255,255,255,0.8); text-transform: uppercase; letter-spacing: 0.03em; text-shadow: 0 1px 4px rgba(0,0,0,0.95); white-space: nowrap; }
 .lc-stat-val   { font-family: var(--mono); font-size: 16px; color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,0.8); }
 .ev-stats { grid-template-columns: repeat(4, 1fr); gap: 2px 4px; }
 .ev-stats .lc-stat-label { font-size: 9px; letter-spacing: 0.03em; }
@@ -1432,10 +1438,12 @@ select option { background: var(--surface2); }
     padding: 0 10px 8px;
     background: none;
   }
-  .lc-name { font-size: 16px; line-height: 1.05; margin-bottom: 1px; }
+  .lc-name { font-size: 16px; line-height: 1.05; margin-bottom: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .lc-base { font-size: 11px; margin-bottom: 4px; }
   .lc-conversion { align-self: flex-start; font-size: 12px; padding: 2px 7px; margin-bottom: 5px; }
-  .lc-stats { grid-template-columns: repeat(6, 1fr); gap: 0 2px; }
+  .lc-stats:not(.ev-stats) { grid-template-columns: repeat(5, 1fr); gap: 0 2px; }
+  .lc-stats:not(.ev-stats) .lc-stat:nth-child(3) { display: none; }  /* T8 count; T8% stays */
+  .page-explainer { font-size: 12px; }
   .lc-stats .lc-stat:last-child { grid-column: auto; }
   .lc-stat-label { font-size: 8px; letter-spacing: 0.03em; color: rgba(255,255,255,0.8); text-shadow: 0 1px 4px rgba(0,0,0,0.95); }
   .lc-stat-val   { font-size: 14px; font-weight: 700; }
@@ -2056,13 +2064,24 @@ select option { background: var(--surface2); }
   width: 520px;
 }
 .picks-detail-panel {
-  flex: 0 0 auto;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 760px;
   align-self: flex-start;
   border: 1px solid var(--border2);
   border-radius: 8px;
   margin-left: 24px;
   padding: 14px 18px;
+  position: sticky;
+  top: 64px;
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
 }
+.mu-base-sub { display: none; font-size: 11px; color: var(--text3); white-space: normal; }
+.pick-conf { font-family: var(--mono); font-size: 11px; color: var(--text3); margin-top: 6px; }
+.pick-conf .low { color: var(--conv-mid); }
+.pick-mu-table tr.low-n td { opacity: 0.5; }
+.pick-detail-note { font-family: var(--mono); font-size: 11px; color: var(--text3); margin: 10px 0 0; line-height: 1.5; }
 .picks-detail-header {
   margin-bottom: 16px;
 }
@@ -2166,7 +2185,7 @@ select option { background: var(--surface2); }
   padding-top: 12px;
 }
 .pick-mu-table {
-  width: auto;
+  width: 100%;
   border-collapse: collapse;
   font-size: 13px;
   white-space: nowrap;
@@ -2181,7 +2200,8 @@ select option { background: var(--surface2); }
 }
 .pick-mu-table th:nth-child(3),
 .pick-mu-table th:nth-child(4),
-.pick-mu-table th:nth-child(5) { text-align: right; }
+.pick-mu-table th:nth-child(5),
+.pick-mu-table th:nth-child(6) { text-align: right; }
 .pick-mu-table td {
   padding: 5px 8px;
   border-bottom: 1px solid rgba(255,255,255,0.04);
@@ -2189,15 +2209,20 @@ select option { background: var(--surface2); }
 }
 .pick-mu-table td:nth-child(3),
 .pick-mu-table td:nth-child(4),
-.pick-mu-table td:nth-child(5) {
+.pick-mu-table td:nth-child(5),
+.pick-mu-table td:nth-child(6) {
   font-family: var(--mono);
   text-align: right;
 }
 @media (max-width: 700px) {
   .picks-wrap-inner { flex-direction: column; }
   .picks-list { width: 100%; }
-  .picks-detail-panel { margin-left: 0; margin-top: 16px; width: 100%; box-sizing: border-box; }
+  .picks-detail-panel { margin-left: 0; margin-top: 0; width: 100%; box-sizing: border-box; position: static; max-height: none; padding: 12px; }
   .pick-mu-table td:nth-child(4), .pick-mu-table th:nth-child(4) { display: none; }
+  .pick-mu-table td:nth-child(2), .pick-mu-table th:nth-child(2) { display: none; }
+  .pick-mu-table { white-space: normal; font-size: 12px; }
+  .pick-mu-table td, .pick-mu-table th { padding: 4px 5px; }
+  .mu-base-sub { display: block; }
 }
 
 /* ── Modal ────────────────────────────────────────────────── */
@@ -3301,6 +3326,7 @@ select.sl-input { cursor: pointer; }
   <div class="page-header">
     <div>
       <div class="page-title">LEADER OVERVIEW</div>
+      <div class="page-sub page-explainer">Leader + base decks ranked into tiers by <b>conversion</b>: how often they make top 8 compared to the field average (1.00x = average). Recent events count more. Click a deck for cards, matchups and a generated list.</div>
     </div>
   </div>
   <div class="meta-banner">
@@ -3329,7 +3355,7 @@ select.sl-input { cursor: pointer; }
     </select>
     <div class="sep"></div>
     <input type="text" id="home-search" placeholder="Search leader…" oninput="renderLeaderGrid()" style="width:160px">
-    <button class="btn" id="btn-small-events" onclick="toggleSmallEvents()" data-tooltip="Include PQs with 17–32 players (16 and under are never counted)" style="margin-left:6px">Small Events: OFF</button>
+    <button class="btn" id="btn-small-events" onclick="toggleSmallEvents()" data-tooltip="Also count PQs with 17–32 players (16 and under are never counted)" style="margin-left:6px">17–32 player events: off</button>
     <div class="sep"></div>
     <button class="btn" id="btn-rogue-scroll" style="display:none" data-tooltip="Low meta share but conversion ≥ 1.0 — hidden gems" onclick="scrollToRogue()"><svg width="22" height="14" viewBox="0 0 100 65" style="vertical-align:middle;margin-right:6px"><path fill="currentColor" fill-rule="evenodd" d="M2 20 C2 5 18 2 28 8 C34 12 40 15 50 15 C60 15 66 12 72 8 C82 2 98 5 98 20 C98 38 86 48 72 48 C63 48 56 43 52 36 L50 32 L48 36 C44 43 37 48 28 48 C14 48 2 38 2 20 Z M15 26 A13 10 0 1 0 41 26 A13 10 0 1 0 15 26 Z M59 26 A13 10 0 1 0 85 26 A13 10 0 1 0 59 26 Z"/></svg>Rogue ↓</button>
   </div>
@@ -3664,8 +3690,9 @@ select.sl-input { cursor: pointer; }
 <div class="page" id="page-picks">
   <div class="page-header">
     <div>
-      <div class="page-title">FIELD ASSESSMENT</div>
-      <div class="page-sub" id="picks-sub">Best decks weighted by expected matchup frequency</div>
+      <div class="page-title">META CALL</div>
+      <div class="page-sub" id="picks-sub"></div>
+      <div class="page-sub page-explainer"><b>Field EV</b> = expected match win rate against this field: each matchup's win rate, weighted by how often you'd face that deck (events with 33+ players). Thin data is pulled toward 50% — each matchup counts as if it had 10 extra even matches, and decks never faced count as 50% — so a few lucky results can't top the list.</div>
     </div>
   </div>
   <div id="picks-wrap" style="padding:0 24px 32px">
@@ -4529,7 +4556,7 @@ function toggleSmallEvents() {
   const btn = document.getElementById('btn-small-events');
   if (btn) {
     btn.classList.toggle('active', includeSmallEvents);
-    btn.textContent = 'Small Events: ' + (includeSmallEvents ? 'ON' : 'OFF');
+    btn.textContent = '17–32 player events: ' + (includeSmallEvents ? 'on' : 'off');
   }
   loadHome();
 }
@@ -4618,8 +4645,8 @@ function mkCard(r, i, conv, maxD, pfx = 'limg', eventMode = false, maxSkillDelta
     const col    = difficultyColor(pct);
     const bord   = col.replace('rgb(', 'rgba(').replace(')', ',0.35)');
     const sign   = delta >= 0 ? '+' : '';
-    const tip    = `Deck difficulty: T8 pilots avg ${r.avg_hri_rating_t8} vs ${r.avg_hri_rating} for this deck (${sign}${delta}). ${pct}% relative skill intensity across current meta.`;
-    diffHtml = `<div class="lc-difficulty" data-tooltip="${tip}" style="border-color:${bord}"><span style="color:var(--text3);font-weight:400;font-size:10px">DIFF</span><span style="color:${col}">${pct}%</span></div>`;
+    const tip    = `Skill ceiling: its top-8 pilots average ${r.avg_hri_rating_t8} rating vs ${r.avg_hri_rating} for everyone on it (${sign}${delta}). Higher = results depend more on pilot skill (${pct}% of the meta's biggest gap).`;
+    diffHtml = `<div class="lc-difficulty" data-tooltip="${tip}" style="border-color:${bord}"><span style="color:var(--text3);font-weight:400;font-size:10px">SKILL</span><span style="color:${col}">${pct}%</span></div>`;
   }
   const top8Badge = (eventMode && r.t8_label === 'Day2' && r.literal_top8_count > 0)
     ? `<div class="lc-elo-badge lc-top8-badge" data-tooltip="Number of decks that finished in the literal Top 8"><div class="lc-elo-label">Top 8</div><div style="color:var(--highlight)">${r.literal_top8_count}</div></div>`
@@ -4640,12 +4667,12 @@ function mkCard(r, i, conv, maxD, pfx = 'limg', eventMode = false, maxSkillDelta
   } else {
     const t8Color = r.t8_rate >= 0.2 ? 'var(--green)' : r.t8_rate >= 0.12 ? 'var(--highlight)' : 'var(--text2)';
     statsHtml = `<div class="lc-stats">
-      <div class="lc-stat"><div class="lc-stat-label">#</div><div class="lc-stat-val">${Math.round(r.total_decks)}</div></div>
-      <div class="lc-stat"><div class="lc-stat-label">M%</div><div class="lc-stat-val" style="color:var(--highlight)">${mp}</div></div>
-      <div class="lc-stat"><div class="lc-stat-label">T8#</div><div class="lc-stat-val" style="color:${t8Color}">${r.top8_count ?? 0}</div></div>
-      <div class="lc-stat"><div class="lc-stat-label">T8%</div><div class="lc-stat-val" style="color:${t8Color}">${t8p}</div></div>
-      <div class="lc-stat"><div class="lc-stat-label">Wins</div><div class="lc-stat-val">${Math.round(r.wins)}</div></div>
-      <div class="lc-stat"><div class="lc-stat-label">MWR</div><div class="lc-stat-val" style="color:${mwrColor}">${mwrVal}</div></div>
+      <div class="lc-stat" data-tooltip="Decks played"><div class="lc-stat-label">Decks</div><div class="lc-stat-val">${Math.round(r.total_decks)}</div></div>
+      <div class="lc-stat" data-tooltip="Share of the meta"><div class="lc-stat-label">Meta</div><div class="lc-stat-val" style="color:var(--highlight)">${mp}</div></div>
+      <div class="lc-stat" data-tooltip="Top-8 finishes"><div class="lc-stat-label">T8</div><div class="lc-stat-val" style="color:${t8Color}">${r.top8_count ?? 0}</div></div>
+      <div class="lc-stat" data-tooltip="Top-8 rate"><div class="lc-stat-label">T8%</div><div class="lc-stat-val" style="color:${t8Color}">${t8p}</div></div>
+      <div class="lc-stat" data-tooltip="Event wins"><div class="lc-stat-label">Wins</div><div class="lc-stat-val">${Math.round(r.wins)}</div></div>
+      <div class="lc-stat" data-tooltip="Match win rate"><div class="lc-stat-label">MWR</div><div class="lc-stat-val" style="color:${mwrColor}">${mwrVal}</div></div>
     </div>`;
   }
   return `<div class="leader-card asp-${asp}" data-leader="${safe}" data-base-key="${safeKey}" data-bases="${safeBases}" data-base-aspect="${safeAspect}" data-base-group="${(r.base_group||'').replace(/"/g,'&quot;')}">
@@ -4685,10 +4712,12 @@ function renderLeaderGrid() {
     rogueRows.length = 0;
   }
 
-  // Recalculate conversion baseline from main rows only (excludes rogue outliers)
-  const mainTotalDecks = mainRows.reduce((s, r) => s + (r.total_decks || 0), 0);
-  const mainTotalT8s   = mainRows.reduce((s, r) => s + (r.top8_count  || 0), 0);
-  const mainMetaT8Rate = mainTotalDecks ? mainTotalT8s / mainTotalDecks : 0;
+  // Recalculate the conversion baseline from main rows only (excludes rogue
+  // outliers). Uses the API's decay-weighted rates: meta_share is each combo's
+  // weighted deck share, so sum(t8_rate * share) / sum(share) is the weighted
+  // top-8 rate of the main field.
+  const mainShare      = mainRows.reduce((s, r) => s + (r.meta_share || 0), 0);
+  const mainMetaT8Rate = mainShare ? mainRows.reduce((s, r) => s + (r.t8_rate || 0) * (r.meta_share || 0), 0) / mainShare : 0;
 
   mainRows.sort((a, b) => (b[homeSort] ?? 0) - (a[homeSort] ?? 0));
   const rogueGems = rogueRows.filter(r => (r.conversion ?? 0) >= 1.0);
@@ -4706,8 +4735,8 @@ function renderLeaderGrid() {
   // Pre-compute effective conversion for all main rows so thresholds and
   // tier assignment use the same numbers (recalculated from main-only baseline)
   const mainRowsScored = mainRows.map(r => {
-    const conv = (splitRogue && mainMetaT8Rate && r.total_decks)
-      ? Math.round((r.top8_count / r.total_decks / mainMetaT8Rate) * 1000) / 1000
+    const conv = (splitRogue && mainMetaT8Rate && r.t8_rate != null)
+      ? Math.round((r.t8_rate / mainMetaT8Rate) * 1000) / 1000
       : r.conversion;
     return { ...r, _conv: conv };
   });
@@ -4721,6 +4750,9 @@ function renderLeaderGrid() {
   const TIER_TOOLTIP = t
     ? { S:`Top 20% — ≥ ${fmt1(t.s)}`, A:`Top 40% — ≥ ${fmt1(t.a)}`, B:`Top 60% — ≥ ${fmt1(t.b)}`, C:`Top 80% — ≥ ${fmt1(t.c)}`, D:'Bottom 20% (non-zero)', F:'No top 8 finishes' }
     : { S:'≥ 1.7× expected', A:'≥ 1.4× expected', B:'≥ 1.1× expected', C:'≥ 0.8× expected', D:'≥ 0.6× expected', F:'No top 8 finishes' };
+  const TIER_RANGE = t
+    ? { S:`${fmt1(t.s)}+ conversion`, A:`${fmt1(t.a)} – ${fmt1(t.s)}`, B:`${fmt1(t.b)} – ${fmt1(t.a)}`, C:`${fmt1(t.c)} – ${fmt1(t.b)}`, D:`below ${fmt1(t.c)}`, F:'no top-8 finishes / rogue' }
+    : TIER_TOOLTIP;
   const byTier = Object.fromEntries(TIER_ORDER.map(t => [t, []]));
 
   mainRowsScored.forEach(r => {
@@ -4742,7 +4774,7 @@ function renderLeaderGrid() {
     const tierCls = 'tier-' + t.toLowerCase();
     const colClass = COLLAPSED_DEFAULT.has(t) ? ' collapsed' : '';
     let b = `<div class="tier-wrap${colClass}">`;
-    b += `<div class="tier-section-header ${tierCls}"><span class="tsh-grade" data-tooltip="${TIER_TOOLTIP[t]}">${t}</span><span class="tsh-label">${TIER_LABEL[t]}</span><span class="tsh-count">${group.length}</span><span class="tsh-chevron">▾</span></div>`;
+    b += `<div class="tier-section-header ${tierCls}"><span class="tsh-grade" data-tooltip="${TIER_TOOLTIP[t]}">${t}</span><span class="tsh-label">${TIER_RANGE[t]}</span><span class="tsh-count">${group.length} deck${group.length === 1 ? '' : 's'}</span><span class="tsh-chevron">▾</span></div>`;
     b += `<div class="tier-section-grid">`;
     group.forEach(r => {
       const i = imgIdx++;
@@ -8906,7 +8938,7 @@ async function loadPicks() {
     _picksData = d.decks || [];
     const total = d.total_decks || 0;
     document.getElementById('picks-sub').textContent =
-      `${_picksData.length} decks · ${total.toLocaleString()} total decklists`;
+      `${_picksData.length} most-played decks · ${total.toLocaleString()} decklists`;
     renderPicks();
   } catch(e) {
     wrap.innerHTML = `<div class="empty-state" style="padding:24px">// ${e.message}</div>`;
@@ -8925,8 +8957,11 @@ function renderPicks() {
   const fmtShare = v => (v * 100).toFixed(1) + '%';
   const evClass  = v => v == null ? 'neu' : v >= 0.515 ? 'pos' : v <= 0.485 ? 'neg' : 'neu';
 
-  // Auto-select first if nothing selected
-  if (!_picksSelectedKey && _picksData.length) {
+  // Phones: show the detail right under the tapped deck instead of after all 30
+  const inlineDetail = window.matchMedia('(max-width: 768px)').matches;
+
+  // Auto-select first if nothing selected (desktop only; on phones it would push the list down)
+  if (!_picksSelectedKey && _picksData.length && !inlineDetail) {
     _picksSelectedKey = `${_picksData[0].leader}|||${_picksData[0].base_key}`;
   }
 
@@ -8940,12 +8975,15 @@ function renderPicks() {
     const leaderAsp = deck.leader_aspect || 'none';
     const baseAsp   = deck.base_aspect   || 'none';
 
-    const positives = deck.matchups.filter(m => m.win_rate > 0.5).sort((a, b) => b.matches - a.matches);
-    const negatives = deck.matchups.filter(m => m.win_rate <= 0.5).sort((a, b) => b.matches - a.matches);
-    const muChipArr = [];
-    if (positives[0]) muChipArr.push(`<span class="pick-mu-chip good">${shortName(positives[0].opponent)} ${fmtEV(positives[0].win_rate)}</span>`);
-    if (negatives[0]) muChipArr.push(`<span class="pick-mu-chip bad">${shortName(negatives[0].opponent)} ${fmtEV(negatives[0].win_rate)}</span>`);
-    const muChips = muChipArr.join('');
+    // Biggest-impact good/bad matchups: weight how far from 50% by how often you face it
+    const impact = m => (m.adj_win_rate - 0.5) * m.opponent_share;
+    const solid  = deck.matchups.filter(m => m.matches >= 3);
+    const best   = [...solid].filter(m => m.adj_win_rate > 0.5).sort((a, b) => impact(b) - impact(a))[0];
+    const worst  = [...solid].filter(m => m.adj_win_rate < 0.5).sort((a, b) => impact(a) - impact(b))[0];
+    const chip = (m, cls) => `<span class="pick-mu-chip ${cls}" title="vs ${escHtml(m.opponent)} · ${escHtml(m.opponent_base_group)} — ${fmtEV(m.win_rate)} over ${m.matches} matches">${cls === 'good' ? '▲' : '▼'} ${shortName(m.opponent)} <span style="opacity:.7">${escHtml(m.opponent_base_group)}</span> ${fmtEV(m.win_rate)}</span>`;
+    const muChips = (best ? chip(best, 'good') : '') + (worst ? chip(worst, 'bad') : '');
+    const lowData = (deck.matches || 0) < 40 || (deck.coverage || 0) < 0.5;
+    const conf = `<div class="pick-conf"><span class="${lowData ? 'low' : ''}">${(deck.matches || 0).toLocaleString()} matches · faced ${Math.round((deck.coverage || 0) * 100)}% of the field${lowData ? ' · limited data' : ''}</span></div>`;
 
     listHtml += `
     <div class="pick-row${isOpen ? ' open' : ''}" role="button" tabindex="0" aria-expanded="${isOpen ? 'true' : 'false'}" onclick="togglePickRow('${key}')" onkeydown="if(event.key==='Enter'||event.key===' ')togglePickRow('${key}')">
@@ -8970,11 +9008,13 @@ function renderPicks() {
         </div>
       </div>
       <div class="pick-matchups">${muChips}</div>
+      ${conf}
     </div>`;
+    if (isOpen && inlineDetail) listHtml += '<div class="picks-detail-panel" id="picks-detail-panel"></div>';
   });
   listHtml += '</div>';
 
-  wrap.innerHTML = `<div class="picks-wrap-inner">${listHtml}<div class="picks-detail-panel" id="picks-detail-panel"></div></div>`;
+  wrap.innerHTML = `<div class="picks-wrap-inner">${listHtml}${inlineDetail ? '' : '<div class="picks-detail-panel" id="picks-detail-panel"></div>'}</div>`;
   renderPickDetail();
 }
 
@@ -8993,15 +9033,15 @@ function renderPickDetail() {
 
   const sorted = [...deck.matchups].sort((a, b) => _picksMuDir * (a[_picksMuSort] - b[_picksMuSort]));
   let rows = '';
+  const colFor = wr => wr >= 0.52 ? 'var(--green)' : wr <= 0.48 ? 'var(--red2)' : 'var(--text2)';
   for (const m of sorted) {
-    const wr  = m.win_rate;
-    const col = wr >= 0.52 ? 'var(--green)' : wr <= 0.48 ? 'var(--red2)' : 'var(--text2)';
-    rows += `<tr>
-      <td style="color:var(--text)">${shortName(m.opponent)}</td>
-      <td style="color:var(--text3);font-size:12px">${m.opponent_base_group}</td>
-      <td style="color:${col};font-weight:600">${fmtEV(wr)}</td>
+    rows += `<tr class="${m.matches < 5 ? 'low-n' : ''}" title="${m.matches < 5 ? 'Small sample — ' : ''}${m.matches} matches; counts as ${fmtEV(m.adj_win_rate)} in Field EV">
+      <td style="color:var(--text)">${shortName(m.opponent)}<div class="mu-base-sub">${escHtml(m.opponent_base_group)}</div></td>
+      <td style="color:var(--text3);font-size:12px">${escHtml(m.opponent_base_group)}</td>
+      <td style="color:${colFor(m.win_rate)};font-weight:600">${fmtEV(m.win_rate)}</td>
       <td style="color:var(--text3)">${fmtShare(m.opponent_share)}</td>
       <td style="color:var(--text3)">${m.matches}</td>
+      <td style="color:${colFor(m.adj_win_rate)}">${fmtEV(m.adj_win_rate)}</td>
     </tr>`;
   }
 
@@ -9027,9 +9067,11 @@ function renderPickDetail() {
         <th style="${thStyle}" onclick="setPicksMuSort('win_rate')">Win Rate ${sortArrow('win_rate')}</th>
         <th style="${thStyle}" onclick="setPicksMuSort('opponent_share')">Meta % ${sortArrow('opponent_share')}</th>
         <th style="${thStyle}" onclick="setPicksMuSort('matches')">Matches ${sortArrow('matches')}</th>
+        <th style="${thStyle}" onclick="setPicksMuSort('adj_win_rate')" title="Win rate after pulling small samples toward 50% — what Field EV uses">In EV ${sortArrow('adj_win_rate')}</th>
       </tr></thead>
       <tbody>${rows}</tbody>
-    </table>`;
+    </table>
+    <p class="pick-detail-note">${(deck.matches || 0).toLocaleString()} matches · faced ${Math.round((deck.coverage || 0) * 100)}% of the field (by meta share). Faded rows have fewer than 5 matches. Decks never faced count as 50%.</p>`;
 }
 
 // ══ KARABAST PAGE ════════════════════════════════════════════════════════════
