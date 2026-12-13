@@ -4132,7 +4132,7 @@ function _cacheBaseGroup(leader, label, bases, aspect) {
 
 async function _ensureBaseGroups(leader) {
   if (leaderBaseMap[leader]) return;
-  const data = await api('/api/leader/' + encodeURIComponent(leader) + '/base-groups?format=' + currentFormat + metaParam());
+  const data = await api('/api/leader/' + encodeURIComponent(leader) + '/base-groups?format=' + currentFormat + metaParam() + playersParam());
   data.forEach(g => _cacheBaseGroup(leader, g.label, g.bases.join('|'), g.aspect));
 }
 let leaderData     = [];
@@ -4158,10 +4158,20 @@ function metaParam() {
 }
 // Leader-page base group filter: base names + the grid's group label. The label
 // disambiguates world groups (e.g. "Aggression Kashyyyk" vs plain "Aggression").
+// Event-size filter shared with the Leaders grid: 33+ players by default,
+// 17+ when "17–32 player events" is on (16 and under never count).
+function playersParam() {
+  return '&min_players=' + (includeSmallEvents ? 16 : 32);
+}
+
+// Leader-page scope: event-size filter + the selected base group.
 function baseParams() {
-  if (!currentLeaderBase) return '';
-  return '&base_group=' + encodeURIComponent(currentLeaderBase)
-    + (currentLeaderBaseGroup ? '&base_label=' + encodeURIComponent(currentLeaderBaseGroup) : '');
+  let q = playersParam();
+  if (currentLeaderBase) {
+    q += '&base_group=' + encodeURIComponent(currentLeaderBase)
+      + (currentLeaderBaseGroup ? '&base_label=' + encodeURIComponent(currentLeaderBaseGroup) : '');
+  }
+  return q;
 }
 
 async function loadMetas() {
@@ -6615,7 +6625,7 @@ function setModalTab(tab) {
 
 let _modalGen = 0;
 function _copyMatrixUrl() {
-  return `/api/card/${encodeURIComponent(modalCard)}/copy-matrix?format=${currentFormat}` + metaParam()
+  return `/api/card/${encodeURIComponent(modalCard)}/copy-matrix?format=${currentFormat}` + metaParam() + playersParam()
     + (modalPct ? '&top_pct=' + modalPct : '');
 }
 function _setMatrixData(matrix) {
@@ -6632,7 +6642,7 @@ async function loadModalData() {
   const gen = ++_modalGen;
   document.getElementById('modal-body').innerHTML = '<div class="loading">loading…</div>';
   try {
-    const qs = `format=${currentFormat}` + metaParam();
+    const qs = `format=${currentFormat}` + metaParam() + playersParam();
     const [byLeader, matrix] = await Promise.all([
       api(`/api/card/${encodeURIComponent(modalCard)}/by-leader?${qs}`),
       api(_copyMatrixUrl()),

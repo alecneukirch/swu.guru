@@ -70,7 +70,7 @@ class StatScope(NamedTuple):
 
 def stat_scope(meta_id: Optional[str] = None, days: Optional[int] = None,
                event_level: Optional[str] = None, decay: bool = True,
-               alias: str = "e") -> StatScope:
+               alias: str = "e", min_players: int = 0) -> StatScope:
     import datetime as _dt
     parts, params = [f"{alias}.date <= CURRENT_DATE"], []
     anchor: Optional[_dt.date] = None
@@ -93,6 +93,11 @@ def stat_scope(meta_id: Optional[str] = None, days: Optional[int] = None,
     tsql, tparams = tier_filter_sql(event_level)
     parts.append(tsql[4:].replace("e.", f"{alias}."))
     params.extend(tparams)
+    if min_players and min_players > 0:
+        # Same rule as the Leaders grid: events with more than N players
+        # (unknown player counts kept).
+        parts.append(f"({alias}.player_count IS NULL OR {alias}.player_count > %s)")
+        params.append(int(min_players))
     if decay:
         anchor_sql = f"DATE '{anchor.isoformat()}'" if anchor else "CURRENT_DATE"
         w = (f"EXP(-{_DECAY_LAMBDA:.6f} * "
@@ -596,10 +601,7 @@ def leaders_by_base(
         return _ce["data"]
 
     t = _tnames(format)
-    sc = stat_scope(meta_id, days, event_level, decay)
-    if min_players > 0:
-        sc = StatScope(sc.sql + " AND (e.player_count IS NULL OR e.player_count > %s)",
-                       sc.params + [min_players], sc.w)
+    sc = stat_scope(meta_id, days, event_level, decay, min_players=min_players)
     w = sc.w
 
     t8_having = "OR COUNT(*) FILTER (WHERE s.placement <= 8) >= 1" if or_has_t8 else ""
@@ -753,6 +755,7 @@ def leader_base_groups(
     meta_id:     Optional[str] = Query(None),
     days:        Optional[int] = Query(None),
     event_level: Optional[str] = Query(None),
+    min_players: int           = Query(0, description="Only events with more than this many players (Leaders grid uses 32)"),
 ):
     """
     Returns [{label, aspect, bases}] for a single leader.
@@ -760,7 +763,7 @@ def leader_base_groups(
     when routing from a URL that only carries base_group.
     """
     t  = _tnames(format)
-    sc = stat_scope(meta_id, days, event_level, decay=False)
+    sc = stat_scope(meta_id, days, event_level, decay=False, min_players=min_players)
 
     rows = db.fetchall(f"""
         SELECT s.base,
@@ -801,10 +804,11 @@ def leader_stats(
     days:        Optional[int]  = Query(None),
     decay:       bool           = Query(True),
     event_level: Optional[str]  = Query(None),
+    min_players: int           = Query(0, description="Only events with more than this many players (Leaders grid uses 32)"),
 ):
     """Hero stats for the leader page header. Supports base group filtering."""
     t  = _tnames(format)
-    sc = stat_scope(meta_id, days, event_level, decay)
+    sc = stat_scope(meta_id, days, event_level, decay, min_players=min_players)
     w  = sc.w
     base_filter, base_params = _base_group_filter(_parse_base_group(base_group), base_label)
 
@@ -885,6 +889,7 @@ def leader_cards(
     days:         Optional[int]   = Query(None),
     decay:        bool            = Query(True),
     event_level:  Optional[str]   = Query(None),
+    min_players: int           = Query(0, description="Only events with more than this many players (Leaders grid uses 32)"),
 ):
     """
     Card list for a leader with inclusion %, avg copies, T8 conversion.
@@ -893,7 +898,7 @@ def leader_cards(
     top8_only restricts the deck universe to only decks that made top 8.
     """
     t  = _tnames(format)
-    sc = stat_scope(meta_id, days, event_level, decay)
+    sc = stat_scope(meta_id, days, event_level, decay, min_players=min_players)
     w  = sc.w
     # Base group filter includes the world restriction (e.g. Aggression Kashyyyk
     # only counts decks playing the Kashyyyk world cards), matching the grid.
@@ -1075,6 +1080,7 @@ def card_by_leader(
     meta_id:   Optional[str] = Query(None),
     days:      Optional[int] = Query(None),
     decay:     bool          = Query(True),
+    min_players: int           = Query(0, description="Only events with more than this many players (Leaders grid uses 32)"),
 ):
     """
     For a single card: performance broken down by each leader + base group.
@@ -1083,7 +1089,7 @@ def card_by_leader(
     in those). Counts are raw; rates are decay-weighted.
     """
     t  = _tnames(format)
-    sc = stat_scope(meta_id, days, decay=decay)
+    sc = stat_scope(meta_id, days, decay=decay, min_players=min_players)
     w  = sc.w
     _gk = _bk('s.world', 's.base')
     _gl = _bg('s.world', 's.base')
@@ -1159,6 +1165,7 @@ def card_copy_matrix(
     decay:     bool          = Query(True),
     top_pct:   Optional[float] = Query(None, gt=0, le=1, description="Top-cut = top X of each event's field (e.g. 0.25); default top 8"),
     min_best:  int           = Query(5, ge=1, description="Min decks for a cell to be named best config"),
+    min_players: int           = Query(0, description="Only events with more than this many players (Leaders grid uses 32)"),
 ):
     """
     For a single card: the MD-copies × SB-copies conversion matrix,
@@ -1167,7 +1174,7 @@ def card_copy_matrix(
     "Top cut" is top 8 by default, or the top `top_pct` of each event's field.
     """
     t  = _tnames(format)
-    sc = stat_scope(meta_id, days, decay=decay)
+    sc = stat_scope(meta_id, days, decay=decay, min_players=min_players)
     w  = sc.w
     # Variant leaders (Lando Heroic/Vigilance) already encode their aspect build,
     # so don't split them further by base trait group: one panel per variant.
@@ -1690,6 +1697,7 @@ def leader_matchups(
     format:      str            = Query("standard"),
     days:        Optional[int]  = Query(None),
     decay:       bool           = Query(True),
+    min_players: int           = Query(0, description="Only events with more than this many players (Leaders grid uses 32)"),
 ):
     """
     Win/loss record for a leader against each opponent leader + base group
@@ -1699,7 +1707,7 @@ def leader_matchups(
     Counts are raw; win_rate is decay-weighted.
     """
     t  = _tnames(format)
-    sc = stat_scope(meta_id, days, decay=decay)
+    sc = stat_scope(meta_id, days, decay=decay, min_players=min_players)
     w  = sc.w
     base_filter, base_params = _base_group_filter(_parse_base_group(base_group), base_label)
     top8_where = "AND (s.placement <= 8 OR so.placement <= 8)" if top8_only else ""
@@ -1781,6 +1789,7 @@ def leader_matchup_cards(
     format:         str             = Query("standard"),
     days:           Optional[int]   = Query(None),
     decay:          bool            = Query(True),
+    min_players: int           = Query(0, description="Only events with more than this many players (Leaders grid uses 32)"),
 ):
     """
     Cards that over/underperform for {leader} vs {opponent}+base group.
@@ -1788,7 +1797,7 @@ def leader_matchup_cards(
     Counts raw; win rates decay-weighted.
     """
     t  = _tnames(format)
-    sc = stat_scope(meta_id, days, decay=decay)
+    sc = stat_scope(meta_id, days, decay=decay, min_players=min_players)
     w  = sc.w
     own_filter, own_params = _base_group_filter(_parse_base_group(base_group), base_label)
     opp_filter, opp_params = _base_group_filter(_parse_base_group(opponent_bases),
@@ -1860,6 +1869,7 @@ def leader_synergy(
     meta_id:    Optional[str] = Query(None),
     days:       Optional[int] = Query(None),
     decay:      bool          = Query(True),
+    min_players: int           = Query(0, description="Only events with more than this many players (Leaders grid uses 32)"),
 ):
     """
     Card synergy pairs for a leader (main deck).
@@ -1867,7 +1877,7 @@ def leader_synergy(
     Counts raw; lift decay-weighted.
     """
     t  = _tnames(format)
-    sc = stat_scope(meta_id, days, decay=decay)
+    sc = stat_scope(meta_id, days, decay=decay, min_players=min_players)
     base_filter, base_params = _base_group_filter(_parse_base_group(base_group), base_label)
 
     rows = db.fetchall(f"""
@@ -1979,6 +1989,7 @@ def leader_weaknesses(
     sort:        str           = Query("count"),  # "count" | "delta"
     days:       Optional[int] = Query(None),
     decay:      bool          = Query(True),
+    min_players: int           = Query(0, description="Only events with more than this many players (Leaders grid uses 32)"),
 ):
     """
     Cards with the highest win rates when played against this leader+base group,
@@ -1986,7 +1997,7 @@ def leader_weaknesses(
     Counts raw; win rates decay-weighted.
     """
     t  = _tnames(format)
-    sc = stat_scope(meta_id, days, decay=decay)
+    sc = stat_scope(meta_id, days, decay=decay, min_players=min_players)
     base_filter, base_params = _base_group_filter(_parse_base_group(base_group), base_label)
 
     rows = db.fetchall(f"""
@@ -2019,6 +2030,7 @@ def leader_mirror_breakers(
     sort:        str           = Query("count"),  # "count" | "delta"
     days:        Optional[int] = Query(None),
     decay:       bool          = Query(True),
+    min_players: int           = Query(0, description="Only events with more than this many players (Leaders grid uses 32)"),
 ):
     """
     Cards with the highest win rates when played in the mirror matchup
@@ -2026,7 +2038,7 @@ def leader_mirror_breakers(
     Counts raw; win rates decay-weighted.
     """
     t  = _tnames(format)
-    sc = stat_scope(meta_id, days, decay=decay)
+    sc = stat_scope(meta_id, days, decay=decay, min_players=min_players)
     base_filter, base_params = _base_group_filter(_parse_base_group(base_group), base_label)
 
     rows = db.fetchall(f"""
@@ -2068,11 +2080,12 @@ def leader_elo_breakdown(
     base_label: Optional[str] = Query(None),
     bucket:     int           = Query(100, ge=50, le=200),
     decay:      bool          = Query(True),
+    min_players: int           = Query(0, description="Only events with more than this many players (Leaders grid uses 32)"),
 ):
     """Performance stats bucketed by player HRI Premier rating.
     Counts raw; mwr and t8_rate decay-weighted."""
     t  = _tnames(format)
-    sc = stat_scope(meta_id, days, decay=decay)
+    sc = stat_scope(meta_id, days, decay=decay, min_players=min_players)
     w  = sc.w
     base_filter, base_params = _base_group_filter(_parse_base_group(base_group), base_label)
 
@@ -2333,10 +2346,7 @@ def meta_call(
         return _ce["data"]
 
     t  = _tnames(format)
-    sc = stat_scope(meta_id, days, decay=decay)
-    if min_players > 0:
-        sc = StatScope(sc.sql + " AND (e.player_count IS NULL OR e.player_count > %s)",
-                       sc.params + [min_players], sc.w)
+    sc = stat_scope(meta_id, days, decay=decay, min_players=min_players)
 
     combos = _combo_groups(t, sc, min_decks, top_n)
     total_w = sum(c["w_decks"] for c in combos)
@@ -4176,6 +4186,7 @@ def generate_deck(
     placement_cutoff: Optional[int] = Query(None, ge=1, le=64, description="Only use decklists from top-N finishers (e.g. 8 = top-8 only)"),
     days:             Optional[int] = Query(None),
     decay:            bool          = Query(True),
+    min_players: int           = Query(0, description="Only events with more than this many players (Leaders grid uses 32)"),
 ):
     """
     Generate a starting-point deck estimate for a leader.
@@ -4189,7 +4200,7 @@ def generate_deck(
     5. Return meta context: reference deck count, avg win rate, top opponents by meta share.
     """
     t  = _tnames(format)
-    sc = stat_scope(meta_id, days, decay=decay)
+    sc = stat_scope(meta_id, days, decay=decay, min_players=min_players)
     # Shared scope: window + PQ+ tier filter (always), decay weight sc.w.
     date_sql, date_params = sc.sql, sc.params
 
