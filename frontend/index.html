@@ -4433,6 +4433,9 @@ function convClass(v) {
 function escHtml(v) {
   return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
+// A value as a JS literal that is safe inside a double-quoted inline handler,
+// e.g. onclick="fn(${jsArg(name)})" — survives apostrophes and quotes in names.
+function jsArg(v) { return escHtml(JSON.stringify(v)); }
 function cardNameParts(full) {
   const idx = full.indexOf(' | ');
   return idx === -1
@@ -7308,12 +7311,10 @@ function renderPlayersTable(rows) {
     const deck = r.last_deck || '—';
     const parts = deck.split(' / ');
     const deckShort = parts[0] ? shortName(parts[0]) + (parts[1] ? ' / ' + parts[1] : '') : '—';
-    const safe = (r.identity_id||'').replace(/'/g,"\\'");
-    const safeName = (r.player_name||'').replace(/'/g,"\\'");
     const hriCell = r.hri_rating
       ? `<a class="hri-link" href="https://hri.gg/players/${encodeURIComponent(r.hri_username||r.player_name)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${r.hri_rating}<span class="hri-rd"> ±${r.hri_rd||'?'}</span></a>`
       : `<span style="color:var(--text3)">—</span>`;
-    return `<tr onclick="openPlayerDetail('${safe}', '${safeName}')">
+    return `<tr onclick="openPlayerDetail(${jsArg(r.identity_id || '')}, ${jsArg(r.player_name || '')})">
   <td style="font-family:var(--mono);font-size:13px;color:var(--text3);width:40px">${i+1}</td>
   <td class="pt-name">${r.player_name || '—'}</td>
   <td class="pt-num">${r.events_played}</td>
@@ -7450,7 +7451,7 @@ function renderMergeCard(g) {
   return `<div class="merge-card" id="mc-${g.identity_id}">
   <div class="merge-card-header">
     <div class="merge-card-name">${g.display_name}</div>
-    <button class="merge-confirm-btn" onclick="confirmMerge('${g.identity_id}', ${JSON.stringify(g.melee_ids)}, this)">
+    <button class="merge-confirm-btn" onclick="confirmMerge(${jsArg(g.identity_id)}, ${jsArg(g.melee_ids)}, this)">
       ✓ Confirm merge (${g.melee_ids.length} IDs)
     </button>
   </div>
@@ -7593,7 +7594,7 @@ function renderDecklistsTable(rows) {
   <td class="dl-td-date">${r.event_date || ''}</td>
   <td class="dl-td-place ${pCls}">${r.placement}</td>
   <td class="dl-td-player">${r.player_name || '—'}</td>
-  <td class="dl-td-leader" data-leader="${safe}" onclick="openLeader('${safe}')">${shortName(r.leader || '—')}</td>
+  <td class="dl-td-leader" data-leader="${safe}" onclick="openLeader(${jsArg(r.leader || '')})">${shortName(r.leader || '—')}</td>
   <td class="dl-td-base">${r.base || '—'}</td>
   <td class="dl-td-deck">${deck}</td>
 </tr>`;
@@ -9114,13 +9115,13 @@ function renderPicks() {
     const conf = `<div class="pick-conf"><span class="${lowData ? 'low' : ''}">${(deck.matches || 0).toLocaleString()} matches · faced ${Math.round((deck.coverage || 0) * 100)}% of the field${lowData ? ' · limited data' : ''}</span></div>`;
 
     listHtml += `
-    <div class="pick-row${isOpen ? ' open' : ''}" role="button" tabindex="0" aria-expanded="${isOpen ? 'true' : 'false'}" onclick="togglePickRow('${key}')" onkeydown="if(event.key==='Enter'||event.key===' ')togglePickRow('${key}')">
+    <div class="pick-row${isOpen ? ' open' : ''}" role="button" tabindex="0" aria-expanded="${isOpen ? 'true' : 'false'}" onclick="togglePickRow(${jsArg(key)})" onkeydown="if(event.key==='Enter'||event.key===' ')togglePickRow(${jsArg(key)})">
       <div class="pick-row-top">
         <div class="pick-rank ${rankCls}">#${rank}</div>
         <div class="pick-deck">
           <div class="pick-leader">
             <span style="width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:middle;background:${aspectColor(leaderAsp)}"></span>
-            <a onclick="event.stopPropagation();openLeader(${JSON.stringify(deck.leader)})" style="color:inherit;text-decoration:none;cursor:pointer" title="Open leader page">${name}</a>
+            <a onclick="event.stopPropagation();openLeader(${jsArg(deck.leader)})" style="color:inherit;text-decoration:none;cursor:pointer" title="Open leader page">${name}</a>
           </div>
           <div class="pick-base">
             <span style="width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:middle;background:${aspectColor(baseAsp)}"></span>${deck.base_group}
