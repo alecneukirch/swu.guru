@@ -4038,7 +4038,8 @@ def swuforge_stats(
             n["children"] = sorted(kids, key=lambda c: (-c["games"], -(c["win_rate"] or 0)))
         return n
 
-    pilot_list = sorted((finish(p) for p in pilots.values()), key=lambda c: -c["games"])
+    # Pilots alphabetical; decks and opponents stay sorted by games played
+    pilot_list = sorted((finish(p) for p in pilots.values()), key=lambda c: c["name"].casefold())
     finish(total)
     return {"total": total, "pilots": pilot_list}
 
