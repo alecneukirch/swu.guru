@@ -4064,10 +4064,9 @@ select.sl-input { cursor: pointer; }
   <div class="controls">
     <span class="ctrl-label">Period</span>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
-      <button class="btn active" data-sf-days=""   onclick="setSfDays(this)">All time</button>
+      <button class="btn active" data-sf-days=""   onclick="setSfDays(this)">All</button>
       <button class="btn"        data-sf-days="30" onclick="setSfDays(this)">30 days</button>
       <button class="btn"        data-sf-days="7"  onclick="setSfDays(this)">7 days</button>
-      <button class="btn"        data-sf-since="2026-12-12T15:00:00Z" onclick="setSfDays(this)" title="Games from Dec 12, 9:00 AM Central (CST, UTC−6) onward">Since 12/12 9:00 CT</button>
     </div>
     <div class="sep"></div>
     <span class="ctrl-label">Since</span>
@@ -9206,7 +9205,10 @@ function renderPickDetail() {
 // ══ SWUFORGE TEAM BATTLE LOG ═════════════════════════════════════════════════
 let _sfData = null;
 let _sfDays  = '';
-let _sfSince = '';   // ISO timestamp (UTC) or 
+let _sfSince = '';   // custom start (ISO, UTC) from the Since box, or ''
+// Baseline: the page only counts games from Dec 12, 9:00 AM Central (CST = UTC−6)
+// onward. Every period applies on top of it; a custom Since earlier than this is clamped.
+const SF_START = '2026-12-12T15:00:00.000Z';
 const _sfOpen = new Set();   // ids of expanded rows (pilots open by default on first load)
 let _sfInit = false;
 
@@ -9216,11 +9218,12 @@ async function loadSwuforge() {
   try {
     const qs = [];
     if (_sfDays)  qs.push('days=' + _sfDays);
-    if (_sfSince) qs.push('since=' + encodeURIComponent(_sfSince));
+    const since = _sfSince && _sfSince > SF_START ? _sfSince : SF_START;
+    qs.push('since=' + encodeURIComponent(since));
     _sfData = await api('/api/swuforge/stats' + (qs.length ? '?' + qs.join('&') : ''));
     document.getElementById('sf-sub').textContent = 'Team battle log · game record by pilot, deck and opponent deck'
-      + (_sfSince ? ' · since ' + new Date(_sfSince).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
-         : _sfDays ? ' · last ' + _sfDays + ' days' : '');
+      + ' · since ' + new Date(since).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
+      + (_sfDays ? ' · last ' + _sfDays + ' days' : '');
     if (!_sfInit) { _sfData.pilots.forEach(p => _sfOpen.add('p:' + p.name)); _sfInit = true; }
     const t = _sfData.total;
     document.getElementById('sf-games').textContent  = (t.games || 0).toLocaleString();
@@ -9233,27 +9236,21 @@ async function loadSwuforge() {
   }
 }
 
-// Period buttons: either a rolling window (data-sf-days) or a fixed start (data-sf-since)
+// Period buttons: rolling window (data-sf-days, '' = all) on top of the SF_START baseline
 function setSfDays(btn) {
-  _sfDays  = btn.dataset.sfDays  || '';
-  _sfSince = btn.dataset.sfSince || '';
-  document.querySelectorAll('[data-sf-days], [data-sf-since]').forEach(b => b.classList.toggle('active', b === btn));
+  _sfDays  = btn.dataset.sfDays || '';
+  _sfSince = '';
+  document.querySelectorAll('[data-sf-days]').forEach(b => b.classList.toggle('active', b === btn));
   const inp = document.getElementById('sf-since');
-  if (inp) {
-    if (_sfSince) {   // show the preset in the box, in local time
-      const d = new Date(_sfSince), pad = n => String(n).padStart(2, '0');
-      inp.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    } else inp.value = '';
-  }
+  if (inp) inp.value = '';
   loadSwuforge();
 }
 
-// Custom start time from the datetime box (interpreted in the browser's local time)
+// Custom start time from the datetime box (browser's local time); never earlier than SF_START
 function setSfSinceInput(v) {
   _sfDays  = '';
   _sfSince = v ? new Date(v).toISOString() : '';
-  document.querySelectorAll('[data-sf-days], [data-sf-since]').forEach(b =>
-    b.classList.toggle('active', _sfSince ? b.dataset.sfSince === _sfSince : b.dataset.sfDays === ''));
+  document.querySelectorAll('[data-sf-days]').forEach(b => b.classList.toggle('active', !_sfSince && b.dataset.sfDays === ''));
   loadSwuforge();
 }
 
