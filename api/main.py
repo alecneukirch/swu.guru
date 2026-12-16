@@ -2937,7 +2937,8 @@ def deck_suggest(body: dict):
     if not parsed["main"]:
         raise HTTPException(status_code=400, detail="No main-deck cards recognized")
     try:
-        out = di.suggest(parsed["main"], parsed["leader"], parsed["base"], body.get("meta_id"))
+        out = di.suggest(parsed["main"], parsed["leader"], parsed["base"], body.get("meta_id"),
+                         side=parsed.get("side"))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     out["deck_name"] = parsed.get("name")

@@ -638,7 +638,39 @@ def insight_meta(meta_id=None):
     return r["meta_id"] if r else None
 
 
-def suggest(main: dict, leader: str, base: str, meta_id=None) -> dict:
+def _sideboard_stats(mid, leader, arch_base, ref):
+    """Sideboard usage in one archetype (same leader/base scope as the card stats):
+    {card: {"n": lists that sideboard it, "qty": Counter of copies}}, n_lists."""
+    meta = db.fetchone("SELECT * FROM metas WHERE id = %s", (mid,))
+    if not meta:
+        return {}, 0
+    if arch_base == "*":
+        bases = None
+    elif arch_base.startswith("@"):
+        bases = [b for b in ref[2] if base_group_key(b, ref) == arch_base]
+    else:
+        bases = [arch_base]
+    rows = db.fetchall(
+        """SELECT d.standing_id, d.card_name, d.quantity
+             FROM decklist_cards d
+             JOIN standings s ON s.id = d.standing_id
+             JOIN events e    ON e.id = s.event_id
+            WHERE d.is_sideboard AND s.has_decklist AND s.leader = %s
+              AND (%s::text[] IS NULL OR s.base = ANY(%s::text[]))
+              AND e.set_code = %s AND e.date >= %s
+              AND (%s::date IS NULL OR e.date < %s::date)""",
+        (leader, bases, bases, meta["set_code"], meta["start_date"], meta["end_date"], meta["end_date"]),
+    )
+    out, lists = {}, set()
+    for r in rows:
+        lists.add(r["standing_id"])
+        c = out.setdefault(r["card_name"], {"n": 0, "qty": Counter()})
+        c["n"] += 1
+        c["qty"][min(r["quantity"] or 1, 3)] += 1
+    return out, len(lists)
+
+
+def suggest(main: dict, leader: str, base: str, meta_id=None, side: dict | None = None) -> dict:
     ref, _ = cached_ref()
     cards, leaders, bases = ref
     mid = insight_meta(meta_id)
@@ -693,9 +725,9 @@ def suggest(main: dict, leader: str, base: str, meta_id=None) -> dict:
                              f"{'≤5' if deploy <= 5 else '6+'} leaders, {direction} is better "
                              f"(about {per:.1f}{unit}).")
 
+    # Off-aspect cards are judged like any other card (play rate + win-rate lift
+    # in the archetype): some archetypes run them on purpose. No warning.
     off = [n for n in main if n in cards and off_aspect(cards[n])]
-    if off:
-        notes.append(f"{sum(main[n] for n in off)} off-aspect card(s) cost +2 each: {', '.join(off)}.")
     if feats["size"] < 50:
         notes.append(f"Main deck is {feats['size']} cards; Premier requires at least 50.")
 
@@ -731,14 +763,12 @@ def suggest(main: dict, leader: str, base: str, meta_id=None) -> dict:
                 cuts.append(dict(name=name, qty=q, play_rate=row["play_rate"], lift=row["lift"],
                                  n_with=row["n_with"], low_sample=row["low_sample"],
                                  reason=f"{row['lift']*100:+.1f}pp win rate in decks that run it"))
-        if row["off_aspect"]:
-            row["flags"].append("off-aspect")
         deck_rows.append(row)
     cuts.sort(key=lambda r: r["lift"])
 
     adds = []
     for name, s in stats.items():
-        if name in main or name not in cards or off_aspect(cards[name]):
+        if name in main or name not in cards:
             continue
         pr, lift = _f(s["play_rate"]), _f(s["lift"])
         base_row = dict(name=name, type=cards[name]["type"], cost=cards[name]["cost"], play_rate=pr,
@@ -766,6 +796,24 @@ def suggest(main: dict, leader: str, base: str, meta_id=None) -> dict:
         notes.insert(0, "Not enough decks with this leader in the meta to compare card choices; "
                         "showing structure and cross-archetype cards only.")
 
+    # Sideboard: your sideboard vs. what this archetype sideboards
+    side = side or {}
+    sb_stats, sb_lists = _sideboard_stats(mid, leader, arch["base"], ref) if arch else ({}, 0)
+
+    def sb_row(name, q=None):
+        c, st = cards.get(name) or {}, sb_stats.get(name)
+        return dict(name=name, qty=q, type=c.get("type"), cost=c.get("cost"),
+                    sb_rate=round(st["n"] / sb_lists, 4) if st and sb_lists else 0.0,
+                    typical_qty=st["qty"].most_common(1)[0][0] if st else None,
+                    main_rate=_f(stats[name]["play_rate"]) if name in stats else 0.0,
+                    in_your_main=name in main)
+    sb_yours = sorted((sb_row(n, q) for n, q in side.items()),
+                      key=lambda r: ((r["cost"] or 0), r["name"]))
+    sb_common = sorted((sb_row(n) for n, st in sb_stats.items()
+                        if n not in side and n in cards and sb_lists and st["n"] / sb_lists >= 0.15),
+                       key=lambda r: -r["sb_rate"])[:12]
+    sideboard = dict(n_lists=sb_lists, size=sum(side.values()), yours=sb_yours, common=sb_common)
+
     return dict(
         meta_id=mid, leader=leader, base=base, base_group=base_group_key(base, ref), deploy_cost=deploy,
         sample=dict(level=level, n_decks=n_arch,
@@ -774,7 +822,7 @@ def suggest(main: dict, leader: str, base: str, meta_id=None) -> dict:
         features={k: v for k, v in feats.items() if k != "unknown_cards"},
         unknown_cards=feats["unknown_cards"],
         structure=structure, notes=notes, deck=deck_rows,
-        adds=adds[:12], cuts=cuts[:10], global_adds=global_adds,
+        adds=adds[:12], cuts=cuts[:10], global_adds=global_adds, sideboard=sideboard,
     )
 
 

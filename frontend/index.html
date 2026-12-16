@@ -2440,7 +2440,6 @@ select option { background: var(--surface2); }
 .dc-table th { padding: 6px 10px; text-align: left; font-family: var(--display); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text3); border-bottom: 2px solid var(--border2); white-space: nowrap; }
 .dc-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); color: var(--text2); vertical-align: middle; }
 .dc-table td.num { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
-.dc-table tr.dc-off td:first-child { color: var(--conv-mid); }
 .dc-range { position: relative; height: 8px; background: var(--surface2); border-radius: 4px; min-width: 120px; }
 .dc-range-band { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 4px; }
 .dc-range-win { position: absolute; top: -3px; width: 2px; height: 14px; background: var(--green); }
@@ -2718,6 +2717,7 @@ select option { background: var(--surface2); }
   .sf-l2 td:first-child { padding-left: 30px; }
   .sf-hide-sm, .sf-bar { display: none; }
 }
+.dc-sub-title { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text3); margin-bottom: 6px; }
 .matrix-note { font-size: 12px; color: var(--text3); margin: -6px 0 14px; line-height: 1.5; }
 .matrix-cell.no-data:hover { filter: none; }
 .matrix-cell.baseline  { background: rgba(179,157,219,0.08); border-color: rgba(179,157,219,0.2); }
@@ -9006,10 +9006,8 @@ function renderDeckCheck(d) {
   const cutItem = c => `<div class="dc-item">${cost((d.deck.find(x => x.name === c.name) || {}).cost)}
       <div class="dc-item-name">${_dcEsc(c.name)}<small>You run ${c.qty}x · ${pct(c.play_rate)} of lists run it</small></div>
       ${lift(c.lift, c.low_sample)}</div>`;
-  const offs = d.deck.filter(c => c.off_aspect);
   const unusual = d.deck.filter(c => c.flags.includes('unusual'));
-  let cutsHtml = d.cuts.map(cutItem).join('');
-  cutsHtml += offs.map(c => `<div class="dc-item">${cost(c.cost)}<div class="dc-item-name">${_dcEsc(c.name)}<small>Off-aspect: costs 2 more</small></div><span class="dc-tag warn">off-aspect</span></div>`).join('');
+  const cutsHtml = d.cuts.map(cutItem).join('');
   h += `<div class="dc-cols">
     <div><div class="section-title">Consider adding</div><div class="dc-list">${d.adds.map(addItem).join('') || '<div class="dc-hint" style="padding:8px 0">Nothing stands out — your core matches the archetype.</div>'}</div></div>
     <div><div class="section-title">Consider cutting</div><div class="dc-list">${cutsHtml || '<div class="dc-hint" style="padding:8px 0">No cards with a clear negative signal.</div>'}</div>
@@ -9047,11 +9045,31 @@ function renderDeckCheck(d) {
   // Your list
   h += `<div><div class="section-title">Your list (${d.features.size} cards)</div><div class="dc-scroll"><table class="dc-table">
     <thead><tr><th>Qty</th><th>Card</th><th>Cost</th><th class="dc-hide-sm">Type</th><th>Played in</th><th>WR with vs without</th><th></th></tr></thead><tbody>
-    ${d.deck.map(c => `<tr class="${c.off_aspect ? 'dc-off' : ''}"><td class="num">${c.qty}</td><td style="color:var(--text)">${_dcEsc(c.name)}</td><td class="num">${c.cost ?? '–'}</td><td class="dc-hide-sm">${_dcEsc(c.type || '')}</td>
+    ${d.deck.map(c => `<tr><td class="num">${c.qty}</td><td style="color:var(--text)">${_dcEsc(c.name)}</td><td class="num">${c.cost ?? '–'}</td><td class="dc-hide-sm">${_dcEsc(c.type || '')}</td>
       <td class="num">${s.n_decks ? pct(c.play_rate) : '—'}</td><td>${c.lift == null ? '<span class="dc-val dc-dim">—</span>' : lift(c.lift, c.low_sample)}</td>
-      <td>${c.flags.map(f => `<span class="dc-tag ${f === 'underperforms' ? 'bad' : f === 'off-aspect' ? 'warn' : ''}">${_dcEsc(f)}</span>`).join(' ')}</td></tr>`).join('')}
+      <td>${c.flags.map(f => `<span class="dc-tag ${f === 'underperforms' ? 'bad' : ''}">${_dcEsc(f)}</span>`).join(' ')}</td></tr>`).join('')}
     </tbody></table></div>
     <div class="dc-hint" style="margin-top:8px">"WR with vs without" compares match win rate of decks in this archetype that run the card against those that don't. A "?" means a small sample. It's correlation, not proof: strong players may favor certain cards.</div>
+  </div>`;
+
+  // Sideboard
+  const sb = d.sideboard || {yours: [], common: [], n_lists: 0, size: 0};
+  const sbRate = r => sb.n_lists ? pct(r.sb_rate) : '—';
+  const sbQty  = r => r.typical_qty ? `${r.typical_qty}x` : '—';
+  h += `<div><div class="section-title">Sideboard${sb.size ? ` (${sb.size} cards)` : ''}</div>
+    <div class="dc-hint" style="margin-bottom:8px">${sb.n_lists
+      ? `Compared with the sideboards of ${sb.n_lists} lists (${levelTxt}).`
+      : 'No archetype sideboards to compare with.'}</div>
+    <div class="dc-cols">
+      <div><div class="dc-sub-title">Yours</div>${sb.yours.length ? `<div class="dc-scroll"><table class="dc-table">
+        <thead><tr><th>Qty</th><th>Card</th><th>Cost</th><th>Sideboarded by</th><th>Usually</th></tr></thead><tbody>
+        ${sb.yours.map(r => `<tr><td class="num">${r.qty}</td><td style="color:var(--text)">${_dcEsc(r.name)}${r.in_your_main ? ' <span class="dc-tag">also main</span>' : ''}</td>
+          <td class="num">${r.cost ?? '–'}</td><td class="num">${sbRate(r)}</td><td class="num">${sbQty(r)}</td></tr>`).join('')}
+        </tbody></table></div>` : '<div class="dc-hint" style="padding:8px 0">No sideboard in the pasted list. Include a "Sideboard" section, or paste a deck link or JSON that has one.</div>'}</div>
+      <div><div class="dc-sub-title">Common in this archetype's sideboards</div>${sb.common.length ? `<div class="dc-list">
+        ${sb.common.map(r => `<div class="dc-item">${cost(r.cost)}<div class="dc-item-name">${_dcEsc(r.name)}<small>${pct(r.sb_rate)} of sideboards · usually ${sbQty(r)}${r.in_your_main ? ' · in your main deck' : ''}</small></div></div>`).join('')}
+      </div>` : `<div class="dc-hint" style="padding:8px 0">${sb.n_lists ? 'Nothing else is sideboarded by 15%+ of lists.' : '—'}</div>`}</div>
+    </div>
   </div>`;
 
   out.innerHTML = h;
