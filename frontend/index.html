@@ -2447,12 +2447,30 @@ select option { background: var(--surface2); }
 .dc-range-you.low, .dc-range-you.high { background: var(--conv-mid); }
 .dc-legend { display: flex; gap: 16px; font-size: 12px; color: var(--text3); margin-top: 8px; flex-wrap: wrap; align-items: center; }
 .dc-legend i { display: inline-block; vertical-align: middle; margin-right: 4px; }
-.dc-matters { color: var(--accent); font-size: 11px; margin-left: 6px; }
+.dc-matters { display: block; color: var(--accent); font-size: 11px; margin-top: 1px; }
 .dc-scroll { overflow-x: auto; }
+#dc-out { display: flex; flex-direction: column; gap: 32px; }
+#dc-out:empty { display: none; }
+.dc-sec { scroll-margin-top: 70px; }
+.dc-sec > .section-title { margin-bottom: 10px; }
+.dc-jump { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -16px; }
+.dc-jump a { font-family: var(--mono); font-size: 12px; color: var(--text2); text-decoration: none; padding: 5px 10px; border: 1px solid var(--border2); border-radius: 14px; cursor: pointer; }
+.dc-jump a:hover { color: var(--text); border-color: var(--accent); }
+.dc-jump a b { color: var(--text); font-weight: 600; }
+.dc-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+.dc-flags-sm { display: none; }
+.dc-flags { display: flex; flex-wrap: wrap; gap: 4px; }
 @media (max-width: 700px) {
   .dc-wrap { padding: 0 12px 24px; }
   .dc-range { min-width: 80px; }
   .dc-hide-sm { display: none; }
+  .dc-hero .lh-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 10px; }
+  .dc-hero .lh-stat-label { font-size: 11px; }
+  .dc-flags-sm { display: flex; margin-top: 3px; }
+  .dc-grid2 { grid-template-columns: 1fr; }
+  .dc-table td, .dc-table th { padding: 6px 6px; }
+  .dc-jump { margin-top: -20px; }
+  #dc-out { gap: 28px; }
 }
 
 /* ── Modal — conversion by legend ────────────────────────── */
@@ -8999,6 +9017,13 @@ function renderDeckCheck(d) {
   if ((d.unrecognized || []).length) notes.push(`Couldn't recognize: ${d.unrecognized.join(', ')}`);
   if (notes.length) h += `<ul class="dc-notes">${notes.map(n => `<li>${_dcEsc(n)}</li>`).join('')}</ul>`;
 
+  // Jump bar
+  const sbInfo = d.sideboard || {};
+  const jump = [['dc-sec-sugg', 'Suggestions', `${d.adds.length} add · ${d.cuts.length} cut`], ['dc-sec-struct', 'Structure', ''],
+                ['dc-sec-list', 'Main deck', d.features.size], ['dc-sec-sb', 'Sideboard', sbInfo.size || 0]];
+  h += `<nav class="dc-jump" aria-label="Jump to section">${jump.map(([id, l, n]) =>
+    `<a onclick="document.getElementById('${id}').scrollIntoView({behavior:'smooth'})">${l}${n !== '' ? ` <b>${n}</b>` : ''}</a>`).join('')}</nav>`;
+
   // Adds / cuts
   const addItem = a => `<div class="dc-item">${cost(a.cost)}
       <div class="dc-item-name">${_dcEsc(a.name)}<small>${a.kind === 'staple' ? `Staple · ${pct(a.play_rate)} of lists` : `${pct(a.play_rate)} of lists`}${a.typical_qty ? ` · usually ${a.typical_qty}x` : ''}</small></div>
@@ -9008,21 +9033,21 @@ function renderDeckCheck(d) {
       ${lift(c.lift, c.low_sample)}</div>`;
   const unusual = d.deck.filter(c => c.flags.includes('unusual'));
   const cutsHtml = d.cuts.map(cutItem).join('');
-  h += `<div class="dc-cols">
+  h += `<div class="dc-cols dc-sec" id="dc-sec-sugg">
     <div><div class="section-title">Consider adding</div><div class="dc-list">${d.adds.map(addItem).join('') || '<div class="dc-hint" style="padding:8px 0">Nothing stands out — your core matches the archetype.</div>'}</div></div>
     <div><div class="section-title">Consider cutting</div><div class="dc-list">${cutsHtml || '<div class="dc-hint" style="padding:8px 0">No cards with a clear negative signal.</div>'}</div>
       ${unusual.length ? `<div class="dc-hint" style="margin-top:10px">Rarely played here (fine if it's a deliberate tech choice): ${unusual.map(c => _dcEsc(c.name)).join(', ')}</div>` : ''}</div>
   </div>`;
 
   if ((d.global_adds || []).length) {
-    h += `<div><div class="section-title">Winning across many leaders (in your aspects)</div><div class="dc-cols">
-      <div class="dc-list">${d.global_adds.map(g => `<div class="dc-item">${cost(g.cost)}<div class="dc-item-name">${_dcEsc(g.name)}<small>${g.n_decks} decks across ${g.n_leaders} leaders</small></div>${lift(g.lift, false)}</div>`).join('')}</div>
-    </div></div>`;
+    h += `<div class="dc-sec"><div class="section-title">Winning across many leaders (in your aspects)</div>
+      <div class="dc-grid2">${d.global_adds.map(g => `<div class="dc-item">${cost(g.cost)}<div class="dc-item-name">${_dcEsc(g.name)}<small>${g.n_decks} decks across ${g.n_leaders} leaders</small></div>${lift(g.lift, false)}</div>`).join('')}</div>
+    </div>`;
   }
 
   // Structure
   const rows = d.structure.filter(r => r.p25 != null || r.feature === 'off_aspect');
-  h += `<div><div class="section-title">Deck structure vs. archetype</div><div class="dc-scroll"><table class="dc-table">
+  h += `<div class="dc-sec" id="dc-sec-struct"><div class="section-title">Deck structure vs. archetype</div><div class="dc-scroll"><table class="dc-table">
     <thead><tr><th>Stat</th><th>Yours</th><th>Typical</th><th class="dc-hide-sm">Above-avg decks</th><th>Range</th></tr></thead><tbody>
     ${rows.map(r => {
       const fmt = v => v == null ? '—' : (r.feature === 'avg_cost' ? Number(v).toFixed(2) : (Math.round(v * 10) / 10));
@@ -9035,7 +9060,7 @@ function renderDeckCheck(d) {
           <div class="dc-range-you ${r.status}" style="left:${x(r.yours)}"></div></div>`;
       }
       const tag = r.status === 'low' ? '<span class="dc-tag warn">low</span>' : r.status === 'high' ? '<span class="dc-tag warn">high</span>' : '';
-      const matters = r.matters ? `<span class="dc-matters" title="This stat measurably moves win rate for deploy-cost-${d.deploy_cost <= 5 ? '≤5' : '6+'} leaders">● ${r.slope > 0 ? 'more' : 'fewer'} wins more</span>` : '';
+      const matters = r.matters ? `<span class="dc-matters" title="This stat measurably moves win rate for deploy-cost-${d.deploy_cost <= 5 ? '≤5' : '6+'} leaders">${r.slope > 0 ? '↑ more' : '↓ fewer'} = more wins</span>` : '';
       return `<tr><td>${_dcEsc(r.label)}${matters}</td><td class="num">${fmt(r.yours)} ${tag}</td><td class="num">${r.p25 == null ? '—' : `${fmt(r.p25)}–${fmt(r.p75)}`}</td><td class="num dc-hide-sm">${fmt(r.winners)}</td><td>${bar}</td></tr>`;
     }).join('')}
     </tbody></table></div>
@@ -9043,26 +9068,27 @@ function renderDeckCheck(d) {
   </div>`;
 
   // Your list
-  h += `<div><div class="section-title">Your list (${d.features.size} cards)</div><div class="dc-scroll"><table class="dc-table">
-    <thead><tr><th>Qty</th><th>Card</th><th>Cost</th><th class="dc-hide-sm">Type</th><th>Played in</th><th>WR with vs without</th><th></th></tr></thead><tbody>
-    ${d.deck.map(c => `<tr><td class="num">${c.qty}</td><td style="color:var(--text)">${_dcEsc(c.name)}</td><td class="num">${c.cost ?? '–'}</td><td class="dc-hide-sm">${_dcEsc(c.type || '')}</td>
+  const flagTags = c => c.flags.map(f => `<span class="dc-tag ${f === 'underperforms' ? 'bad' : ''}">${_dcEsc(f)}</span>`).join('');
+  h += `<div class="dc-sec" id="dc-sec-list"><div class="section-title">Main deck (${d.features.size} cards)</div><div class="dc-scroll"><table class="dc-table">
+    <thead><tr><th>Qty</th><th>Card</th><th>Cost</th><th class="dc-hide-sm">Type</th><th title="Share of archetype lists that run this card">Played</th><th title="Win rate of archetype decks running it minus those without it">WR ±</th><th class="dc-hide-sm"></th></tr></thead><tbody>
+    ${d.deck.map(c => `<tr><td class="num">${c.qty}</td><td style="color:var(--text)">${_dcEsc(c.name)}${c.flags.length ? `<div class="dc-flags dc-flags-sm">${flagTags(c)}</div>` : ''}</td><td class="num">${c.cost ?? '–'}</td><td class="dc-hide-sm">${_dcEsc(c.type || '')}</td>
       <td class="num">${s.n_decks ? pct(c.play_rate) : '—'}</td><td>${c.lift == null ? '<span class="dc-val dc-dim">—</span>' : lift(c.lift, c.low_sample)}</td>
-      <td>${c.flags.map(f => `<span class="dc-tag ${f === 'underperforms' ? 'bad' : ''}">${_dcEsc(f)}</span>`).join(' ')}</td></tr>`).join('')}
+      <td class="dc-hide-sm"><div class="dc-flags">${flagTags(c)}</div></td></tr>`).join('')}
     </tbody></table></div>
-    <div class="dc-hint" style="margin-top:8px">"WR with vs without" compares match win rate of decks in this archetype that run the card against those that don't. A "?" means a small sample. It's correlation, not proof: strong players may favor certain cards.</div>
+    <div class="dc-hint" style="margin-top:8px">"WR ±" compares match win rate of decks in this archetype that run the card against those that don't. A "?" means a small sample. It's correlation, not proof: strong players may favor certain cards.</div>
   </div>`;
 
   // Sideboard
   const sb = d.sideboard || {yours: [], common: [], n_lists: 0, size: 0};
   const sbRate = r => sb.n_lists ? pct(r.sb_rate) : '—';
   const sbQty  = r => r.typical_qty ? `${r.typical_qty}x` : '—';
-  h += `<div><div class="section-title">Sideboard${sb.size ? ` (${sb.size} cards)` : ''}</div>
+  h += `<div class="dc-sec" id="dc-sec-sb"><div class="section-title">Sideboard${sb.size ? ` (${sb.size} cards)` : ''}</div>
     <div class="dc-hint" style="margin-bottom:8px">${sb.n_lists
       ? `Compared with the sideboards of ${sb.n_lists} lists (${levelTxt}).`
       : 'No archetype sideboards to compare with.'}</div>
     <div class="dc-cols">
       <div><div class="dc-sub-title">Yours</div>${sb.yours.length ? `<div class="dc-scroll"><table class="dc-table">
-        <thead><tr><th>Qty</th><th>Card</th><th>Cost</th><th>Sideboarded by</th><th>Usually</th></tr></thead><tbody>
+        <thead><tr><th>Qty</th><th>Card</th><th>Cost</th><th title="Share of archetype sideboards that include this card">Sided by</th><th title="Most common number of copies">Usually</th></tr></thead><tbody>
         ${sb.yours.map(r => `<tr><td class="num">${r.qty}</td><td style="color:var(--text)">${_dcEsc(r.name)}${r.in_your_main ? ' <span class="dc-tag">also main</span>' : ''}</td>
           <td class="num">${r.cost ?? '–'}</td><td class="num">${sbRate(r)}</td><td class="num">${sbQty(r)}</td></tr>`).join('')}
         </tbody></table></div>` : '<div class="dc-hint" style="padding:8px 0">No sideboard in the pasted list. Include a "Sideboard" section, or paste a deck link or JSON that has one.</div>'}</div>
