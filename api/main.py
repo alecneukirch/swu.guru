@@ -2331,7 +2331,8 @@ def meta_call(
     min_players:   int            = Query(0, description="Only events with more than this many players"),
     prior_matches: float          = Query(10.0, ge=0, le=100, description="Shrinkage: pseudo-matches at 50%% added to every matchup"),
     field:         str            = Query("weekend", pattern="^(weekend|decay)$",
-                                          description="Field / meta share source: 'weekend' = last completed weekend of events (unweighted); 'decay' = decay-weighted over the whole scope"),
+                                          description="Field / meta share source: 'weekend' = recent completed weekends, each half the weight of the one after it; 'decay' = decay-weighted over the whole scope"),
+    weekends:      int            = Query(2, ge=1, le=8, description="field=weekend: how many weekends (most recent = 100%, then 50%, 25%, …)"),
 ):
     """
     Ranks leader + base-group combos by field EV: expected win rate against the
@@ -2343,10 +2344,11 @@ def meta_call(
     50%. So EV always covers the whole field, and a deck can't top the list on a
     handful of lucky results. coverage = share of the field actually played.
     Win rates are always decay-weighted over the scope. The field (which decks
-    are ranked and each one's meta share) comes from the last completed weekend
-    of events by default (field='weekend'), or the decayed scope (field='decay').
+    are ranked and each one's meta share) comes from the last `weekends`
+    completed weekends with events by default (field='weekend'): the latest
+    counts 100%, the one before 50%, then 25%… Or the decayed scope (field='decay').
     """
-    _ck = (meta_id, min_decks, min_matches, min_opponents, qualify_top_n, top_n, format, days, decay, min_players, prior_matches, field)
+    _ck = (meta_id, min_decks, min_matches, min_opponents, qualify_top_n, top_n, format, days, decay, min_players, prior_matches, field, weekends)
     _ce = _meta_call_cache.get(_ck)
     if _ce and _time.time() < _ce["ts"] + _LEADERS_TTL:
         return _ce["data"]
@@ -2355,24 +2357,35 @@ def meta_call(
     t  = _tnames(format)
     sc = stat_scope(meta_id, days, decay=decay, min_players=min_players)   # win rates
 
-    # Field: who you'd face and how often. Default = the last completed weekend
-    # (Fri–Sun ending before today) that has events in scope, unweighted.
+    # Field: who you'd face and how often. Default = the last `weekends` completed
+    # weekends (Fri–Sun, ending before today) that have events in scope; each
+    # weekend weighs half as much as the one after it (100%, 50%, 25%…).
     field_window = None
     fsc = sc
     if field == "weekend":
         today = _dt.date.today()
-        last_sunday = today - _dt.timedelta(days=(today.weekday() + 1) % 7 or 7)
+        before = today - _dt.timedelta(days=(today.weekday() + 1) % 7 or 7)   # last Sunday before today
         flat = stat_scope(meta_id, days, decay=False, min_players=min_players)
-        row = db.fetchone(f"SELECT MAX(e.date) AS d FROM {t['events']} e WHERE e.date <= %s {flat.sql}",
-                          [last_sunday] + flat.params)
-        if row and row.get("d"):
+        wkends = []
+        for i in range(weekends):
+            row = db.fetchone(f"SELECT MAX(e.date) AS d FROM {t['events']} e WHERE e.date <= %s {flat.sql}",
+                              [before] + flat.params)
+            if not row or not row.get("d"):
+                break
             end = row["d"]
             start = end - _dt.timedelta(days=(end.weekday() - 4) % 7)   # Friday on/before
-            fsc = StatScope(flat.sql + " AND e.date BETWEEN %s AND %s", flat.params + [start, end], flat.w)
-            ev = db.fetchone(f"SELECT COUNT(*)::INT AS n, COALESCE(SUM(e.player_count),0)::INT AS players "
-                             f"FROM {t['events']} e WHERE 1=1 {fsc.sql}", fsc.params)
-            field_window = {"start": start.isoformat(), "end": end.isoformat(),
-                            "events": ev["n"], "players": ev["players"]}
+            wkends.append((start, end, 0.5 ** i))
+            before = start - _dt.timedelta(days=1)
+        if wkends:
+            ranges = " OR ".join(["e.date BETWEEN %s AND %s"] * len(wkends))
+            rparams = [d for a, b, _ in wkends for d in (a, b)]
+            w_sql = "CASE " + " ".join(f"WHEN e.date >= DATE '{a.isoformat()}' THEN {wt}::FLOAT" for a, b, wt in wkends) + " ELSE 0::FLOAT END"
+            fsc = StatScope(flat.sql + f" AND ({ranges})", flat.params + rparams, w_sql)
+            field_window = []
+            for a, b, wt in wkends:
+                ev = db.fetchone(f"SELECT COUNT(*)::INT AS n FROM {t['events']} e WHERE e.date BETWEEN %s AND %s {flat.sql}",
+                                 [a, b] + flat.params)
+                field_window.append({"start": a.isoformat(), "end": b.isoformat(), "weight": wt, "events": ev["n"]})
 
     combos = _combo_groups(t, fsc, min_decks, top_n)
     total_w = sum(c["w_decks"] for c in combos)
