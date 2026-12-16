@@ -1458,6 +1458,8 @@ select option { background: var(--surface2); }
 
   .card-grid {
     padding-right: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));   /* two cards across on phones */
+    gap: 8px;
   }
   .card-grid-header {
     flex-wrap: wrap;
