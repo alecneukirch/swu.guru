@@ -3727,7 +3727,7 @@ select.sl-input { cursor: pointer; }
     <div>
       <div class="page-title">META CALL</div>
       <div class="page-sub" id="picks-sub"></div>
-      <div class="page-sub page-explainer"><b>Field EV</b> = expected match win rate against this field: each matchup's win rate, weighted by how often you'd face that deck (events with 33+ players). Thin data is pulled toward 50% — each matchup counts as if it had 10 extra even matches, and decks never faced count as 50% — so a few lucky results can't top the list.</div>
+      <div class="page-sub page-explainer"><b>Field EV</b> = expected match win rate against this field: each matchup's win rate (all events this meta, recent results weighted more), weighted by how often you'd face that deck — <b>meta share comes from last weekend's events</b> (33+ players). Thin data is pulled toward 50% — each matchup counts as if it had 10 extra even matches, and decks never faced count as 50% — so a few lucky results can't top the list.</div>
     </div>
   </div>
   <div id="picks-wrap" style="padding:0 24px 32px">
@@ -9066,8 +9066,11 @@ async function loadPicks() {
     const d = await api(url);
     _picksData = d.decks || [];
     const total = d.total_decks || 0;
-    document.getElementById('picks-sub').textContent =
-      `${_picksData.length} most-played decks · ${total.toLocaleString()} decklists`;
+    const fw = d.field_window;
+    const fmtD = iso => new Date(iso + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    document.getElementById('picks-sub').textContent = fw
+      ? `Field: last weekend (${fmtD(fw.start)}–${fmtD(fw.end)}) · ${fw.events} events · ${total.toLocaleString()} decklists · top ${_picksData.length} decks ranked`
+      : `${_picksData.length} most-played decks · ${total.toLocaleString()} decklists`;
     renderPicks();
   } catch(e) {
     wrap.innerHTML = `<div class="empty-state" style="padding:24px">// ${e.message}</div>`;

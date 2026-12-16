@@ -2330,6 +2330,8 @@ def meta_call(
     decay:         bool           = Query(True),
     min_players:   int            = Query(0, description="Only events with more than this many players"),
     prior_matches: float          = Query(10.0, ge=0, le=100, description="Shrinkage: pseudo-matches at 50%% added to every matchup"),
+    field:         str            = Query("weekend", pattern="^(weekend|decay)$",
+                                          description="Field / meta share source: 'weekend' = last completed weekend of events (unweighted); 'decay' = decay-weighted over the whole scope"),
 ):
     """
     Ranks leader + base-group combos by field EV: expected win rate against the
@@ -2340,21 +2342,43 @@ def meta_call(
     k = prior_matches (decay-weighted counts), and opponents never faced count as
     50%. So EV always covers the whole field, and a deck can't top the list on a
     handful of lucky results. coverage = share of the field actually played.
-    Counts raw; shares and win rates decay-weighted.
+    Win rates are always decay-weighted over the scope. The field (which decks
+    are ranked and each one's meta share) comes from the last completed weekend
+    of events by default (field='weekend'), or the decayed scope (field='decay').
     """
-    _ck = (meta_id, min_decks, min_matches, min_opponents, qualify_top_n, top_n, format, days, decay, min_players, prior_matches)
+    _ck = (meta_id, min_decks, min_matches, min_opponents, qualify_top_n, top_n, format, days, decay, min_players, prior_matches, field)
     _ce = _meta_call_cache.get(_ck)
     if _ce and _time.time() < _ce["ts"] + _LEADERS_TTL:
         return _ce["data"]
 
+    import datetime as _dt
     t  = _tnames(format)
-    sc = stat_scope(meta_id, days, decay=decay, min_players=min_players)
+    sc = stat_scope(meta_id, days, decay=decay, min_players=min_players)   # win rates
 
-    combos = _combo_groups(t, sc, min_decks, top_n)
+    # Field: who you'd face and how often. Default = the last completed weekend
+    # (Fri–Sun ending before today) that has events in scope, unweighted.
+    field_window = None
+    fsc = sc
+    if field == "weekend":
+        today = _dt.date.today()
+        last_sunday = today - _dt.timedelta(days=(today.weekday() + 1) % 7 or 7)
+        flat = stat_scope(meta_id, days, decay=False, min_players=min_players)
+        row = db.fetchone(f"SELECT MAX(e.date) AS d FROM {t['events']} e WHERE e.date <= %s {flat.sql}",
+                          [last_sunday] + flat.params)
+        if row and row.get("d"):
+            end = row["d"]
+            start = end - _dt.timedelta(days=(end.weekday() - 4) % 7)   # Friday on/before
+            fsc = StatScope(flat.sql + " AND e.date BETWEEN %s AND %s", flat.params + [start, end], flat.w)
+            ev = db.fetchone(f"SELECT COUNT(*)::INT AS n, COALESCE(SUM(e.player_count),0)::INT AS players "
+                             f"FROM {t['events']} e WHERE 1=1 {fsc.sql}", fsc.params)
+            field_window = {"start": start.isoformat(), "end": end.isoformat(),
+                            "events": ev["n"], "players": ev["players"]}
+
+    combos = _combo_groups(t, fsc, min_decks, top_n)
     total_w = sum(c["w_decks"] for c in combos)
     total_decks = sum(c["decks"] for c in combos)
     if not combos or not total_w:
-        return {"decks": [], "total_decks": 0}
+        return {"decks": [], "total_decks": 0, "field": field, "field_window": field_window}
 
     # Variant labels (e.g. "… Heroic") aren't card names: look up the canonical leader
     all_leader_names = list({_canonical_leader(c["leader"]) for c in combos})
@@ -2457,7 +2481,8 @@ def meta_call(
         })
 
     result.sort(key=lambda x: (-(x["field_ev"] or 0), -x["decks"]))
-    out = {"decks": result, "total_decks": total_decks, "prior_matches": prior_matches}
+    out = {"decks": result, "total_decks": total_decks, "prior_matches": prior_matches,
+           "field": field, "field_window": field_window}
     _meta_call_cache[_ck] = {"ts": _time.time(), "data": out}
     return out
 
