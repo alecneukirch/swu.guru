@@ -2411,68 +2411,82 @@ select option { background: var(--surface2); }
 .modal-stat-label { font-size: 10px; color: var(--text3); text-transform: uppercase; }
 
 /* ── Deck Check ───────────────────────────────────────────── */
-.dc-wrap { padding: 0 24px 32px; display: flex; flex-direction: column; gap: 24px; }
+.dc-wrap { padding: 0 24px 40px; display: flex; flex-direction: column; gap: 28px; }
 .dc-input textarea {
-  width: 100%; box-sizing: border-box; font-family: var(--mono); font-size: 13px;
+  width: 100%; box-sizing: border-box; font-family: var(--mono); font-size: 14px; line-height: 1.5;
   background: var(--surface); color: var(--text); border: 1px solid var(--border2);
-  border-radius: 6px; padding: 10px 12px; resize: vertical; min-height: 120px;
+  border-radius: 6px; padding: 12px 14px; resize: vertical; min-height: 140px;
 }
 .dc-input textarea:focus { outline: none; border-color: var(--accent); }
-.dc-input-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
-.dc-hint { font-size: 12px; color: var(--text3); }
-.dc-hero { display: flex; flex-direction: column; gap: 16px; padding: 16px 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
-.dc-hero-name { font-family: var(--display); font-size: 24px; font-weight: 700; line-height: 1.1; }
-.dc-hero-base { color: var(--text2); font-size: 14px; margin-top: 2px; }
+.dc-input-row { display: flex; align-items: center; gap: 14px; margin-top: 10px; flex-wrap: wrap; }
+.dc-input-row .btn { font-size: 14px; padding: 9px 18px; }
+.dc-hint { font-size: 14px; color: var(--text3); line-height: 1.5; }
+.dc-hero { display: flex; flex-direction: column; gap: 18px; padding: 20px 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.dc-hero-name { font-family: var(--display); font-size: 28px; font-weight: 700; line-height: 1.1; }
+.dc-hero-base { color: var(--text2); font-size: 16px; margin-top: 4px; }
+.dc-hero .lh-stats { gap: 32px; }
 .dc-notes { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.dc-notes li { padding: 10px 14px; background: var(--surface); border-left: 3px solid var(--conv-mid); border-radius: 4px; font-size: 14px; color: var(--text); }
-.dc-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; }
+.dc-notes li { padding: 12px 16px; background: var(--surface); border-left: 3px solid var(--conv-mid); border-radius: 4px; font-size: 15px; line-height: 1.5; color: var(--text); }
+.dc-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 32px; }
 .dc-list { display: flex; flex-direction: column; }
-.dc-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
-.dc-item-name { flex: 1; min-width: 0; color: var(--text); }
-.dc-item-name small { display: block; color: var(--text3); font-size: 12px; }
-.dc-cost { font-family: var(--mono); font-size: 12px; color: var(--text3); width: 22px; text-align: center; flex-shrink: 0; border: 1px solid var(--border2); border-radius: 4px; padding: 1px 0; }
-.dc-val { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+.dc-item { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 16px; }
+.dc-item-name { flex: 1; min-width: 0; color: var(--text); font-weight: 500; }
+.dc-item-name small { display: block; color: var(--text3); font-size: 13px; font-weight: 400; margin-top: 2px; }
+.dc-cost { font-family: var(--mono); font-size: 14px; color: var(--text2); width: 28px; text-align: center; flex-shrink: 0; border: 1px solid var(--border2); border-radius: 4px; padding: 2px 0; }
+.dc-val { font-family: var(--mono); font-size: 15px; font-weight: 600; white-space: nowrap; }
 .dc-pos { color: var(--green); }
 .dc-neg { color: var(--red2); }
 .dc-dim { opacity: 0.55; }
-.dc-tag { font-size: 11px; padding: 1px 6px; border-radius: 3px; border: 1px solid var(--border2); color: var(--text2); white-space: nowrap; }
+.dc-tag { font-size: 12px; padding: 2px 7px; border-radius: 3px; border: 1px solid var(--border2); color: var(--text2); white-space: nowrap; }
 .dc-tag.warn { border-color: var(--conv-mid); color: var(--conv-mid); }
 .dc-tag.bad { border-color: var(--red2); color: var(--red2); }
-.dc-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.dc-table th { padding: 6px 10px; text-align: left; font-family: var(--display); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text3); border-bottom: 2px solid var(--border2); white-space: nowrap; }
-.dc-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); color: var(--text2); vertical-align: middle; }
-.dc-table td.num { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
-.dc-range { position: relative; height: 8px; background: var(--surface2); border-radius: 4px; min-width: 120px; }
-.dc-range-band { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 4px; }
-.dc-range-win { position: absolute; top: -3px; width: 2px; height: 14px; background: var(--green); }
-.dc-range-you { position: absolute; top: -4px; width: 10px; height: 16px; margin-left: -5px; border-radius: 3px; background: var(--text); }
+.dc-table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.dc-table th { padding: 8px 12px; text-align: left; font-family: var(--display); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text3); border-bottom: 2px solid var(--border2); white-space: nowrap; }
+.dc-table td { padding: 9px 12px; border-bottom: 1px solid var(--border); color: var(--text2); vertical-align: middle; }
+.dc-table td.num { font-family: var(--mono); font-size: 15px; white-space: nowrap; }
+.dc-table tbody tr:hover td { background: var(--surface); }
+.dc-range { position: relative; height: 10px; background: var(--surface2); border-radius: 5px; min-width: 140px; }
+.dc-range-band { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 5px; }
+.dc-range-win { position: absolute; top: -3px; width: 2px; height: 16px; background: var(--green); }
+.dc-range-you { position: absolute; top: -4px; width: 10px; height: 18px; margin-left: -5px; border-radius: 3px; background: var(--text); }
 .dc-range-you.low, .dc-range-you.high { background: var(--conv-mid); }
-.dc-legend { display: flex; gap: 16px; font-size: 12px; color: var(--text3); margin-top: 8px; flex-wrap: wrap; align-items: center; }
-.dc-legend i { display: inline-block; vertical-align: middle; margin-right: 4px; }
-.dc-matters { display: block; color: var(--accent); font-size: 11px; margin-top: 1px; }
+.dc-legend { display: flex; gap: 18px; font-size: 14px; color: var(--text3); margin-top: 10px; flex-wrap: wrap; align-items: center; }
+.dc-legend i { display: inline-block; vertical-align: middle; margin-right: 6px; }
+.dc-matters { display: block; color: var(--accent); font-size: 13px; margin-top: 2px; }
 .dc-scroll { overflow-x: auto; }
-#dc-out { display: flex; flex-direction: column; gap: 32px; }
+#dc-out { display: flex; flex-direction: column; gap: 40px; }
 #dc-out:empty { display: none; }
 .dc-sec { scroll-margin-top: 70px; }
-.dc-sec > .section-title { margin-bottom: 10px; }
-.dc-jump { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -16px; }
-.dc-jump a { font-family: var(--mono); font-size: 12px; color: var(--text2); text-decoration: none; padding: 5px 10px; border: 1px solid var(--border2); border-radius: 14px; cursor: pointer; }
+.dc-sec > .section-title, .dc-cols .section-title { font-size: 16px; margin-bottom: 12px; }
+.dc-sub-title { font-family: var(--mono); font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text2); margin: 4px 0 4px; }
+.dc-sub-title + .dc-hint, .dc-sub-title + .dc-list { margin-top: 0; }
+.dc-group + .dc-group { margin-top: 22px; }
+.dc-jump { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -12px; }
+.dc-jump a { font-family: var(--mono); font-size: 14px; color: var(--text2); text-decoration: none; padding: 7px 14px; border: 1px solid var(--border2); border-radius: 18px; cursor: pointer; }
 .dc-jump a:hover { color: var(--text); border-color: var(--accent); }
 .dc-jump a b { color: var(--text); font-weight: 600; }
-.dc-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+.dc-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
 .dc-flags-sm { display: none; }
 .dc-flags { display: flex; flex-wrap: wrap; gap: 4px; }
 @media (max-width: 700px) {
-  .dc-wrap { padding: 0 12px 24px; }
+  .dc-wrap { padding: 0 12px 28px; gap: 24px; }
+  .dc-hero { padding: 16px; }
+  .dc-hero-name { font-size: 24px; }
   .dc-range { min-width: 80px; }
   .dc-hide-sm { display: none; }
-  .dc-hero .lh-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 10px; }
-  .dc-hero .lh-stat-label { font-size: 11px; }
-  .dc-flags-sm { display: flex; margin-top: 3px; }
+  .dc-hero .lh-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 10px; }
+  .dc-hero .lh-stat-val { font-size: 20px; }
+  .dc-hero .lh-stat-label { font-size: 12px; }
+  .dc-flags-sm { display: flex; margin-top: 4px; }
   .dc-grid2 { grid-template-columns: 1fr; }
-  .dc-table td, .dc-table th { padding: 6px 6px; }
-  .dc-jump { margin-top: -20px; }
-  #dc-out { gap: 28px; }
+  .dc-cols { grid-template-columns: 1fr; gap: 28px; }
+  .dc-item { font-size: 15px; }
+  .dc-table { font-size: 14px; }
+  .dc-table td.num { font-size: 14px; }
+  .dc-table td, .dc-table th { padding: 8px 6px; }
+  .dc-jump { margin-top: -14px; }
+  .dc-jump a { font-size: 13px; padding: 6px 12px; }
+  #dc-out { gap: 32px; }
 }
 
 /* ── Modal — conversion by legend ────────────────────────── */
@@ -2737,7 +2751,6 @@ select option { background: var(--surface2); }
   .sf-l2 td:first-child { padding-left: 30px; }
   .sf-hide-sm, .sf-bar { display: none; }
 }
-.dc-sub-title { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text3); margin-bottom: 6px; }
 .matrix-note { font-size: 12px; color: var(--text3); margin: -6px 0 14px; line-height: 1.5; }
 .matrix-cell.no-data:hover { filter: none; }
 .matrix-cell.baseline  { background: rgba(179,157,219,0.08); border-color: rgba(179,157,219,0.2); }
@@ -9019,10 +9032,16 @@ function renderDeckCheck(d) {
   if ((d.unrecognized || []).length) notes.push(`Couldn't recognize: ${d.unrecognized.join(', ')}`);
   if (notes.length) h += `<ul class="dc-notes">${notes.map(n => `<li>${_dcEsc(n)}</li>`).join('')}</ul>`;
 
+  // Sideboard suggestions (derived from the archetype's sideboards)
+  const sb = d.sideboard || {yours: [], common: [], n_lists: 0, size: 0};
+  const sbQty  = r => r.typical_qty ? `${r.typical_qty}x` : '—';
+  const sbOk   = sb.n_lists >= 5;
+  const sbAdds = sbOk ? sb.common.filter(r => r.sb_rate >= 0.25 && !r.in_your_main).slice(0, 6) : [];
+  const sbCuts = sb.n_lists >= 10 ? sb.yours.filter(r => r.sb_rate < 0.05) : [];
+
   // Jump bar
-  const sbInfo = d.sideboard || {};
-  const jump = [['dc-sec-sugg', 'Suggestions', `${d.adds.length} add · ${d.cuts.length} cut`], ['dc-sec-struct', 'Structure', ''],
-                ['dc-sec-list', 'Main deck', d.features.size], ['dc-sec-sb', 'Sideboard', sbInfo.size || 0]];
+  const jump = [['dc-sec-sugg', 'Suggestions', `${d.adds.length + sbAdds.length} add · ${d.cuts.length + sbCuts.length} cut`], ['dc-sec-struct', 'Structure', ''],
+                ['dc-sec-list', 'Main deck', d.features.size], ['dc-sec-sb', 'Sideboard', sb.size || 0]];
   h += `<nav class="dc-jump" aria-label="Jump to section">${jump.map(([id, l, n]) =>
     `<a onclick="document.getElementById('${id}').scrollIntoView({behavior:'smooth'})">${l}${n !== '' ? ` <b>${n}</b>` : ''}</a>`).join('')}</nav>`;
 
@@ -9033,12 +9052,22 @@ function renderDeckCheck(d) {
   const cutItem = c => `<div class="dc-item">${cost((d.deck.find(x => x.name === c.name) || {}).cost)}
       <div class="dc-item-name">${_dcEsc(c.name)}<small>You run ${c.qty}x · ${pct(c.play_rate)} of lists run it</small></div>
       ${lift(c.lift, c.low_sample)}</div>`;
+  const sbAddItem = r => `<div class="dc-item">${cost(r.cost)}<div class="dc-item-name">${_dcEsc(r.name)}<small>${pct(r.sb_rate)} of sideboards · usually ${sbQty(r)}</small></div></div>`;
+  const sbCutItem = r => `<div class="dc-item">${cost(r.cost)}<div class="dc-item-name">${_dcEsc(r.name)}<small>You side ${r.qty}x · ${pct(r.sb_rate)} of sideboards${r.main_rate >= 0.15 ? ` · ${pct(r.main_rate)} play it main` : ''}</small></div></div>`;
+  const empty = t => `<div class="dc-hint" style="padding:8px 0">${t}</div>`;
   const unusual = d.deck.filter(c => c.flags.includes('unusual'));
-  const cutsHtml = d.cuts.map(cutItem).join('');
+  const sbNote = !sb.size ? 'No sideboard in your list.' : !sbOk ? 'Too few archetype sideboards to compare.' : '';
   h += `<div class="dc-cols dc-sec" id="dc-sec-sugg">
-    <div><div class="section-title">Consider adding</div><div class="dc-list">${d.adds.map(addItem).join('') || '<div class="dc-hint" style="padding:8px 0">Nothing stands out — your core matches the archetype.</div>'}</div></div>
-    <div><div class="section-title">Consider cutting</div><div class="dc-list">${cutsHtml || '<div class="dc-hint" style="padding:8px 0">No cards with a clear negative signal.</div>'}</div>
-      ${unusual.length ? `<div class="dc-hint" style="margin-top:10px">Rarely played here (fine if it's a deliberate tech choice): ${unusual.map(c => _dcEsc(c.name)).join(', ')}</div>` : ''}</div>
+    <div><div class="section-title">Consider adding</div>
+      <div class="dc-group"><div class="dc-sub-title">Main deck</div><div class="dc-list">${d.adds.map(addItem).join('') || empty('Nothing stands out — your core matches the archetype.')}</div></div>
+      <div class="dc-group"><div class="dc-sub-title">Sideboard</div><div class="dc-list">${sbAdds.map(sbAddItem).join('') || empty(sbOk ? 'Your sideboard already covers what this archetype usually sides.' : 'Too few archetype sideboards to compare.')}</div></div>
+    </div>
+    <div><div class="section-title">Consider cutting</div>
+      <div class="dc-group"><div class="dc-sub-title">Main deck</div><div class="dc-list">${d.cuts.map(cutItem).join('') || empty('No cards with a clear negative signal.')}</div>
+        ${unusual.length ? `<div class="dc-hint" style="margin-top:10px">Rarely played here (fine if it's a deliberate tech choice): ${unusual.map(c => _dcEsc(c.name)).join(', ')}</div>` : ''}</div>
+      <div class="dc-group"><div class="dc-sub-title">Sideboard</div><div class="dc-list">${sbCuts.map(sbCutItem).join('') || empty(sbNote || 'Every card in your sideboard is sided by other lists too.')}</div>
+        ${sbCuts.length ? '<div class="dc-hint" style="margin-top:10px">Sided by fewer than 5% of lists — keep if it answers a matchup you expect.</div>' : ''}</div>
+    </div>
   </div>`;
 
   if ((d.global_adds || []).length) {
@@ -9081,9 +9110,7 @@ function renderDeckCheck(d) {
   </div>`;
 
   // Sideboard
-  const sb = d.sideboard || {yours: [], common: [], n_lists: 0, size: 0};
   const sbRate = r => sb.n_lists ? pct(r.sb_rate) : '—';
-  const sbQty  = r => r.typical_qty ? `${r.typical_qty}x` : '—';
   h += `<div class="dc-sec" id="dc-sec-sb"><div class="section-title">Sideboard${sb.size ? ` (${sb.size} cards)` : ''}</div>
     <div class="dc-hint" style="margin-bottom:8px">${sb.n_lists
       ? `Compared with the sideboards of ${sb.n_lists} lists (${levelTxt}).`
