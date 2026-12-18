@@ -1363,6 +1363,9 @@ select option { background: var(--surface2); }
 .card-grid-header .gh-col.active { color: var(--highlight); border-color: color-mix(in srgb, var(--highlight) 40%, transparent); background: color-mix(in srgb, var(--highlight) 6%, transparent); }
 /* Desktop: row wrappers are invisible to flex layout */
 .cgh-row { display: contents; }
+.lp-min-wrap { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 12px; color: var(--text3); cursor: default; }
+.lp-min-wrap input { width: 58px; padding: 3px 6px; font-size: 12px; }
+.lp-min-hidden { color: var(--text3); font-size: 11px; white-space: nowrap; }
 
 .card-deck-layout {
   display: grid;
@@ -1431,7 +1434,10 @@ select option { background: var(--surface2); }
   /* Row 1: sort select grows, min input fixed */
   .cgh-row:nth-child(1) #card-sort-select { flex: 1; }
   /* Row 2: filter grows, sideboard btn fixed */
-  .cgh-row:nth-child(2) #lp-filter { flex: 1; width: auto; }
+  .cgh-row:nth-child(2) { flex-wrap: wrap; row-gap: 8px; }
+  .cgh-row:nth-child(2) #lp-filter { flex: 1 1 100%; width: auto; }
+  .cgh-row:nth-child(2) .lp-min-wrap { flex: 1; white-space: nowrap; }
+  .cgh-row:nth-child(2) .sb-jump-btn { margin-left: auto; }
   /* Row 3: both buttons share the row equally */
   .cgh-row:nth-child(3) .btn { flex: 1; justify-content: center; }
   /* Row 4: cost filters centered, full width */
@@ -3512,6 +3518,12 @@ select.sl-input { cursor: pointer; }
         <div class="cgh-row">
           <div class="sep cgh-sep" style="margin:0 4px"></div>
           <input type="text" id="lp-filter" placeholder="Filter…" oninput="filterCards()" style="width:110px;padding:3px 8px;font-size:12px">
+          <label class="lp-min-wrap" title="Hide cards played in fewer decks than this. Default: 5% of this leader's decklists, rounded up.">
+            <span>Min decks</span>
+            <input type="number" id="lp-min-decks" min="1" max="999" inputmode="numeric" aria-label="Minimum decks playing the card"
+              oninput="_lpMinUser = this.value === '' ? null : Math.max(1, parseInt(this.value) || 1); filterCards()">
+            <span class="lp-min-hidden" id="lp-min-hidden"></span>
+          </label>
           <button class="btn sb-jump-btn" onclick="document.getElementById('leader-sb-panel').scrollIntoView({behavior:'smooth',block:'start'})">↓ Sideboard</button>
         </div>
         <!-- Row 3: spice -->
@@ -4620,6 +4632,7 @@ function goHome() {
 }
 function openLeader(name, base = null, baseAspect = null, baseGroup = null) {
   pendingMatchupOpponent = null;
+  _lpMinUser = null;
   _eloFilterBucket = null;
   currentLeader = name;
   currentLeaderBase = base || null;
@@ -5332,9 +5345,27 @@ function toggleSpice() {
 }
 
 
+// Min-decks filter: defaults to 5% of the leader's decklists (rounded up)
+// until the user types a value; reset when another leader is opened.
+let _lpMinUser = null;
+function lpMinDecks() {
+  const total = leaderData[0]?.leader_total_decks || 0;
+  const auto  = Math.max(1, Math.ceil(total * 0.05));
+  const el = document.getElementById('lp-min-decks');
+  if (el) {
+    el.placeholder = auto;
+    if (_lpMinUser == null) el.value = auto;
+  }
+  return _lpMinUser ?? auto;
+}
+
 function filterCards() {
   const q = document.getElementById('lp-filter').value.toLowerCase();
-  let rows = leaderData;
+  const minDecks = lpMinDecks();
+  let rows = leaderData.filter(r => (r.deck_count || 0) >= minDecks);
+  const hidden = leaderData.length - rows.length;
+  const hEl = document.getElementById('lp-min-hidden');
+  if (hEl) hEl.textContent = hidden ? `${hidden} hidden` : '';
   if (q) rows = rows.filter(r => r.card_name.toLowerCase().includes(q));
   if (spiceFilter) rows = rows.filter(isSpicy);
   renderCardTable(rows);
@@ -5419,7 +5450,7 @@ function renderCardTable(rows) {
 
   if (!sorted.length) {
     const baseMsg = currentLeaderBase
-      ? `// no cards — not enough decklists for <strong>${(currentLeaderBaseGroup || '') || currentLeaderBase}</strong>. Try lowering Min Decks.`
+      ? `// no cards — not enough decklists for <strong>${currentLeaderBaseGroup || currentLeaderBase}</strong>. Try lowering Min Decks.`
       : '// no cards';
     container.innerHTML = `<div class="empty-state" style="padding:24px;grid-column:1/-1">${baseMsg}</div>`;
     sbPanel.innerHTML = '<div class="sb-panel-title">Sideboard</div>';
