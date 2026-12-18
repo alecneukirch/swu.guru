@@ -182,6 +182,19 @@ def _canonical_leader(ldr: str) -> str:
             return ldr[:-(len(v) + 1)]
     return ldr
 
+
+# Bases that change how a deck is built (splash an off-aspect, Force) stay their
+# own group even for variant leaders; every other base of a variant merges into
+# one 'All bases' row (the variant suffix already says how the deck is built).
+_VARIANT_OWN_GROUP = ('__splash', '__force')
+_VARIANT_OWN_GROUP_SQL = "'__(splash|force)$'"
+
+def _variant_group(leader: str, key, label):
+    """(key, label) for a leader + base group, merging variant-leader groups."""
+    if _canonical_leader(leader) != leader and not (key or '').endswith(_VARIANT_OWN_GROUP):
+        return '*', 'All bases'
+    return key, label
+
 # ── World-aware base group helpers ─────────────────────────────────────────────
 # A world-specific group_key (e.g. 'vigilance__naboo') is only used when the
 # standing's world column matches the world in the key; otherwise the deck falls
@@ -678,8 +691,7 @@ def leaders_by_base(
         aspect    = r['base_aspect'] or 'none'
         # Variant leaders (Lando Heroic/Vigilance) already encode their build:
         # don't split them by base trait group — one row per variant.
-        if _canonical_leader(r['leader']) != r['leader']:
-            grp_key, grp_lbl = '*', 'All bases'
+        grp_key, grp_lbl = _variant_group(r['leader'], grp_key, grp_lbl)
 
         combo_key = f"{r['leader']}|||{grp_key}"
         if combo_key not in groups:
@@ -1208,7 +1220,8 @@ def card_copy_matrix(
     w  = sc.w
     # Variant leaders (Lando Heroic/Vigilance) already encode their aspect build,
     # so don't split them further by base trait group: one panel per variant.
-    _var = "s.leader ~ ' (Vigilance|Heroic)$'"
+    _var = (f"s.leader ~ ' (Vigilance|Heroic)$' "
+            f"AND COALESCE({_bk('s.world', 's.base')}, '') !~ {_VARIANT_OWN_GROUP_SQL}")
     _gk  = f"CASE WHEN {_var} THEN '*' ELSE {_bk('s.world', 's.base')} END"
     _gl  = f"CASE WHEN {_var} THEN 'All bases' ELSE {_bg('s.world', 's.base')} END"
     # Top-cut predicate (inlined: top_pct is a validated float)
@@ -1775,9 +1788,9 @@ def leader_matchups(
         grp_key = r['base_key']   or r['opponent_base'] or ''
         grp_lbl = r['base_group'] or r['opponent_base'] or ''
         own_key = r['own_key'] or ''
-        # Variant leaders (Lando Heroic/Vigilance) aren't split by base group (as in the grid)
-        if _canonical_leader(r['opponent']) != r['opponent']:
-            grp_key, grp_lbl, own_key = '*', 'All bases', '*'
+        # Variant leaders (Lando Heroic/Vigilance) merge base groups as in the grid
+        grp_key, grp_lbl = _variant_group(r['opponent'], grp_key, grp_lbl)
+        own_key = _variant_group(leader, own_key, None)[0]
         # Same leader + same base group is a true mirror: always 50%, so skip it
         # (as the matrix does). Mirrors on a different base group stay.
         if r['opponent'] == leader and own_key == grp_key:
@@ -2227,8 +2240,7 @@ def _combo_groups(t: dict, sc: StatScope, min_decks: int, limit: int) -> list[di
     groups: dict = {}
     for r in rows:
         key, lbl = r["base_key"] or r["base"], r["base_group"] or r["base"]
-        if _canonical_leader(r["leader"]) != r["leader"]:
-            key, lbl = "*", "All bases"
+        key, lbl = _variant_group(r["leader"], key, lbl)
         combo = f"{r['leader']}|||{key}"
         g = groups.setdefault(combo, {"leader": r["leader"], "base_group": lbl, "base_key": key,
                                       "base_aspect": r["base_aspect"] or "none",
@@ -2267,9 +2279,7 @@ def _combo_matches(t: dict, sc: StatScope, leaders: list[str],
     """, leaders + leaders + sc.params)
 
     def key(leader, bk, base):
-        if _canonical_leader(leader) != leader:
-            return f"{leader}|||*"
-        return f"{leader}|||{bk or base}"
+        return f"{leader}|||{_variant_group(leader, bk or base, None)[0]}"
     for m in rows:
         m["p1_key"] = key(m["p1_leader"], m["p1_bk"], m["p1_base"])
         m["p2_key"] = key(m["p2_leader"], m["p2_bk"], m["p2_base"])
