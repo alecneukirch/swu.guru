@@ -4401,6 +4401,12 @@ function tierGrade(v) {
 // rogue split (<0.6% meta share and <=1 event win), conversion re-based on the
 // main field's decay-weighted top-8 rate, percentile thresholds from main rows.
 // Always computed from the full dataset, so search doesn't change grades.
+// Variant leaders (Lando Heroic/Vigilance) are one row across bases ('All bases');
+// show the base aspect most of their decks play instead.
+function baseGroupLabel(r) {
+  const g = r.base_group || '—';
+  return g === 'All bases' && r.aspect && r.aspect !== 'none' ? r.aspect : g;
+}
 let _homeTiers    = null;   // { key, thr, baseline, byCombo: Map(leader|||base_group -> entry) }
 let _homeTiersReq = null;
 
@@ -4857,7 +4863,7 @@ function mkCard(r, i, conv, maxD, pfx = 'limg', eventMode = false, maxSkillDelta
     <div class="lc-top">
       <div class="lc-rank" id="${pfx}-rank-${i}"></div>
       <div class="lc-name">${shortName(r.leader)}</div>
-      <div class="lc-base">${r.base_group || '—'}</div>
+      <div class="lc-base">${baseGroupLabel(r)}</div>
     </div>
     <div class="lc-bottom">
       <div class="lc-stamps"><div class="lc-conversion ${cc}" data-tooltip="${convTooltip(conv)}">${convArrow(conv)} ${cv}</div>${diffHtml}</div>

@@ -681,6 +681,8 @@ def leaders_by_base(
         groups[combo_key]['total_decks']  += r['total_decks']
         groups[combo_key]['top8_count']   += r['top8_count']
         groups[combo_key]['wins']         += r['wins']
+        _ac = groups[combo_key].setdefault('_aspect_n', {})
+        _ac[aspect] = _ac.get(aspect, 0) + r['total_decks']
         groups[combo_key]['_w_decks']     += r['w_decks']
         groups[combo_key]['_w_top8']      += r['w_top8']
         mw = mw_by_lb.get((r['leader'], r['base']), {})
@@ -712,6 +714,10 @@ def leaders_by_base(
 
     result = []
     for g in groups.values():
+        # Variant rows span several bases: report the aspect most of their decks play.
+        _ac = g.pop('_aspect_n', {})
+        if g['base_key'] == '*' and _ac:
+            g['aspect'] = max(_ac, key=_ac.get)
         t8_rate = g['_w_top8'] / g['_w_decks'] if g['_w_decks'] else 0
         conversion = round(t8_rate / meta_t8_rate, 3) if meta_t8_rate else None
         avg_hri    = round(g['_hri_sum']    / g['_hri_count'])    if g['_hri_count']    else None
