@@ -331,6 +331,30 @@ def health():
     return {"status": "ok"}
 
 
+_VARIANT_ASPECT_CACHE: dict = {}
+
+@app.get("/api/variant-aspects")
+def variant_aspects(format: str = Query("standard")):
+    """{variant leader: base aspect most of its decks play}. Variant leaders
+    (Lando Heroic/Vigilance) are one 'All bases' combo everywhere; the frontend
+    shows this aspect as their label instead."""
+    ce = _VARIANT_ASPECT_CACHE.get(format)
+    if ce and _time.time() < ce["ts"] + 3600:
+        return ce["data"]
+    t = _tnames(format)
+    rows = db.fetchall(f"""
+        SELECT DISTINCT ON (s.leader) s.leader, br.aspect
+        FROM {t['standings']} s
+        JOIN base_reference br ON br.name = s.base
+        WHERE s.leader ~ ', .* (Vigilance|Heroic)$' AND br.aspect IS NOT NULL
+        GROUP BY s.leader, br.aspect
+        ORDER BY s.leader, COUNT(*) DESC
+    """)
+    data = {r["leader"]: r["aspect"] for r in rows}
+    _VARIANT_ASPECT_CACHE[format] = {"ts": _time.time(), "data": data}
+    return data
+
+
 # =============================================================================
 #  SUMMARY
 # =============================================================================

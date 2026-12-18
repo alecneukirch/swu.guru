@@ -4403,9 +4403,16 @@ function tierGrade(v) {
 // Always computed from the full dataset, so search doesn't change grades.
 // Variant leaders (Lando Heroic/Vigilance) are one row across bases ('All bases');
 // show the base aspect most of their decks play instead.
+let _variantAspect = {};
+async function loadVariantAspects() {
+  try { _variantAspect = await api('/api/variant-aspects?format=' + currentFormat) || {}; } catch (e) {}
+}
+function bgLabel(leader, label) {
+  return label === 'All bases' && _variantAspect[leader] ? _variantAspect[leader] : (label || '');
+}
 function baseGroupLabel(r) {
-  const g = r.base_group || '—';
-  return g === 'All bases' && r.aspect && r.aspect !== 'none' ? r.aspect : g;
+  if (r.base_group === 'All bases' && !_variantAspect[r.leader] && r.aspect && r.aspect !== 'none') return r.aspect;
+  return bgLabel(r.leader, r.base_group) || '—';
 }
 let _homeTiers    = null;   // { key, thr, baseline, byCombo: Map(leader|||base_group -> entry) }
 let _homeTiersReq = null;
@@ -4656,6 +4663,7 @@ function routeFromHash() {
 function applyFormat(fmt) {
   currentFormat = fmt;
   loadMetas();
+  loadVariantAspects();
 }
 function setFormat(fmt) {
   applyFormat(fmt);
@@ -5061,7 +5069,7 @@ async function renderLeaderHero(name) {
       ? `<span style="color:var(--text3);margin:0 4px">·</span>${aspectIcon(baseAsp, 18)}<span style="color:${aspectColor(baseAsp)}">${baseAsp.toUpperCase()}</span>`
       : '';
     const baseLine = currentLeaderBaseGroup
-      ? `<div class="lh-sub" style="margin-bottom:4px">${currentLeaderBaseGroup}</div>`
+      ? `<div class="lh-sub" style="margin-bottom:4px">${bgLabel(currentLeader, currentLeaderBaseGroup)}</div>`
       : '';
 
     hero.innerHTML = `
@@ -5183,7 +5191,7 @@ async function openGenerateDeck() {
 
   backdrop.style.display = 'flex';
   document.addEventListener('keydown', _gendeckEscHandler);
-  title.textContent = 'Generate Deck — ' + shortName(currentLeader) + (currentLeaderBaseGroup && currentLeaderBaseGroup !== 'All bases' ? ' · ' + currentLeaderBaseGroup : '');
+  title.textContent = 'Generate Deck — ' + shortName(currentLeader) + (currentLeaderBaseGroup ? ' · ' + bgLabel(currentLeader, currentLeaderBaseGroup) : '');
   metaEl.textContent = '';
   listEl.innerHTML = '<div class="loading" style="padding:24px">generating…</div>';
   jsonEl.textContent = '';
@@ -5374,7 +5382,7 @@ function renderCardTable(rows) {
 
   if (!sorted.length) {
     const baseMsg = currentLeaderBase
-      ? `// no cards — not enough decklists for <strong>${currentLeaderBaseGroup || currentLeaderBase}</strong>. Try lowering Min Decks.`
+      ? `// no cards — not enough decklists for <strong>${bgLabel(currentLeader, currentLeaderBaseGroup) || currentLeaderBase}</strong>. Try lowering Min Decks.`
       : '// no cards';
     container.innerHTML = `<div class="empty-state" style="padding:24px;grid-column:1/-1">${baseMsg}</div>`;
     sbPanel.innerHTML = '<div class="sb-panel-title">Sideboard</div>';
@@ -5588,7 +5596,7 @@ function filterMatchups() {
   <div class="matchup-art" id="mu-art-${i}"></div>
   <div class="matchup-info">
     <div class="matchup-name">${shortName(r.opponent)}</div>
-    <div class="matchup-base">${r.opponent_base_group || ''}</div>
+    <div class="matchup-base">${bgLabel(r.opponent, r.opponent_base_group)}</div>
     <div class="matchup-games">${r.wins}W – ${r.losses}L (${r.matches} matches)</div>
   </div>
   <div class="matchup-winrate" style="color:${color}">${pct}%</div>
@@ -5625,7 +5633,7 @@ async function openMatchupDetail(matchup) {
   const wr    = matchup.win_rate ?? 0;
   const pct   = Math.round(wr * 100);
   const color = wr >= 0.55 ? 'var(--green)' : wr >= 0.45 ? 'var(--conv-mid)' : 'var(--red2)';
-  document.getElementById('mu-detail-title').textContent = shortName(matchup.opponent) + ' — ' + (matchup.opponent_base_group || '');
+  document.getElementById('mu-detail-title').textContent = shortName(matchup.opponent) + ' — ' + bgLabel(matchup.opponent, matchup.opponent_base_group);
   document.getElementById('mu-detail-sub').textContent = matchup.wins + 'W – ' + matchup.losses + 'L (' + matchup.matches + ' matches)';
   document.getElementById('mu-detail-wr').textContent = pct + '%';
   document.getElementById('mu-detail-wr').style.color = color;
@@ -6816,7 +6824,7 @@ function renderOverviewTab() {
     const cur = _isCurrentCombo(r.leader, r.base_group);
     const bw  = Math.min(100, Math.round((r.inclusion_rate ?? 0) * 100 * 1.5));
     return `<div class="cbl-row${cur ? ' current' : ''}">
-  <div class="cbl-name" title="${r.leader} / ${r.base_group || ''}">${shortName(r.leader)}${cur ? '<span class="this-deck-tag">this deck</span>' : ''}${r.base_group ? `<div style="font-size:10px;color:var(--text3);font-family:var(--mono);margin-top:1px">${r.base_group}</div>` : ''}</div>
+  <div class="cbl-name" title="${r.leader} / ${r.base_group || ''}">${shortName(r.leader)}${cur ? '<span class="this-deck-tag">this deck</span>' : ''}${r.base_group ? `<div style="font-size:10px;color:var(--text3);font-family:var(--mono);margin-top:1px">${bgLabel(r.leader, r.base_group)}</div>` : ''}</div>
   <div class="cbl-bar-wrap">
     <div class="cbl-bar-fill ${cc}" style="width:${bw}%"></div>
     <span class="cbl-pill ${cc}">${convArrow(r.conversion)} ${fmtConv(r.conversion)}</span>
@@ -7137,11 +7145,11 @@ async function loadMatrix() {
     const colHdrs = [
       `<th class="mx-col-hdr mx-col-overall" style="color:var(--text2);border-right:2px solid var(--border2);padding-left:14px">Overall</th>`,
       ...colCombos.map((c, i) =>
-        `<th class="mx-col-hdr" data-ci="${i}" title="${esc(c.leader)} / ${esc(c.base_group)} (${c.decks} decks)">
+        `<th class="mx-col-hdr" data-ci="${i}" title="${esc(c.leader)} / ${esc(bgLabel(c.leader, c.base_group))} (${c.decks} decks)">
           <div class="mx-col-inner">
             <div class="mx-col-asp" id="mx-col-asp-${i}"></div>
             <span class="mx-col-name">${shortName(c.leader)}</span>
-            <span class="mx-col-base">${c.base_group}</span>
+            <span class="mx-col-base">${bgLabel(c.leader, c.base_group)}</span>
           </div>
          </th>`
       )
@@ -7170,7 +7178,7 @@ async function loadMatrix() {
         return `<td class="mx-cell ${cls}" data-ri="${ri}" data-ci="${ci}"
           data-row-leader="${esc(rowC.leader)}" data-row-bases="${esc((rowC.bases||[]).join('|'))}" data-row-base-group="${esc(rowC.base_group)}"
           data-col-leader="${esc(colC.leader)}"
-          title="${esc(rowC.leader)}/${esc(rowC.base_group)} vs ${esc(colC.leader)}/${esc(colC.base_group)}: ${pct}% (${cell.matches}m)"
+          title="${esc(rowC.leader)}/${esc(bgLabel(rowC.leader, rowC.base_group))} vs ${esc(colC.leader)}/${esc(bgLabel(colC.leader, colC.base_group))}: ${pct}% (${cell.matches}m)"
         >${pct}%</td>`;
       }).join('');
 
@@ -7178,7 +7186,7 @@ async function loadMatrix() {
   <td class="mx-row-hdr">
     <div class="mx-row-hdr-inner">
       <span class="mx-row-leader-name"><span id="mx-asp-${ri}" class="wt-aspect"></span>${shortName(rowC.leader)}</span>
-      <span class="mx-row-base-name">${rowC.base_group} · ${rowC.decks}d</span>
+      <span class="mx-row-base-name">${bgLabel(rowC.leader, rowC.base_group)} · ${rowC.decks}d</span>
     </div>
   </td>
   ${ovCell}${cells}
@@ -8754,7 +8762,7 @@ async function hmwLeagueDeleteMatch(matchId) {
 // ── Init ────────────────────────────────────────────────────────────────────
 (async () => {
   await checkStatus();
-  await loadMetas();
+  await Promise.all([loadMetas(), loadVariantAspects()]);
   if (!routeFromHash()) loadHome();
   window.addEventListener('popstate', () => { if (!routeFromHash()) { showPage('home'); loadHome(); } });
   setInterval(checkStatus, 30000);
@@ -9192,7 +9200,7 @@ function renderPicks() {
     const solid  = deck.matchups.filter(m => m.matches >= 3);
     const best   = [...solid].filter(m => m.adj_win_rate > 0.5).sort((a, b) => impact(b) - impact(a))[0];
     const worst  = [...solid].filter(m => m.adj_win_rate < 0.5).sort((a, b) => impact(a) - impact(b))[0];
-    const chip = (m, cls) => `<span class="pick-mu-chip ${cls}" title="vs ${escHtml(m.opponent)} · ${escHtml(m.opponent_base_group)} — ${fmtEV(m.win_rate)} over ${m.matches} matches">${cls === 'good' ? '▲' : '▼'} ${shortName(m.opponent)} <span style="opacity:.7">${escHtml(m.opponent_base_group)}</span> ${fmtEV(m.win_rate)}</span>`;
+    const chip = (m, cls) => `<span class="pick-mu-chip ${cls}" title="vs ${escHtml(m.opponent)} · ${escHtml(bgLabel(m.opponent, m.opponent_base_group))} — ${fmtEV(m.win_rate)} over ${m.matches} matches">${cls === 'good' ? '▲' : '▼'} ${shortName(m.opponent)} <span style="opacity:.7">${escHtml(bgLabel(m.opponent, m.opponent_base_group))}</span> ${fmtEV(m.win_rate)}</span>`;
     const muChips = (best ? chip(best, 'good') : '') + (worst ? chip(worst, 'bad') : '');
     const lowData = (deck.matches || 0) < 40 || (deck.coverage || 0) < 0.5;
     const conf = `<div class="pick-conf"><span class="${lowData ? 'low' : ''}">${(deck.matches || 0).toLocaleString()} matches · faced ${Math.round((deck.coverage || 0) * 100)}% of the field${lowData ? ' · limited data' : ''}</span></div>`;
@@ -9207,7 +9215,7 @@ function renderPicks() {
             <a onclick="event.stopPropagation();openLeader(${jsArg(deck.leader)})" style="color:inherit;text-decoration:none;cursor:pointer" title="Open leader page">${name}</a>
           </div>
           <div class="pick-base">
-            <span style="width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:middle;background:${aspectColor(baseAsp)}"></span>${deck.base_group}
+            <span style="width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:middle;background:${aspectColor(baseAsp)}"></span>${bgLabel(deck.leader, deck.base_group)}
           </div>
         </div>
         <div class="pick-share">
@@ -9248,8 +9256,8 @@ function renderPickDetail() {
   const colFor = wr => wr >= 0.52 ? 'var(--green)' : wr <= 0.48 ? 'var(--red2)' : 'var(--text2)';
   for (const m of sorted) {
     rows += `<tr class="${m.matches < 5 ? 'low-n' : ''}" title="${m.matches < 5 ? 'Small sample — ' : ''}${m.matches} matches; counts as ${fmtEV(m.adj_win_rate)} in Field EV">
-      <td style="color:var(--text)">${shortName(m.opponent)}<div class="mu-base-sub">${escHtml(m.opponent_base_group)}</div></td>
-      <td style="color:var(--text3);font-size:12px">${escHtml(m.opponent_base_group)}</td>
+      <td style="color:var(--text)">${shortName(m.opponent)}<div class="mu-base-sub">${escHtml(bgLabel(m.opponent, m.opponent_base_group))}</div></td>
+      <td style="color:var(--text3);font-size:12px">${escHtml(bgLabel(m.opponent, m.opponent_base_group))}</td>
       <td style="color:${colFor(m.win_rate)};font-weight:600">${fmtEV(m.win_rate)}</td>
       <td style="color:var(--text3)">${fmtShare(m.opponent_share)}</td>
       <td style="color:var(--text3)">${m.matches}</td>
@@ -9261,7 +9269,7 @@ function renderPickDetail() {
     <div style="display:flex;align-items:center;gap:20px;margin-bottom:14px;white-space:nowrap">
       <div class="pick-deck" style="margin-right:auto">
         <div class="pick-leader">${shortName(deck.leader)}</div>
-        <div class="pick-base">${deck.base_group}</div>
+        <div class="pick-base">${bgLabel(deck.leader, deck.base_group)}</div>
       </div>
       <div class="pick-share">
         <div>${fmtShare(deck.meta_share)}</div>
