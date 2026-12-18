@@ -690,34 +690,43 @@ def save_match(event_id: int, round_id: int, round_name: str,
 
 
 def _deck_variant(standing_id: int, leader: str) -> Optional[str]:
-    """
-    Returns a deck variant label for leaders that have two distinct mono-aspect builds.
-    Currently handles Lando Calrissian, Buying Time (Vigilance vs Heroic).
-    Returns None if the deck is mixed or the leader has no variant rule.
-    Checks whether every non-neutral main-deck card has Vigilance (or Heroism) as
-    at least one of its aspects.
-    """
-    if leader != "Lando Calrissian, Full Sabacc":
+    """Variant label (e.g. "Heroic") for a variant-leader decklist, or None if
+    mixed. Rule lives in deck_insights.variant_for_copies."""
+    from scraper.deck_insights import VARIANT_LEADERS, variant_for_copies
+    if leader not in VARIANT_LEADERS:
         return None
     rows = db.fetchall("""
-        SELECT c.aspects FROM decklist_cards dc
-        LEFT JOIN cards c ON c.variant_type = 'Standard'
-            AND c.is_leader = FALSE AND c.is_base = FALSE
-            AND (c.name = dc.card_name
-                 OR dc.card_name = c.name || ' | ' || c.subtitle
-                 OR dc.card_name = c.name || ' - ' || c.subtitle)
-        WHERE dc.standing_id = %s AND dc.is_sideboard = FALSE
+        SELECT dc.quantity, c.aspects FROM decklist_cards dc
+        JOIN LATERAL (
+            SELECT c.aspects FROM cards c
+            WHERE c.variant_type = 'Standard' AND c.is_leader = FALSE AND c.is_base = FALSE
+              AND (c.name = dc.card_name
+                   OR dc.card_name = c.name || ' | ' || c.subtitle
+                   OR dc.card_name = c.name || ' - ' || c.subtitle)
+            LIMIT 1
+        ) c ON TRUE
+        WHERE dc.standing_id = %s AND dc.is_sideboard = FALSE AND dc.quantity > 0
     """, [standing_id])
-    non_neutral = [r for r in rows if r.get("aspects")]
-    if not non_neutral:
-        return None
-    all_vigilance = all("Vigilance" in r["aspects"] for r in non_neutral)
-    all_heroism   = all("Heroism"   in r["aspects"] for r in non_neutral)
-    if all_vigilance and not all_heroism:
-        return "Vigilance"
-    if all_heroism and not all_vigilance:
-        return "Heroic"
-    return None
+    return variant_for_copies((r["quantity"], r["aspects"]) for r in rows)
+
+
+def _default_world(standing_id: int) -> Optional[str]:
+    """World for a premier decklist: the one world whose indicator cards are in
+    the main deck; if none (or several), the world of the base itself."""
+    rows = db.fetchall("""
+        SELECT DISTINCT wbi.world FROM decklist_cards dc
+        JOIN world_base_indicators wbi ON LOWER(wbi.card_name) = LOWER(dc.card_name)
+        WHERE dc.standing_id = %s AND NOT dc.is_sideboard AND dc.quantity > 0
+    """, [standing_id])
+    if len(rows) == 1:
+        return rows[0]["world"]
+    base_row = db.fetchone(
+        "SELECT br.group_key FROM base_reference br "
+        "JOIN standings s ON s.base = br.name WHERE s.id = %s",
+        [standing_id],
+    )
+    m = re.match(r'^[a-z]+__(naboo|endor|kashyyyk|tatooine)$', (base_row or {}).get("group_key") or "")
+    return m.group(1).title() if m else None
 
 
 def _variant_world(standing_id: int) -> Optional[str]:
@@ -734,18 +743,21 @@ def _variant_world(standing_id: int) -> Optional[str]:
 
 
 def _tag_variant(standing_id: int, leader: str) -> bool:
-    """Relabel a variant deck's leader (standings + matches) and set its world."""
-    variant = _deck_variant(standing_id, leader)
-    if not variant:
-        return False
-    new_leader = f"{leader} {variant}"
-    db.execute("UPDATE standings SET leader = %s, world = %s WHERE id = %s",
-               [new_leader, _variant_world(standing_id), standing_id])
-    db.execute("UPDATE matches SET p1_leader = %s WHERE p1_standing_id = %s AND p1_leader = %s",
-               [new_leader, standing_id, leader])
-    db.execute("UPDATE matches SET p2_leader = %s WHERE p2_standing_id = %s AND p2_leader = %s",
-               [new_leader, standing_id, leader])
-    return True
+    """(Re)label a variant-leader deck: leader = base leader + variant suffix (or
+    the bare leader if mixed), in standings and matches, and set its world.
+    `leader` may already carry a suffix. Returns True if the deck is a variant."""
+    from scraper.deck_insights import VARIANT_SUFFIXES
+    base_leader = next((leader[:-len(s)] for s in VARIANT_SUFFIXES if leader.endswith(s)), leader)
+    variant = _deck_variant(standing_id, base_leader)
+    new_leader = f"{base_leader} {variant}" if variant else base_leader
+    world = _variant_world(standing_id) if variant else _default_world(standing_id)
+    if new_leader != leader:
+        db.execute("UPDATE matches SET p1_leader = %s WHERE p1_standing_id = %s AND p1_leader = %s",
+                   [new_leader, standing_id, leader])
+        db.execute("UPDATE matches SET p2_leader = %s WHERE p2_standing_id = %s AND p2_leader = %s",
+                   [new_leader, standing_id, leader])
+    db.execute("UPDATE standings SET leader = %s, world = %s WHERE id = %s", [new_leader, world, standing_id])
+    return bool(variant)
 
 
 def save_decklist(standing_id: int, cards: list[dict], tbl: str = "decklist_cards"):
@@ -758,36 +770,12 @@ def save_decklist(standing_id: int, cards: list[dict], tbl: str = "decklist_card
         )
     # Tag world on standings.world for premier decklists (not eternal)
     if tbl == "decklist_cards":
-        main_names_lower = [
-            c["card_name"].lower() for c in cards
-            if not c.get("is_sideboard") and c.get("quantity", 0) > 0
-        ]
-        if main_names_lower:
-            worlds = db.fetchall(
-                "SELECT DISTINCT world FROM world_base_indicators WHERE LOWER(card_name) = ANY(%s::text[])",
-                [main_names_lower],
-            )
-            # Only tag if exactly one world present; multi-world brews get NULL
-            world_val = worlds[0]["world"] if len(worlds) == 1 else None
-        else:
-            world_val = None
-        # Fallback: if no indicator cards matched, derive world from the base itself
-        if world_val is None:
-            base_row = db.fetchone(
-                "SELECT br.group_key FROM base_reference br "
-                "JOIN standings s ON s.base = br.name WHERE s.id = %s",
-                [standing_id],
-            )
-            if base_row:
-                gk = base_row.get("group_key") or ""
-                m = re.match(r'^[a-z]+__(naboo|endor|kashyyyk|tatooine)$', gk)
-                if m:
-                    world_val = m.group(1).title()
-        db.execute("UPDATE standings SET world = %s WHERE id = %s", [world_val, standing_id])
+        db.execute("UPDATE standings SET world = %s WHERE id = %s", [_default_world(standing_id), standing_id])
 
-        # Tag deck variant (e.g. Lando BT Vigilance vs Heroic)
+        # Tag deck variant (e.g. Lando Full Sabacc Heroic / Vigilance / Cunning)
+        from scraper.deck_insights import VARIANT_LEADERS
         standing_row = db.fetchone("SELECT leader FROM standings WHERE id = %s", [standing_id])
-        if standing_row and standing_row.get("leader") == "Lando Calrissian, Full Sabacc":
+        if standing_row and any((standing_row.get("leader") or "").startswith(l) for l in VARIANT_LEADERS):
             _tag_variant(standing_id, standing_row["leader"])
 
         # Keep standing_world_tag populated for other API endpoints
@@ -1800,17 +1788,15 @@ def _matches_table_exists(tbl: str = "matches") -> bool:
 
 
 def backfill_deck_variants():
-    """Retroactively tag standings that already have decklists but no variant label."""
+    """Re-apply the variant rule to every variant-leader decklist (tagged or not)."""
+    from scraper.deck_insights import VARIANT_LEADERS
     rows = db.fetchall("""
         SELECT DISTINCT s.id, s.leader FROM standings s
         JOIN decklist_cards dc ON dc.standing_id = s.id
-        WHERE s.leader = 'Lando Calrissian, Full Sabacc'
-    """)
+        WHERE s.leader LIKE ANY(%s)
+    """, [[l + "%" for l in VARIANT_LEADERS]])
     tagged = sum(_tag_variant(row["id"], row["leader"]) for row in rows)
-    # Already-tagged variants: re-derive world from main deck + sideboard.
-    for row in db.fetchall("SELECT id FROM standings WHERE leader ~ '^Lando Calrissian, Full Sabacc (Heroic|Vigilance)$'"):
-        db.execute("UPDATE standings SET world = %s WHERE id = %s", [_variant_world(row["id"]), row["id"]])
-    log.info(f"backfill_deck_variants: tagged {tagged}/{len(rows)} standings")
+    log.info(f"backfill_deck_variants: {tagged}/{len(rows)} decklists are variants")
 
 
 # ── CLI ────────────────────────────────────────────────────────────────────

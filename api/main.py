@@ -171,9 +171,11 @@ def _tnames(format: str) -> dict:
     }
 
 # ── Deck variant helpers ───────────────────────────────────────────────────────
-# Some leaders have mono-aspect variant builds (e.g. Lando Buying Time Vigilance vs Heroic).
+# Some leaders have mono-aspect variant builds (Lando Full Sabacc: "... Vigilance",
+# "... Heroic", "... Cunning", ...; rule in scraper/deck_insights.variant_for_copies).
 # The variant label is appended to standings.leader at scrape time. Strip it for card lookups.
-_DECK_VARIANTS = ('Vigilance', 'Heroic')
+_DECK_VARIANTS = ('Vigilance', 'Heroic', 'Cunning', 'Command', 'Aggression', 'Villainous')
+_DECK_VARIANT_RE = "' (" + '|'.join(_DECK_VARIANTS) + ")$'"
 
 def _canonical_leader(ldr: str) -> str:
     """Return the base leader string without any appended deck variant label."""
@@ -332,30 +334,6 @@ def favicon_ico():
 @app.get("/health")
 def health():
     return {"status": "ok"}
-
-
-_VARIANT_ASPECT_CACHE: dict = {}
-
-@app.get("/api/variant-aspects")
-def variant_aspects(format: str = Query("standard")):
-    """{variant leader: base aspect most of its decks play}. Variant leaders
-    (Lando Heroic/Vigilance) are one 'All bases' combo everywhere; the frontend
-    shows this aspect as their label instead."""
-    ce = _VARIANT_ASPECT_CACHE.get(format)
-    if ce and _time.time() < ce["ts"] + 3600:
-        return ce["data"]
-    t = _tnames(format)
-    rows = db.fetchall(f"""
-        SELECT DISTINCT ON (s.leader) s.leader, br.aspect
-        FROM {t['standings']} s
-        JOIN base_reference br ON br.name = s.base
-        WHERE s.leader ~ ', .* (Vigilance|Heroic)$' AND br.aspect IS NOT NULL
-        GROUP BY s.leader, br.aspect
-        ORDER BY s.leader, COUNT(*) DESC
-    """)
-    data = {r["leader"]: r["aspect"] for r in rows}
-    _VARIANT_ASPECT_CACHE[format] = {"ts": _time.time(), "data": data}
-    return data
 
 
 # =============================================================================
@@ -679,8 +657,6 @@ def leaders_by_base(
         grp_key   = r['base_key']   or r['base']
         grp_lbl   = r['base_group'] or r['base']
         aspect    = r['base_aspect'] or 'none'
-        # Variant leaders (Lando Heroic/Vigilance) already encode their build:
-        # don't split them by base trait group — one row per variant.
 
         combo_key = f"{r['leader']}|||{grp_key}"
         if combo_key not in groups:
@@ -1527,7 +1503,7 @@ def cards_stats(
                 LEFT JOIN cards cl ON cl.name = SPLIT_PART(s.leader, ', ', 1)
                                    AND cl.subtitle = REGEXP_REPLACE(
                                        SUBSTRING(s.leader FROM LENGTH(SPLIT_PART(s.leader, ', ', 1)) + 3),
-                                       ' (Vigilance|Heroic)$', '')
+                                       {_DECK_VARIANT_RE}, '')
                                    AND cl.is_leader = TRUE AND cl.variant_type = 'Standard'
                 LEFT JOIN cards cb ON cb.name = s.base AND cb.is_base = TRUE AND cb.variant_type = 'Standard'
                 WHERE s.placement IS NOT NULL AND s.leader IS NOT NULL
@@ -4887,8 +4863,7 @@ def generate_deck(
 
     leader_short     = leader.split(",")[0].strip()
     deck_base_label  = base_label or (base_names[0] if base_names else None)
-    # Variant leaders (Lando "... Heroic"/"... Vigilance") are grouped under the
-    # catch-all 'All bases' label; name the deck after the variant instead.
+    # Variant leaders (Lando "... Heroic" etc.): name the deck after the variant.
     _variant = next((v for v in _DECK_VARIANTS if leader.endswith(' ' + v)), None)
     if _variant:
         leader_short = f"{leader_short} ({_variant})"

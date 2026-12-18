@@ -72,10 +72,34 @@ def load_card_ref():
     return cards, leaders, bases
 
 
-# Leaders the site splits into mono-aspect build variants ("<leader> Vigilance"/"<leader> Heroic").
-# Must match scraper/melee.py::_deck_variant, which relabels standings.leader.
+# Leaders the site splits into mono-aspect build variants ("<leader> Vigilance",
+# "<leader> Heroic", "<leader> Cunning", ...). Lando Full Sabacc names an aspect
+# and gains a credit when the discarded top card matches, so his decks are built
+# almost entirely in the aspect he calls. Single source of truth for the rule:
+# scraper/melee.py tags standings.leader with variant_for_copies().
 VARIANT_LEADERS = {"Lando Calrissian, Full Sabacc"}
-VARIANT_SUFFIXES = (" Vigilance", " Heroic")
+VARIANT_LABELS = {"Vigilance": "Vigilance", "Heroism": "Heroic", "Cunning": "Cunning",
+                  "Command": "Command", "Aggression": "Aggression", "Villainy": "Villainous"}
+VARIANT_SUFFIXES = tuple(" " + v for v in VARIANT_LABELS.values())
+VARIANT_MAX_MISSES = 8    # main-deck copies outside the called aspect (neutral cards miss too)
+VARIANT_MIN_CARDS = 30    # don't classify partial decklists
+
+
+def variant_for_copies(copies) -> str | None:
+    """copies: iterable of (quantity, aspects) for main-deck cards (leader/base
+    and unrecognised cards excluded). Returns the variant label for the aspect
+    the most copies share, if at most VARIANT_MAX_MISSES copies lack it; ties
+    with Heroism go to the other aspect (Heroism is on Lando himself)."""
+    total, per = 0, Counter()
+    for q, aspects in copies:
+        total += q
+        for a in set(aspects or ()):
+            if a in VARIANT_LABELS:
+                per[a] += q
+    if total < VARIANT_MIN_CARDS or not per:
+        return None
+    best = max(per, key=lambda a: (per[a], a != "Heroism"))
+    return VARIANT_LABELS[best] if total - per[best] <= VARIANT_MAX_MISSES else None
 
 
 def leader_card(leader: str, leaders: dict):
@@ -89,20 +113,12 @@ def leader_card(leader: str, leaders: dict):
 
 
 def deck_variant_leader(main: dict, leader: str, ref) -> str:
-    """Apply the melee.py variant rule to a submitted deck: returns the archetype leader label."""
+    """Apply the variant rule to a submitted deck: returns the archetype leader label."""
     if leader not in VARIANT_LEADERS:
         return leader
     cards = ref[0]
-    asp = [cards[n]["aspects"] for n in main if n in cards and cards[n]["aspects"]]
-    if not asp:
-        return leader
-    all_vig = all("Vigilance" in a for a in asp)
-    all_her = all("Heroism" in a for a in asp)
-    if all_vig and not all_her:
-        return f"{leader} Vigilance"
-    if all_her and not all_vig:
-        return f"{leader} Heroic"
-    return leader
+    v = variant_for_copies((q, cards[n]["aspects"]) for n, q in main.items() if n in cards)
+    return f"{leader} {v}" if v else leader
 
 
 def deck_features(main: dict, leader: str, base: str, ref=None) -> dict | None:
