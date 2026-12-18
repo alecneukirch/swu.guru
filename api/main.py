@@ -1696,11 +1696,11 @@ def metas_dropdown(format: str = Query("premiere")):
 
 def _matchup_perspective_sql(t: dict, opp_filter: str = "") -> str:
     """Every decided match seen from {leader}'s side (bind %s = leader twice).
-    Columns: event_id, own_sid, opp_sid, opponent, opponent_base, won, lost.
+    Columns: event_id, own_sid, opp_sid, opponent, opponent_base, own_base, won, lost.
     Mirrors on the same base are excluded."""
     return f"""
         SELECT m.event_id, m.p1_standing_id AS own_sid, m.p2_standing_id AS opp_sid,
-               m.p2_leader AS opponent, m.p2_base AS opponent_base,
+               m.p2_leader AS opponent, m.p2_base AS opponent_base, m.p1_base AS own_base,
                (m.winner = 'p1') AS won, (m.winner = 'p2') AS lost
         FROM {t['matches']} m
         WHERE m.p1_leader = %s AND m.p2_leader IS NOT NULL AND m.p2_base IS NOT NULL
@@ -1708,13 +1708,16 @@ def _matchup_perspective_sql(t: dict, opp_filter: str = "") -> str:
           AND m.winner IN ('p1', 'p2') {opp_filter.replace('$OPP', 'm.p2_leader')}
         UNION ALL
         SELECT m.event_id, m.p2_standing_id, m.p1_standing_id,
-               m.p1_leader, m.p1_base,
+               m.p1_leader, m.p1_base, m.p2_base,
                (m.winner = 'p2'), (m.winner = 'p1')
         FROM {t['matches']} m
         WHERE m.p2_leader = %s AND m.p1_leader IS NOT NULL AND m.p1_base IS NOT NULL
           AND NOT (m.p1_leader = m.p2_leader AND m.p1_base = m.p2_base)
           AND m.winner IN ('p1', 'p2') {opp_filter.replace('$OPP', 'm.p1_leader')}
     """
+
+
+_MU_PRIOR = 10   # pseudo-matches for matchup / matchup-card shrinkage
 
 
 @app.get("/api/leader/{leader}/matchups")
@@ -1747,6 +1750,7 @@ def leader_matchups(
         SELECT p.opponent, p.opponent_base,
                {_bg('so.world', 'p.opponent_base')} AS base_group,
                {_bk('so.world', 'p.opponent_base')} AS base_key,
+               {_bk('s.world', 'p.own_base').replace('br.', 'bro.')} AS own_key,
                COUNT(*)::INT                         AS matches,
                COUNT(*) FILTER (WHERE p.won)::INT    AS wins,
                COUNT(*) FILTER (WHERE p.lost)::INT   AS losses,
@@ -1756,9 +1760,11 @@ def leader_matchups(
         JOIN {t['events']} e ON e.id = p.event_id
         LEFT JOIN {t['standings']} s  ON s.id  = p.own_sid
         LEFT JOIN {t['standings']} so ON so.id = p.opp_sid
-        LEFT JOIN base_reference br ON br.name = p.opponent_base
+        LEFT JOIN base_reference br  ON br.name  = p.opponent_base
+        LEFT JOIN base_reference bro ON bro.name = p.own_base
         WHERE 1=1 {sc.sql} {base_filter} {top8_where}
-        GROUP BY p.opponent, p.opponent_base, br.label, br.group_key, br.aspect, so.world
+        GROUP BY p.opponent, p.opponent_base, br.label, br.group_key, br.aspect, so.world,
+                 p.own_base, bro.label, bro.group_key, bro.aspect, s.world
     """, [leader, leader] + sc.params + base_params)
 
     if not rows:
@@ -1768,9 +1774,14 @@ def leader_matchups(
     for r in rows:
         grp_key = r['base_key']   or r['opponent_base'] or ''
         grp_lbl = r['base_group'] or r['opponent_base'] or ''
+        own_key = r['own_key'] or ''
         # Variant leaders (Lando Heroic/Vigilance) aren't split by base group (as in the grid)
         if _canonical_leader(r['opponent']) != r['opponent']:
-            grp_key, grp_lbl = '*', 'All bases'
+            grp_key, grp_lbl, own_key = '*', 'All bases', '*'
+        # Same leader + same base group is a true mirror: always 50%, so skip it
+        # (as the matrix does). Mirrors on a different base group stay.
+        if r['opponent'] == leader and own_key == grp_key:
+            continue
         combo   = f"{r['opponent']}|||{grp_key}"
         if combo not in groups:
             groups[combo] = {
@@ -1800,6 +1811,8 @@ def leader_matchups(
             result.append({
                 **{k: v for k, v in g.items() if not k.startswith('_')},
                 'win_rate': round(g['_w_wins'] / w_tot, 4) if w_tot > 0 else None,
+                # Shrunk toward 50% like Field EV, so tiny samples can't top a sort.
+                'adj_win_rate': round((g['_w_wins'] + _MU_PRIOR / 2) / (w_tot + _MU_PRIOR), 4),
             })
 
     result.sort(key=lambda x: (-x['matches'], -(x['win_rate'] or 0)))
@@ -1824,7 +1837,11 @@ def leader_matchup_cards(
 ):
     """
     Cards that over/underperform for {leader} vs {opponent}+base group.
-    win_rate per card vs baseline_win_rate; sorted by delta DESC.
+    Pool = matchup games where our deck has a decklist. delta = win rate with the
+    card minus the pool baseline; lift = with minus without (as Deck Check).
+    adj_lift shrinks both sides toward the baseline by _MU_PRIOR decay-weighted
+    pseudo-matches each, so a 1–2 match card can't look like a 60pp swing.
+    Sorted by adj_lift DESC.
     Counts raw; win rates decay-weighted.
     """
     t  = _tnames(format)
@@ -1849,7 +1866,8 @@ def leader_matchup_cards(
                    COUNT(*) FILTER (WHERE won)::INT        AS total_wins,
                    SUM(wt)                                 AS w_total,
                    COALESCE(SUM(wt) FILTER (WHERE won), 0) AS w_total_wins
-            FROM matchup_games
+            FROM matchup_games mg
+            WHERE EXISTS (SELECT 1 FROM {t['decklist_cards']} d WHERE d.standing_id = mg.standing_id)
         ),
         card_stats AS (
             SELECT dc.card_name,
@@ -1876,11 +1894,32 @@ def leader_matchup_cards(
                t.total_wins,
                ROUND((t.w_total_wins / NULLIF(t.w_total, 0))::numeric, 4)      AS baseline_win_rate,
                ROUND((cs.w_wins / NULLIF(cs.w_count, 0)
-                      - t.w_total_wins / NULLIF(t.w_total, 0))::numeric, 4)    AS delta
+                      - t.w_total_wins / NULLIF(t.w_total, 0))::numeric, 4)    AS delta,
+               cs.w_count, cs.w_wins, t.w_total, t.w_total_wins
         FROM card_stats cs, totals t
-        ORDER BY delta DESC
     """, [leader, opponent, leader, opponent] + sc.params + own_params + opp_params + [min_matches])
 
+    k = _MU_PRIOR
+    for r in rows:
+        for key in ("win_rate", "baseline_win_rate", "delta", "w_count", "w_wins", "w_total", "w_total_wins"):
+            if r[key] is not None:
+                r[key] = float(r[key])
+        r["w_total"] = r["w_total"] or 0.0
+        r["w_total_wins"] = r["w_total_wins"] or 0.0
+        base = (r["w_total_wins"] / r["w_total"]) if r["w_total"] else 0.5
+        wo_n = max(r["w_total"] - r["w_count"], 0.0)
+        wo_w = max(r["w_total_wins"] - r["w_wins"], 0.0)
+        r["without_matches"] = max(r["total_matches"] - r["match_count"], 0)
+        r["without_win_rate"] = round(wo_w / wo_n, 4) if wo_n > 1e-9 else None
+        r["lift"] = (round(r["win_rate"] - r["without_win_rate"], 4)
+                     if r["win_rate"] is not None and r["without_win_rate"] is not None else None)
+        adj_with = (r["w_wins"] + k * base) / (r["w_count"] + k)
+        adj_wo   = (wo_w + k * base) / (wo_n + k)
+        r["adj_lift"] = round(adj_with - adj_wo, 4)
+        r["low_sample"] = min(r["match_count"], r["without_matches"]) < 10
+        for key in ("w_count", "w_wins", "w_total", "w_total_wins"):
+            r.pop(key)
+    rows.sort(key=lambda r: -r["adj_lift"])
     return rows
 
 

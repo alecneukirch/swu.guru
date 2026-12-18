@@ -423,30 +423,44 @@ select option { background: var(--surface2); }
   margin-top: 6px;
   white-space: nowrap;
 }
-/* ── Matchup table ────────────────────────────────────────────── */
+/* ── Matchups tab ─────────────────────────────────────────── */
+.mu-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 16px 24px 0; }
+.mu-controls input[type=text] { width: 240px; padding: 7px 12px; font-size: 14px; }
+.mu-controls select { font-size: 14px; padding: 5px 8px; }
+.mu-controls .btn { font-size: 13px; }
+.mu-ctrl-group { display: flex; align-items: center; gap: 8px; }
+.mu-summary { display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 14px 24px 0; font-size: 14px; color: var(--text3); }
+.mu-summary:empty { display: none; }
+.mu-summary b { font-family: var(--mono); font-size: 16px; color: var(--text); font-weight: 600; margin-right: 4px; }
+.mu-summary .mu-sum-good b { color: var(--green); }
+.mu-summary .mu-sum-bad b { color: var(--red2); }
+.mu-summary .mu-sum-dim { font-style: italic; }
 .matchup-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 10px;
   padding: 16px 24px 32px;
 }
 .matchup-card {
   background: var(--surface2);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 12px 14px;
+  border-radius: 8px;
+  padding: 14px 16px 16px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s;
   position: relative;
   overflow: hidden;
 }
-.matchup-card:hover { border-color: var(--border2); background: var(--surface); }
+.matchup-card:hover, .matchup-card:focus-visible { border-color: var(--accent); background: var(--surface); outline: none; }
+.matchup-card.low-n .matchup-winrate { opacity: 0.6; }
+.matchup-winrate sup { font-size: 14px; margin-left: 1px; }
+.matchup-card.low-n .matchup-bar > div { opacity: 0.35; }
 .matchup-art {
-  width: 40px; height: 40px;
-  border-radius: 4px;
+  width: 52px; height: 52px;
+  border-radius: 6px;
   background: var(--surface);
   background-size: 200% auto;
   background-position: 60% 15%;
@@ -456,57 +470,65 @@ select option { background: var(--surface2); }
 .matchup-info { flex: 1; min-width: 0; }
 .matchup-name {
   font-family: var(--display);
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 700;
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.matchup-games { font-size: 12px; color: var(--text2); font-family: var(--mono); }
+.matchup-base { font-size: 14px; color: var(--text2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.matchup-games { font-size: 14px; color: var(--text); font-family: var(--mono); margin-top: 4px; font-weight: 600; }
+.matchup-games span { color: var(--text3); font-weight: 400; font-size: 13px; }
 .matchup-winrate {
   font-family: var(--mono);
-  font-size: 18px;
-  font-weight: 500;
+  font-size: 26px;
+  font-weight: 700;
   flex-shrink: 0;
   text-align: right;
 }
-.matchup-bar {
-  position: absolute;
-  bottom: 0; left: 0;
-  height: 2px;
-  background: var(--green);
-  transition: width 0.4s ease;
-}
-.matchup-base { font-size: 11px; color: var(--text2); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.matchup-bar { position: absolute; bottom: 0; left: 0; right: 0; height: 4px; background: var(--surface); }
+.matchup-bar > div { height: 100%; opacity: 0.7; transition: width 0.4s ease; }
 
 /* ── Matchup detail panel ──────────────────────────────────── */
 #mu-detail { padding: 0 24px 32px; }
 .mu-detail-hdr {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px 0 10px;
+  gap: 16px;
+  padding: 18px 0 16px;
   border-bottom: 1px solid var(--border);
-  margin-bottom: 16px;
+  margin-bottom: 14px;
   flex-wrap: wrap;
 }
 .mu-back-btn {
   background: none;
-  border: 1px solid var(--border);
-  color: var(--text3);
-  border-radius: 4px;
-  padding: 4px 10px;
-  font-size: 12px;
+  border: 1px solid var(--border2);
+  color: var(--text2);
+  border-radius: 6px;
+  padding: 8px 14px;
+  font-size: 14px;
   cursor: pointer;
   font-family: var(--mono);
   flex-shrink: 0;
 }
-.mu-back-btn:hover { color: var(--text2); border-color: var(--border2); }
-.mu-detail-title { font-family: var(--display); font-size: 16px; font-weight: 700; }
-.mu-detail-sub { font-size: 12px; color: var(--text3); margin-top: 2px; }
-.mu-detail-wr { margin-left: auto; font-family: var(--mono); font-size: 22px; font-weight: 500; flex-shrink: 0; }
-.mu-cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.mu-back-btn:hover { color: var(--text); border-color: var(--accent); }
+.mu-detail-art { width: 64px; height: 64px; border-radius: 8px; background: var(--surface) 60% 15% / 200% auto; flex-shrink: 0; }
+.mu-detail-title { font-family: var(--display); font-size: 24px; font-weight: 700; line-height: 1.15; }
+.mu-detail-base { display: block; font-family: var(--body, inherit); font-size: 15px; font-weight: 500; color: var(--text2); margin-top: 2px; }
+.mu-detail-sub { font-family: var(--mono); font-size: 14px; color: var(--text3); margin-top: 4px; }
+.mu-detail-wr { margin-left: auto; font-family: var(--mono); font-size: 36px; font-weight: 700; flex-shrink: 0; line-height: 1; text-align: right; }
+.mu-detail-wr small { display: block; font-size: 12px; font-weight: 400; color: var(--text3); text-transform: uppercase; letter-spacing: 0.06em; margin-top: 4px; }
+.mu-detail-note { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 24px; font-size: 14px; color: var(--text3); line-height: 1.5; margin: 0 0 8px; }
+.mu-detail-note > span { max-width: 820px; }
+.mu-detail-note b { color: var(--text2); }
+.mu-hide-low { display: inline-flex; align-items: center; gap: 6px; color: var(--text2); cursor: pointer; white-space: nowrap; }
+.mu-cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.mu-cards-grid .card-tile.low-n { opacity: 0.6; }
+.mu-cards-grid .card-tile.low-n:hover { opacity: 1; }
+.mu-ct-split { font-family: var(--mono); font-size: 12px; color: rgba(255,255,255,0.85); margin: 3px 0 4px; white-space: nowrap; }
+.mu-ct-split span { color: rgba(255,255,255,0.55); }
+.mu-cards-grid .ct-conv { font-size: 14px; }
 /* ── Karabast page ── */
 .kb-detail-hdr { display: flex; align-items: center; gap: 16px; padding: 16px 0 12px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
 .kb-mu-list { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; max-width: 640px; }
@@ -519,14 +541,17 @@ select option { background: var(--surface2); }
 .leader-card.kb-selected { outline: 2px solid var(--accent, #7c6af7); outline-offset: 2px; }
 .mu-section-hdr {
   grid-column: 1 / -1;
-  font-size: 10px;
+  display: flex; align-items: baseline; gap: 10px;
+  font-family: var(--display);
+  font-size: 15px;
   font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--text3);
-  padding: 10px 0 4px;
+  color: var(--text2);
+  padding: 16px 0 6px;
   border-bottom: 1px solid var(--border);
 }
+.mu-section-hdr span { font-family: var(--mono); font-size: 13px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--text3); }
 /* ── Matchup matrix ──────────────────────────────────────── */
 .mx-table {
   border-collapse: collapse;
@@ -1535,6 +1560,14 @@ select option { background: var(--surface2); }
 
   /* Matchup cards — single column on narrow screens */
   .matchup-grid { grid-template-columns: 1fr; padding: 12px 10px 24px; }
+  .mu-controls { padding: 12px 10px 0; gap: 10px 14px; }
+  .mu-controls input[type=text] { width: 100%; }
+  .mu-summary { padding: 12px 10px 0; gap: 6px 16px; }
+  #mu-detail { padding: 0 10px 24px; }
+  .mu-detail-art { width: 48px; height: 48px; }
+  .mu-detail-title { font-size: 20px; }
+  .mu-detail-wr { font-size: 28px; }
+  .mu-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 
   /* Bottom nav clearance — reserve space so content isn't hidden behind it */
   body { padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px)); }
@@ -3507,21 +3540,39 @@ select.sl-input { cursor: pointer; }
 
   <!-- Matchups tab -->
   <div id="lp-panel-matchups" style="display:none">
-    <p class="lp-tab-desc">Match record against each opposing leader + base. Click a matchup to see which cards swing it.</p>
-    <div class="controls" style="padding-top:14px">
-      <input type="text" id="mu-search" placeholder="Search opponent…" oninput="filterMatchups()" style="width:160px;padding:3px 8px;font-size:12px">
+    <p class="lp-tab-desc">Match record against each opposing leader + base. Win % leans toward recent events. Colours and Best/Worst sorting use a win rate pulled toward 50% for small samples, so a 2–0 doesn't read as a hard counter; <b>?</b> = fewer than 10 matches. Click a matchup to see which of your cards swing it.</p>
+    <div class="mu-controls" id="mu-controls">
+      <input type="text" id="mu-search" placeholder="Search opponent…" oninput="filterMatchups()" aria-label="Search opponent">
+      <div class="mu-ctrl-group">
+        <span class="ctrl-label">Sort</span>
+        <button class="btn active" data-mu-sort="matches" onclick="setMatchupSort('matches')">Most played</button>
+        <button class="btn" data-mu-sort="best" onclick="setMatchupSort('best')">Best</button>
+        <button class="btn" data-mu-sort="worst" onclick="setMatchupSort('worst')">Worst</button>
+      </div>
+      <div class="mu-ctrl-group">
+        <span class="ctrl-label">Min matches</span>
+        <select id="mu-min" onchange="filterMatchups()" aria-label="Minimum matches">
+          <option value="1" selected>1</option><option value="3">3</option><option value="5">5</option><option value="10">10</option><option value="20">20</option>
+        </select>
+      </div>
     </div>
+    <div class="mu-summary" id="mu-summary"></div>
     <div class="matchup-grid" id="leader-matchups-grid">
       <div class="loading" style="grid-column:1/-1;padding:24px">loading…</div>
     </div>
     <div id="mu-detail" style="display:none">
       <div class="mu-detail-hdr">
         <button class="mu-back-btn" onclick="closeMatchupDetail()">← All matchups</button>
-        <div>
+        <div class="mu-detail-art" id="mu-detail-art"></div>
+        <div style="min-width:0">
           <div class="mu-detail-title" id="mu-detail-title"></div>
           <div class="mu-detail-sub" id="mu-detail-sub"></div>
         </div>
         <div class="mu-detail-wr" id="mu-detail-wr"></div>
+      </div>
+      <div class="mu-detail-note">
+        <span>Your win rate in this matchup <b>with</b> each card in your main deck vs. <b>without</b> it. Cards with 10+ games each way come first; faded cards with <b>?</b> have fewer than 10 games on one side, so treat them as hints. It's correlation, not proof.</span>
+        <label class="mu-hide-low"><input type="checkbox" id="mu-hide-low" onchange="_muLastCards && renderMatchupCards(_muLastCards)"> Hide small samples</label>
       </div>
       <div class="mu-cards-grid" id="mu-cards-grid"></div>
     </div>
@@ -4640,7 +4691,7 @@ function routeFromHash() {
       }
       openLeader(params.leader, bases, baseAspect, groupLabel);
       if (params.tab && params.tab !== 'cards') {
-        if (params.tab === 'matchups' && params.mu) pendingMatchupOpponent = params.mu;
+        if (params.tab === 'matchups' && params.mu) pendingMatchupOpponent = {leader: params.mu, key: params.mub || null};
         setLeaderTab(params.tab);
       }
     }
@@ -5526,14 +5577,19 @@ function setLeaderTab(tab) {
 
 let matchupData = [];
 let matchupArtCache = {};
-let pendingMatchupOpponent = null;
+let pendingMatchupOpponent = null;   // {leader, key} or a bare leader name (old links)
 let _matchupGen = 0;
+let _matchupSort = 'matches';
+
+const _muColor = wr => wr >= 0.55 ? 'var(--green)' : wr > 0.45 ? 'var(--conv-mid)' : 'var(--red2)';
+const _muKey   = m => m.opponent + '|||' + (m.opponent_base_key || '');
 
 async function loadLeaderMatchups() {
   const gen = ++_matchupGen;
   const grid = document.getElementById('leader-matchups-grid');
   if (!currentLeader) return;
   grid.innerHTML = '<div class="loading" style="grid-column:1/-1;padding:24px">loading…</div>';
+  document.getElementById('mu-summary').textContent = '';
   let url = '/api/leader/' + encodeURIComponent(currentLeader) + '/matchups?format=' + currentFormat + metaParam();
   url += baseParams();
   try {
@@ -5542,8 +5598,10 @@ async function loadLeaderMatchups() {
     matchupData = data;
     renderMatchups();
     if (pendingMatchupOpponent) {
-      const target = matchupData.find(m => m.opponent === pendingMatchupOpponent);
+      const p = pendingMatchupOpponent;
       pendingMatchupOpponent = null;
+      const target = (typeof p === 'object' && p.key && matchupData.find(m => m.opponent === p.leader && m.opponent_base_key === p.key))
+        || matchupData.find(m => m.opponent === (typeof p === 'object' ? p.leader : p));
       if (target) openMatchupDetail(target);
     }
   } catch(e) {
@@ -5553,21 +5611,29 @@ async function loadLeaderMatchups() {
   }
 }
 
+function setMatchupSort(s) {
+  _matchupSort = s;
+  document.querySelectorAll('[data-mu-sort]').forEach(b => b.classList.toggle('active', b.dataset.muSort === s));
+  filterMatchups();
+}
+
 let matchupRows = [];
 
 function renderMatchups() {
   document.getElementById('mu-detail').style.display = 'none';
   document.getElementById('leader-matchups-grid').style.display = '';
+  document.getElementById('mu-controls').style.display = '';
   const searchEl = document.getElementById('mu-search');
   if (searchEl) searchEl.value = '';
 
   const grid = document.getElementById('leader-matchups-grid');
   if (!matchupData.length) {
-    grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;padding:24px">// no matchup data — run the melee scraper to collect match results</div>';
+    matchupRows = [];
+    document.getElementById('mu-summary').textContent = '';
+    grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;padding:24px">// no matchup data for this leader in the selected meta</div>';
     return;
   }
-
-  matchupRows = [...matchupData].sort((a, b) => b.matches - a.matches || (b.win_rate ?? 0) - (a.win_rate ?? 0));
+  matchupRows = [...matchupData];
   filterMatchups();
 }
 
@@ -5575,41 +5641,63 @@ function filterMatchups() {
   const grid = document.getElementById('leader-matchups-grid');
   if (!matchupRows.length) return;
 
-  const q = (document.getElementById('mu-search')?.value || '').toLowerCase();
+  const q   = (document.getElementById('mu-search')?.value || '').toLowerCase();
+  const min = parseInt(document.getElementById('mu-min')?.value) || 1;
+  const adj = r => r.adj_win_rate ?? r.win_rate ?? 0.5;
+  const cmp = {
+    matches: (a, b) => b.matches - a.matches || adj(b) - adj(a),
+    best:    (a, b) => adj(b) - adj(a) || b.matches - a.matches,
+    worst:   (a, b) => adj(a) - adj(b) || b.matches - a.matches,
+  }[_matchupSort];
   const visible = matchupRows
-    .map((r, i) => ({ r, i }))
-    .filter(({ r }) => !q
+    .filter(r => r.matches >= min)
+    .filter(r => !q
       || r.opponent.toLowerCase().includes(q)
-      || (r.opponent_base_group || '').toLowerCase().includes(q)
-    );
+      || bgLabel(r.opponent, r.opponent_base_group).toLowerCase().includes(q))
+    .sort(cmp);
+
+  // Summary over the matchups that pass the min-matches filter
+  const shown = matchupRows.filter(r => r.matches >= min);
+  const W = shown.reduce((s, r) => s + r.wins, 0), L = shown.reduce((s, r) => s + r.losses, 0);
+  const fav = shown.filter(r => adj(r) >= 0.55).length, unf = shown.filter(r => adj(r) <= 0.45).length;
+  const hidden = matchupRows.length - shown.length;
+  document.getElementById('mu-summary').innerHTML = shown.length
+    ? `<span><b>${shown.length}</b> matchups</span><span><b>${W}–${L}</b> record</span>`
+      + `<span class="mu-sum-good"><b>${fav}</b> favored</span><span class="mu-sum-bad"><b>${unf}</b> unfavored</span>`
+      + (hidden ? `<span class="mu-sum-dim">${hidden} with fewer than ${min} matches hidden</span>` : '')
+    : '';
 
   if (!visible.length) {
-    grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;padding:24px">// no matchups match your search</div>';
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;padding:24px">// ${q ? 'no matchups match your search' : `no matchups with ${min}+ matches — lower Min matches`}</div>`;
     return;
   }
 
-  grid.innerHTML = visible.map(({ r, i }) => {
-    const wr    = r.win_rate ?? 0;
-    const pct   = Math.round(wr * 100);
-    const color = wr >= 0.55 ? 'var(--green)' : wr >= 0.45 ? 'var(--conv-mid)' : 'var(--red2)';
-    return `<div class="matchup-card" data-idx="${i}" id="mu-${i}">
+  grid.innerHTML = visible.map((r, i) => {
+    const pct   = Math.round((r.win_rate ?? 0) * 100);
+    const color = _muColor(adj(r));
+    const low   = r.matches < 10;
+    const tip   = `${r.wins}–${r.losses} over ${r.matches} matches · ${pct}% win rate (recent events weigh more) · ${Math.round(adj(r) * 100)}% adjusted for sample size${low ? ' · small sample' : ''}`;
+    return `<div class="matchup-card${low ? ' low-n' : ''}" data-key="${escHtml(_muKey(r))}" title="${escHtml(tip)}" tabindex="0" role="button">
   <div class="matchup-art" id="mu-art-${i}"></div>
   <div class="matchup-info">
-    <div class="matchup-name">${shortName(r.opponent)}</div>
-    <div class="matchup-base">${bgLabel(r.opponent, r.opponent_base_group)}</div>
-    <div class="matchup-games">${r.wins}W – ${r.losses}L (${r.matches} matches)</div>
+    <div class="matchup-name">${escHtml(shortName(r.opponent))}</div>
+    <div class="matchup-base">${escHtml(bgLabel(r.opponent, r.opponent_base_group))}</div>
+    <div class="matchup-games">${r.wins}–${r.losses}<span> · ${r.matches} match${r.matches === 1 ? '' : 'es'}</span></div>
   </div>
-  <div class="matchup-winrate" style="color:${color}">${pct}%</div>
-  <div class="matchup-bar" style="width:${pct}%;background:${color};opacity:0.6"></div>
+  <div class="matchup-winrate" style="color:${color}">${pct}%${low ? '<sup>?</sup>' : ''}</div>
+  <div class="matchup-bar"><div style="width:${pct}%;background:${color}"></div></div>
 </div>`;
   }).join('');
 
-  grid.onclick = e => {
-    const card = e.target.closest('.matchup-card[data-idx]');
-    if (card) openMatchupDetail(matchupRows[parseInt(card.dataset.idx)]);
+  const byKey = new Map(matchupRows.map(r => [_muKey(r), r]));
+  const open = e => {
+    const card = e.target.closest('.matchup-card[data-key]');
+    if (card) openMatchupDetail(byKey.get(card.dataset.key));
   };
+  grid.onclick = open;
+  grid.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(e); } };
 
-  visible.forEach(({ r, i }) => {
+  visible.forEach((r, i) => {
     fetchLeaderCard(r.opponent).then(d => {
       const el = document.getElementById('mu-art-' + i);
       if (!el) return;
@@ -5622,22 +5710,38 @@ function filterMatchups() {
 function closeMatchupDetail() {
   document.getElementById('mu-detail').style.display = 'none';
   document.getElementById('leader-matchups-grid').style.display = '';
+  document.getElementById('mu-controls').style.display = '';
+  document.getElementById('mu-summary').style.display = '';
   history.replaceState(null, '', buildLeaderHash());
 }
 
 async function openMatchupDetail(matchup) {
+  if (!matchup) return;
   document.getElementById('leader-matchups-grid').style.display = 'none';
+  document.getElementById('mu-controls').style.display = 'none';
+  document.getElementById('mu-summary').style.display = 'none';
   document.getElementById('mu-detail').style.display = '';
-  history.replaceState(null, '', buildLeaderHash() + '&mu=' + encodeURIComponent(matchup.opponent));
+  history.replaceState(null, '', buildLeaderHash() + '&mu=' + encodeURIComponent(matchup.opponent)
+    + (matchup.opponent_base_key ? '&mub=' + encodeURIComponent(matchup.opponent_base_key) : ''));
 
-  const wr    = matchup.win_rate ?? 0;
-  const pct   = Math.round(wr * 100);
-  const color = wr >= 0.55 ? 'var(--green)' : wr >= 0.45 ? 'var(--conv-mid)' : 'var(--red2)';
-  document.getElementById('mu-detail-title').textContent = shortName(matchup.opponent) + ' — ' + bgLabel(matchup.opponent, matchup.opponent_base_group);
-  document.getElementById('mu-detail-sub').textContent = matchup.wins + 'W – ' + matchup.losses + 'L (' + matchup.matches + ' matches)';
-  document.getElementById('mu-detail-wr').textContent = pct + '%';
-  document.getElementById('mu-detail-wr').style.color = color;
+  const pct   = Math.round((matchup.win_rate ?? 0) * 100);
+  const adjWr = matchup.adj_win_rate ?? matchup.win_rate ?? 0.5;
+  document.getElementById('mu-detail-title').innerHTML = `<span style="color:var(--text3);font-weight:500">vs</span> ${escHtml(shortName(matchup.opponent))}`
+    + `<span class="mu-detail-base">${escHtml(bgLabel(matchup.opponent, matchup.opponent_base_group))}</span>`;
+  document.getElementById('mu-detail-sub').textContent = `${matchup.wins}–${matchup.losses} over ${matchup.matches} matches`
+    + (matchup.matches < 10 ? ' · small sample' : '');
+  const wrEl = document.getElementById('mu-detail-wr');
+  wrEl.innerHTML = `${pct}%<small>win rate</small>`;
+  wrEl.style.color = _muColor(adjWr);
+  const art = document.getElementById('mu-detail-art');
+  art.style.backgroundImage = '';
+  fetchLeaderCard(matchup.opponent).then(d => {
+    const url = d?.back_art_url || d?.front_art_url;
+    if (url) art.style.backgroundImage = `url(${url})`;
+  });
+  _muLastCards = null;
   document.getElementById('mu-cards-grid').innerHTML = '<div class="loading" style="grid-column:1/-1;padding:24px">loading…</div>';
+  document.getElementById('mu-detail').scrollIntoView({block: 'nearest'});
 
   let url = '/api/leader/' + encodeURIComponent(currentLeader) + '/matchup-cards'
     + '?opponent=' + encodeURIComponent(matchup.opponent)
@@ -5655,54 +5759,64 @@ async function openMatchupDetail(matchup) {
   }
 }
 
+let _muLastCards = null;
 function renderMatchupCards(data) {
+  _muLastCards = data;
   const grid = document.getElementById('mu-cards-grid');
-  const THRESHOLD = 0.09;
-  const byMatches = (a, b) => b.match_count - a.match_count;
-  const better = data.filter(r => (r.delta ?? 0) >=  THRESHOLD).sort(byMatches);
-  const worse  = data.filter(r => (r.delta ?? 0) <= -THRESHOLD).sort(byMatches);
+  const THRESHOLD = 0.05;   // raw with-vs-without gap worth showing
+  const hideLow = document.getElementById('mu-hide-low')?.checked;
+  // Show everything with a visible gap; rank by the sample-adjusted lift so
+  // well-supported cards lead and 1–2 game outliers sink to the end.
+  const eligible = data.filter(r => r.lift != null && (!hideLow || !r.low_sample));
+  // Well-sampled cards first, then small samples; each by adjusted lift.
+  const better = eligible.filter(r => r.lift >=  THRESHOLD).sort((a, b) => (a.low_sample - b.low_sample) || b.adj_lift - a.adj_lift);
+  const worse  = eligible.filter(r => r.lift <= -THRESHOLD).sort((a, b) => (a.low_sample - b.low_sample) || a.adj_lift - b.adj_lift);
+  const total  = data[0]?.total_matches || 0;
 
   if (!better.length && !worse.length) {
-    grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;padding:24px">// no cards with ≥10% win rate impact in this matchup</div>';
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;padding:24px">// ${total < 2
+      ? `only ${total} game${total === 1 ? '' : 's'} with a decklist in this matchup — not enough to compare cards`
+      : hideLow ? 'no card with 10+ games each way swings this matchup — untick "Hide small samples" to see the rest'
+      : 'no card swings this matchup by 5pp or more'}</div>`;
     return;
   }
 
   let idx = 0;
   const artQueue = [];
   const cardTile = r => {
-    const i      = idx++;
-    const wr     = r.win_rate ?? 0;
-    const delta  = r.delta ?? 0;
-    const pct    = Math.round(wr * 100);
-    const dpct   = Math.round(Math.abs(delta) * 100);
-    const dSign  = delta >= 0 ? '+' : '−';
-    const cc     = delta >= 0 ? 'good' : 'bad';
-    const safe   = r.card_name.replace(/"/g, '&quot;').replace(/&/g, '&amp;');
+    const i     = idx++;
+    const lift  = r.lift ?? 0;
+    const cc    = lift >= 0 ? 'good' : 'bad';
+    const sign  = lift >= 0 ? '+' : '−';
+    const wPct  = Math.round((r.win_rate ?? 0) * 100);
+    const woPct = r.without_win_rate == null ? '—' : Math.round(r.without_win_rate * 100);
+    const safe  = escHtml(r.card_name);
     const { name: mucName, subtitle: mucSub } = cardNameParts(r.card_name);
     artQueue.push({ name: r.card_name, id: 'muc-art-' + i });
-    return `<div class="card-tile conv-${cc}" data-card="${safe}" id="muc-${i}">
+    const tip = `With it: ${wPct}% over ${r.match_count} games · Without: ${woPct}% over ${r.without_matches} games${r.low_sample ? ' · small sample' : ''}`;
+    return `<div class="card-tile conv-${cc}${r.low_sample ? ' low-n' : ''}" data-card="${safe}" id="muc-${i}" title="${escHtml(tip)}">
   <div class="ct-art" id="muc-art-${i}"></div>
   <div class="ct-scrim"></div>
   <div class="ct-top">
-    <div class="ct-badge">${r.match_count}<span class="ct-badge-label">m</span></div>
+    <div class="ct-badge">${r.match_count}<span class="ct-badge-label">g</span></div>
   </div>
   <div class="ct-bottom">
-    <div class="ct-name"${mucSub ? ` data-tooltip="${mucSub}"` : ''}>${mucName}</div>
+    <div class="ct-name"${mucSub ? ` data-tooltip="${escHtml(mucSub)}"` : ''}>${escHtml(mucName)}</div>
+    <div class="mu-ct-split">${wPct}% <span>with</span> · ${woPct}% <span>without</span></div>
     <div class="ct-stats">
-      <span class="ct-incl">${pct}%</span>
-      <span class="ct-conv ${cc}">${dSign}${dpct}%</span>
+      <span class="ct-conv ${cc}">${sign}${Math.round(Math.abs(lift) * 100)}pp${r.low_sample ? '?' : ''}</span>
     </div>
   </div>
 </div>`;
   };
 
-  const section = (title, rows) => rows.length
-    ? `<div class="mu-section-hdr">${title}</div>` + rows.map(cardTile).join('')
+  const section = (title, sub, rows) => rows.length
+    ? `<div class="mu-section-hdr">${title}<span>${sub}</span></div>` + rows.map(cardTile).join('')
     : '';
 
   grid.innerHTML =
-    section('Better in matchup', better) +
-    section('Worse in matchup', worse);
+    section('Win more with', `${better.length} card${better.length === 1 ? '' : 's'}`, better) +
+    section('Win less with', `${worse.length} card${worse.length === 1 ? '' : 's'}`, worse);
 
   grid.onclick = e => {
     const tile = e.target.closest('.card-tile[data-card]');
@@ -7177,7 +7291,7 @@ async function loadMatrix() {
         const colC = colCombos[ci];
         return `<td class="mx-cell ${cls}" data-ri="${ri}" data-ci="${ci}"
           data-row-leader="${esc(rowC.leader)}" data-row-bases="${esc((rowC.bases||[]).join('|'))}" data-row-base-group="${esc(rowC.base_group)}"
-          data-col-leader="${esc(colC.leader)}"
+          data-col-leader="${esc(colC.leader)}" data-col-key="${esc(colC.base_key || '')}"
           title="${esc(rowC.leader)}/${esc(bgLabel(rowC.leader, rowC.base_group))} vs ${esc(colC.leader)}/${esc(bgLabel(colC.leader, colC.base_group))}: ${pct}% (${cell.matches}m)"
         >${pct}%</td>`;
       }).join('');
@@ -7241,7 +7355,7 @@ async function loadMatrix() {
       const cell = e.target.closest('.mx-cell[data-row-leader]');
       if (!cell) return;
       openLeader(cell.dataset.rowLeader, cell.dataset.rowBases || null, null, cell.dataset.rowBaseGroup || null);
-      pendingMatchupOpponent = cell.dataset.colLeader;
+      pendingMatchupOpponent = {leader: cell.dataset.colLeader, key: cell.dataset.colKey || null};
       setLeaderTab('matchups');
     });
 
