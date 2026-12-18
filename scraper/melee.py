@@ -22,7 +22,6 @@ Usage:
     python -m scraper.melee --limit 20            # most recent 20
     python -m scraper.melee --melee-id 408083     # single tournament by melee ID
     python -m scraper.melee --cards               # also fetch full decklists
-    python -m scraper.melee --refresh-views       # just refresh materialized views
     python -m scraper.melee --backfill-variants   # tag existing Lando BT decklists
     python -m scraper.melee --eternal             # Eternal format events
     python -m scraper.melee --eternal --melee-id 123  # single Eternal tournament
@@ -721,6 +720,34 @@ def _deck_variant(standing_id: int, leader: str) -> Optional[str]:
     return None
 
 
+def _variant_world(standing_id: int) -> Optional[str]:
+    """World for a variant-leader deck: the one world whose indicator cards it
+    plays in the main deck OR sideboard (e.g. Sando Aqua Monster sided in a
+    Heroic Lando list). No fallback to the base's world, so a world base played
+    without its cards groups with the plain-aspect 30-HP builds."""
+    rows = db.fetchall("""
+        SELECT DISTINCT wbi.world FROM decklist_cards dc
+        JOIN world_base_indicators wbi ON LOWER(wbi.card_name) = LOWER(dc.card_name)
+        WHERE dc.standing_id = %s AND dc.quantity > 0
+    """, [standing_id])
+    return rows[0]["world"] if len(rows) == 1 else None
+
+
+def _tag_variant(standing_id: int, leader: str) -> bool:
+    """Relabel a variant deck's leader (standings + matches) and set its world."""
+    variant = _deck_variant(standing_id, leader)
+    if not variant:
+        return False
+    new_leader = f"{leader} {variant}"
+    db.execute("UPDATE standings SET leader = %s, world = %s WHERE id = %s",
+               [new_leader, _variant_world(standing_id), standing_id])
+    db.execute("UPDATE matches SET p1_leader = %s WHERE p1_standing_id = %s AND p1_leader = %s",
+               [new_leader, standing_id, leader])
+    db.execute("UPDATE matches SET p2_leader = %s WHERE p2_standing_id = %s AND p2_leader = %s",
+               [new_leader, standing_id, leader])
+    return True
+
+
 def save_decklist(standing_id: int, cards: list[dict], tbl: str = "decklist_cards"):
     db.execute(f"DELETE FROM {tbl} WHERE standing_id=%s", (standing_id,))
     for c in cards:
@@ -761,14 +788,7 @@ def save_decklist(standing_id: int, cards: list[dict], tbl: str = "decklist_card
         # Tag deck variant (e.g. Lando BT Vigilance vs Heroic)
         standing_row = db.fetchone("SELECT leader FROM standings WHERE id = %s", [standing_id])
         if standing_row and standing_row.get("leader") == "Lando Calrissian, Full Sabacc":
-            variant = _deck_variant(standing_id, standing_row["leader"])
-            if variant:
-                new_leader = f"{standing_row['leader']} {variant}"
-                db.execute("UPDATE standings SET leader = %s WHERE id = %s", [new_leader, standing_id])
-                db.execute("UPDATE matches SET p1_leader = %s WHERE p1_standing_id = %s AND p1_leader = %s",
-                           [new_leader, standing_id, standing_row["leader"]])
-                db.execute("UPDATE matches SET p2_leader = %s WHERE p2_standing_id = %s AND p2_leader = %s",
-                           [new_leader, standing_id, standing_row["leader"]])
+            _tag_variant(standing_id, standing_row["leader"])
 
         # Keep standing_world_tag populated for other API endpoints
         card_names = [c["card_name"] for c in cards if c.get("quantity", 0) > 0]
@@ -1204,11 +1224,7 @@ def sync_from_swu(
 
     log.info(f"\nSync complete: {ok} imported, {fail} failed, {skipped} skipped")
 
-    log.info("Refreshing materialized views...")
-    if eternal:
-        db.execute_autocommit("SELECT refresh_eternal_views()")
-    else:
-        db.execute_autocommit("SELECT refresh_all_views()")
+    if not eternal:
         _refresh_player_identities()
     log.info("Done.")
 
@@ -1329,11 +1345,7 @@ def sync_from_hub(
 
     log.info(f"\nSync complete: {ok} imported, {fail} failed, {skipped} skipped")
 
-    log.info("Refreshing materialized views...")
-    if eternal:
-        db.execute_autocommit("SELECT refresh_eternal_views()")
-    else:
-        db.execute_autocommit("SELECT refresh_all_views()")
+    if not eternal:
         _refresh_player_identities()
     log.info("Done.")
 
@@ -1467,11 +1479,6 @@ def refresh_placements(
         f"{updated_total} standings processed, {fail} events failed"
     )
 
-    log.info("Refreshing materialized views...")
-    if eternal:
-        db.execute_autocommit("SELECT refresh_eternal_views()")
-    else:
-        db.execute_autocommit("SELECT refresh_all_views()")
     log.info("Done.")
 
 
@@ -1799,18 +1806,10 @@ def backfill_deck_variants():
         JOIN decklist_cards dc ON dc.standing_id = s.id
         WHERE s.leader = 'Lando Calrissian, Full Sabacc'
     """)
-    tagged = 0
-    for row in rows:
-        sid, leader = row["id"], row["leader"]
-        variant = _deck_variant(sid, leader)
-        if variant:
-            new_leader = f"{leader} {variant}"
-            db.execute("UPDATE standings SET leader = %s WHERE id = %s", [new_leader, sid])
-            db.execute("UPDATE matches SET p1_leader = %s WHERE p1_standing_id = %s AND p1_leader = %s",
-                       [new_leader, sid, leader])
-            db.execute("UPDATE matches SET p2_leader = %s WHERE p2_standing_id = %s AND p2_leader = %s",
-                       [new_leader, sid, leader])
-            tagged += 1
+    tagged = sum(_tag_variant(row["id"], row["leader"]) for row in rows)
+    # Already-tagged variants: re-derive world from main deck + sideboard.
+    for row in db.fetchall("SELECT id FROM standings WHERE leader ~ '^Lando Calrissian, Full Sabacc (Heroic|Vigilance)$'"):
+        db.execute("UPDATE standings SET world = %s WHERE id = %s", [_variant_world(row["id"]), row["id"]])
     log.info(f"backfill_deck_variants: tagged {tagged}/{len(rows)} standings")
 
 
@@ -1825,7 +1824,6 @@ if __name__ == "__main__":
     parser.add_argument("--days",         type=int, default=5, help="Only scrape events from the last N days (0=all)")
     parser.add_argument("--melee-id",     default=None,    help="Import single tournament by melee ID")
     parser.add_argument("--cards",         action="store_true", help="Also fetch full decklists")
-    parser.add_argument("--refresh-views",       action="store_true", help="Just refresh materialized views")
     parser.add_argument("--backfill-variants",   action="store_true", help="Tag existing decklists with deck variants (e.g. Lando BT)")
     parser.add_argument("--refresh-placements", action="store_true", help="Re-fetch placements for already-scraped events (top-8 catch-up)")
     parser.add_argument("--resolve-uuids", action="store_true", help="Resolve melee account UUIDs from decklist pages")
@@ -1838,7 +1836,6 @@ if __name__ == "__main__":
 
     if args.backfill_variants:
         backfill_deck_variants()
-        db.execute_autocommit("SELECT refresh_all_views()")
         log.info("Done.")
     elif args.resolve_uuids:
         _resolve_uuids_from_decklists()
@@ -1848,17 +1845,8 @@ if __name__ == "__main__":
             eternal  = args.eternal,
             limit    = args.limit,
         )
-    elif args.refresh_views:
-        log.info("Refreshing materialized views...")
-        db.execute_autocommit("SELECT refresh_all_views()")
-        db.execute_autocommit("SELECT refresh_eternal_views()")
-        log.info("Done.")
     elif args.melee_id:
         import_tournament(args.melee_id, fetch_cards=args.cards, eternal=args.eternal)
-        if args.eternal:
-            db.execute_autocommit("SELECT refresh_eternal_views()")
-        else:
-            db.execute_autocommit("SELECT refresh_all_views()")
     elif args.swu:
         sync_from_swu(
             event_type_ids = args.swu_types or [SWU_TYPE_PQ, SWU_TYPE_SQ],

@@ -9,8 +9,6 @@ Checks (for events in the last --days days):
   3. Standings missing leader or base info → logged for investigation
   4. MWR consistency: stored match_win_rate vs wins computed from match rows
   5. Bracket reconciliation for all recent events (placement 1/2 from Finals match)
-
-Refreshes materialized views when done.
 """
 import argparse
 import logging
@@ -155,11 +153,6 @@ def validate(days: int = 8, dry_run: bool = False) -> None:
                     import_tournament(melee_id, fetch_cards=True)
                 except Exception as exc:
                     log.error(f"  Failed: {exc}", exc_info=True)
-
-    # ── 6. Refresh views ──────────────────────────────────────────────────────
-    if not dry_run:
-        log.info("\nRefreshing materialized views...")
-        db.execute_autocommit("SELECT refresh_all_views()")
 
     log.info("\n=== Validation complete ===")
 

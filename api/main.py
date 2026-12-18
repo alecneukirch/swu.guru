@@ -183,22 +183,10 @@ def _canonical_leader(ldr: str) -> str:
     return ldr
 
 
-# Bases that change how a deck is built (splash an off-aspect, Force) stay their
-# own group even for variant leaders; every other base of a variant merges into
-# one 'All bases' row (the variant suffix already says how the deck is built).
-_VARIANT_OWN_GROUP = ('__splash', '__force')
-_VARIANT_OWN_GROUP_SQL = "'__(splash|force)$'"
-
-def _variant_group(leader: str, key, label):
-    """(key, label) for a leader + base group, merging variant-leader groups."""
-    if _canonical_leader(leader) != leader and not (key or '').endswith(_VARIANT_OWN_GROUP):
-        return '*', 'All bases'
-    return key, label
-
 # ── World-aware base group helpers ─────────────────────────────────────────────
 # A world-specific group_key (e.g. 'vigilance__naboo') is only used when the
 # standing's world column matches the world in the key; otherwise the deck falls
-# back to the plain aspect bucket (e.g. 'vigilance__plain'). This separates
+# back to the plain aspect bucket (keyed by aspect, e.g. 'Vigilance'). This separates
 # "plays Naboo indicator cards" from "just uses a Naboo base for resources".
 _BG  = ("CASE"
         " WHEN br.group_key ~ '^[a-z]+__(naboo|endor|kashyyyk|tatooine)$'"
@@ -211,8 +199,10 @@ _BK  = ("CASE"
         " WHEN br.group_key ~ '^[a-z]+__(naboo|endor|kashyyyk|tatooine)$'"
         "      AND LOWER({w}) = split_part(br.group_key, '__', 2)"
         "   THEN br.group_key"
+        # A world base without its world's cards joins the plain-aspect bucket,
+        # keyed by aspect exactly like the plain bases themselves.
         " WHEN br.group_key ~ '^[a-z]+__(naboo|endor|kashyyyk|tatooine)$'"
-        "   THEN regexp_replace(br.group_key, '__(naboo|endor|kashyyyk|tatooine)$', '__plain')"
+        "   THEN COALESCE(br.aspect, {b})"
         " WHEN br.group_key ~ '__plain$'"
         "   THEN COALESCE(br.aspect, {b})"
         " ELSE COALESCE(br.group_key, {b}) END")
@@ -691,7 +681,6 @@ def leaders_by_base(
         aspect    = r['base_aspect'] or 'none'
         # Variant leaders (Lando Heroic/Vigilance) already encode their build:
         # don't split them by base trait group — one row per variant.
-        grp_key, grp_lbl = _variant_group(r['leader'], grp_key, grp_lbl)
 
         combo_key = f"{r['leader']}|||{grp_key}"
         if combo_key not in groups:
@@ -1218,12 +1207,8 @@ def card_copy_matrix(
     t  = _tnames(format)
     sc = stat_scope(meta_id, days, decay=decay, min_players=min_players)
     w  = sc.w
-    # Variant leaders (Lando Heroic/Vigilance) already encode their aspect build,
-    # so don't split them further by base trait group: one panel per variant.
-    _var = (f"s.leader ~ ' (Vigilance|Heroic)$' "
-            f"AND COALESCE({_bk('s.world', 's.base')}, '') !~ {_VARIANT_OWN_GROUP_SQL}")
-    _gk  = f"CASE WHEN {_var} THEN '*' ELSE {_bk('s.world', 's.base')} END"
-    _gl  = f"CASE WHEN {_var} THEN 'All bases' ELSE {_bg('s.world', 's.base')} END"
+    _gk  = _bk('s.world', 's.base')
+    _gl  = _bg('s.world', 's.base')
     # Top-cut predicate (inlined: top_pct is a validated float)
     _cut = (f"s.placement <= GREATEST(1, CEIL(e.player_count * {float(top_pct)!r}))"
             if top_pct else "s.placement <= 8")
@@ -1788,9 +1773,6 @@ def leader_matchups(
         grp_key = r['base_key']   or r['opponent_base'] or ''
         grp_lbl = r['base_group'] or r['opponent_base'] or ''
         own_key = r['own_key'] or ''
-        # Variant leaders (Lando Heroic/Vigilance) merge base groups as in the grid
-        grp_key, grp_lbl = _variant_group(r['opponent'], grp_key, grp_lbl)
-        own_key = _variant_group(leader, own_key, None)[0]
         # Same leader + same base group is a true mirror: always 50%, so skip it
         # (as the matrix does). Mirrors on a different base group stay.
         if r['opponent'] == leader and own_key == grp_key:
@@ -2220,7 +2202,7 @@ def leader_elo_breakdown(
 def _combo_groups(t: dict, sc: StatScope, min_decks: int, limit: int) -> list[dict]:
     """Leader + world-aware base-group combos, as in the leader grid.
     Each: leader, base_group, base_key, base_aspect, bases, decks (raw), w_decks.
-    Variant leaders (Lando Heroic/Vigilance) are one combo with base_key '*'."""
+    Variant leaders (Lando Heroic/Vigilance) group by base like any other leader."""
     rows = db.fetchall(f"""
         SELECT s.leader, s.base,
                {_bg('s.world','s.base')} AS base_group,
@@ -2240,7 +2222,6 @@ def _combo_groups(t: dict, sc: StatScope, min_decks: int, limit: int) -> list[di
     groups: dict = {}
     for r in rows:
         key, lbl = r["base_key"] or r["base"], r["base_group"] or r["base"]
-        key, lbl = _variant_group(r["leader"], key, lbl)
         combo = f"{r['leader']}|||{key}"
         g = groups.setdefault(combo, {"leader": r["leader"], "base_group": lbl, "base_key": key,
                                       "base_aspect": r["base_aspect"] or "none",
@@ -2279,7 +2260,7 @@ def _combo_matches(t: dict, sc: StatScope, leaders: list[str],
     """, leaders + leaders + sc.params)
 
     def key(leader, bk, base):
-        return f"{leader}|||{_variant_group(leader, bk or base, None)[0]}"
+        return f"{leader}|||{bk or base}"
     for m in rows:
         m["p1_key"] = key(m["p1_leader"], m["p1_bk"], m["p1_base"])
         m["p2_key"] = key(m["p2_leader"], m["p2_bk"], m["p2_base"])
