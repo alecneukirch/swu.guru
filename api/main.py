@@ -4724,46 +4724,65 @@ def generate_deck(
         return result
 
     def build_sideboard(main_copies: dict[str, int], target: int = 10) -> list[dict]:
-        min_sb_rate = max(0.3, 5.0 / n_ref)
+        # Sideboards vary far more than main decks: only a handful of cards
+        # clear a high inclusion bar, so filling from that set alone left
+        # lists short (e.g. 7 cards / 9 copies for Wicket Command Splash when
+        # every reference list runs 10). Core picks first, then keep going
+        # down the inclusion ranking (cards seen in at least 2 lists), then
+        # top up copies of chosen cards toward their most-played count.
+        core_rate = max(0.3, 5.0 / n_ref)
         entries = []
         for (name, is_sb), d in card_data.items():
             if not is_sb:
                 continue
-            already  = main_copies.get(name, 0)
-            max_more = 3 - already
-            if max_more <= 0:
+            max_more = 3 - main_copies.get(name, 0)
+            if max_more <= 0 or d["deck_count"] < 2:
                 continue
-            inc_rate  = d["deck_count"] / n_ref
-            if inc_rate < min_sb_rate:
-                continue
-            best_qty  = min(_best_copies(d), max_more)
+            inc_rate = d["deck_count"] / n_ref
+            best_qty = min(_best_copies(d), max_more)
             entries.append({
-                "card_name": name,
-                "inc_rate":  inc_rate,
-                "best_qty":  best_qty,
+                "card_name":  name,
+                "inc_rate":   inc_rate,
+                "best_qty":   best_qty,
+                "top_qty":    min(max(d["qty_counts"]), max_more),
                 "card_score": inc_rate * best_qty,
-                "max_more":  max_more,
+                "max_more":   max_more,
+                "core":       inc_rate >= core_rate,
             })
-
-        entries.sort(key=lambda x: x["card_score"], reverse=True)
+        entries.sort(key=lambda x: (not x["core"], -x["card_score"]))
 
         result, total = [], 0
         for e in entries:
             if total >= target:
                 break
-            copies = max(1, e["best_qty"])
-            copies = min(copies, e["max_more"], target - total)
-            if copies <= 0:
-                continue
+            copies = min(max(1, e["best_qty"]), e["max_more"], target - total)
             result.append({"name": e["card_name"], "count": copies,
-                           "incRate": round(e["inc_rate"], 3)})
+                           "incRate": round(e["inc_rate"], 3), "_e": e})
             total += copies
 
+        # Still short (few distinct cards seen): add copies, most-played first
+        for r in sorted(result, key=lambda r: -r["_e"]["card_score"]):
+            if total >= target:
+                break
+            extra = min(r["_e"]["top_qty"] - r["count"], target - total)
+            if extra > 0:
+                r["count"] += extra
+                total += extra
+
+        for r in result:
+            del r["_e"]
         return result
 
     main_deck_entries = build_main_deck(target=target_main)
     main_copies       = {e["name"]: e["count"] for e in main_deck_entries}
-    sideboard_entries = build_sideboard(main_copies, target=10)
+    # Sideboard target: median sideboard size of the reference lists (Premier caps at 10)
+    _sb_sizes = defaultdict(int)
+    for row in card_rows:
+        if row["is_sideboard"]:
+            _sb_sizes[row["standing_id"]] += row["quantity"]
+    _sb_list = sorted(_sb_sizes.values())
+    sb_target = min(10, _sb_list[len(_sb_list) // 2]) if _sb_list else 10
+    sideboard_entries = build_sideboard(main_copies, target=sb_target)
 
     # ── Step 3: resolve card collector_number IDs ─────────────────────────────
     all_names = [e["name"] for e in main_deck_entries + sideboard_entries]
