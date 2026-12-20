@@ -25,6 +25,7 @@ Both steps every time — don't wait to be asked. `frontend/index.html` and `api
 | Infra | `docker-compose.yml` | App (`swuguru`), scheduler (`swuguru-scheduler`), Traefik, Prometheus, Grafana, Falco. |
 
 Postgres runs **externally** — connection via `.env` (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`).
+Live database is `swu_guru` (since 2026-12-20; tournament data re-scraped from IC27 on). Every object in it is owned by the app user `swu_user`, so schema migrations run as the app user. The previous database `swu_cards` is kept untouched as a fallback (switch back = change `DB_NAME`). `swu_tracker` on the same server belongs to something else — leave it alone.
 
 ---
 
