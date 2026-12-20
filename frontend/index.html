@@ -3035,6 +3035,12 @@ select option { background: var(--surface2); }
   padding: 2px 6px;
 }
 .pd-deck-link:hover { background: color-mix(in srgb, var(--highlight) 10%, transparent); }
+.tl-list { padding: 8px 24px 16px; max-width: 980px; }
+#modal-toplists .tl-list { padding: 4px 20px 8px; }
+.tl-list .pd-event-row:hover { margin: 0 -20px; padding: 10px 20px; }
+.tl-list a.pd-event-row { color: inherit; text-decoration: none; }
+.tl-copies { font-family: var(--mono); font-size: 10px; color: var(--highlight); }
+.tl-more { margin: 10px 0 0; }
 .pd-top8-badge {
   font-family: var(--mono);
   font-size: 9px;
@@ -3506,6 +3512,7 @@ select.sl-input { cursor: pointer; }
     <button class="lp-tab"        id="lp-tab-weaknesses" onclick="setLeaderTab('weaknesses')">Weaknesses</button>
     <button class="lp-tab"        id="lp-tab-mirror"     onclick="setLeaderTab('mirror')">Mirror</button>
     <button class="lp-tab"        id="lp-tab-synergy"    onclick="setLeaderTab('synergy')">Synergy</button>
+    <button class="lp-tab"        id="lp-tab-decklists"  onclick="setLeaderTab('decklists')">Decklists</button>
   </div>
 
   <!-- Cards tab -->
@@ -3649,6 +3656,12 @@ select.sl-input { cursor: pointer; }
     <div class="synergy-grid" id="leader-synergy-grid">
       <div class="loading" style="padding:24px;grid-column:1/-1">loading…</div>
     </div>
+  </div>
+
+  <!-- Decklists tab -->
+  <div id="lp-panel-decklists" style="display:none">
+    <p class="lp-tab-desc">Best finishes with a published decklist for this leader and base group: winners first, then bigger events, then most recent. <b>DECK ↗</b> opens the list on melee.gg.</p>
+    <div class="tl-list" id="leader-toplists"></div>
   </div>
 
 </div>
@@ -4326,6 +4339,7 @@ let cardSortDir    = -1;
 let eventsData     = [];
 let modalCard      = '';
 let modalTab       = 'overview';
+let modalTopLists  = null;   // {key, data} for the open card's Top Decklists
 let modalPct       = null;   // copy-matrix top cut: null = top 8, else top fraction of field
 let modalLeaderData = [];
 let modalMatrixData = {};
@@ -5211,6 +5225,7 @@ function onLeaderFilterChange() {
   }
   else if (leaderTab === 'weaknesses') loadLeaderWeaknesses();
   else if (leaderTab === 'mirror')     loadLeaderMirror();
+  else if (leaderTab === 'decklists')  loadLeaderTopLists();
 }
 
 function shareLeader(btn) {
@@ -5601,7 +5616,7 @@ let leaderTab = 'cards';
 
 function setLeaderTab(tab) {
   leaderTab = tab;
-  ['cards','matchups','weaknesses','mirror','synergy'].forEach(t => {
+  ['cards','matchups','weaknesses','mirror','synergy','decklists'].forEach(t => {
     document.getElementById('lp-tab-' + t).classList.toggle('active', t === tab);
     document.getElementById('lp-panel-' + t).style.display = t === tab ? '' : 'none';
   });
@@ -5610,6 +5625,56 @@ function setLeaderTab(tab) {
   if (tab === 'weaknesses' && currentLeader) loadLeaderWeaknesses();
   if (tab === 'mirror'     && currentLeader) loadLeaderMirror();
   if (tab === 'synergy'    && currentLeader) loadLeaderSynergy();
+  if (tab === 'decklists'  && currentLeader) loadLeaderTopLists();
+}
+
+// ══ TOP DECKLISTS ═══════════════════════════════════════════════════════════
+// Shared by the leader page's Decklists tab and the card modal (decks running
+// the card). opts.showLeader adds the leader name; opts.card shows copies.
+function renderTopLists(data, opts = {}) {
+  const decks = data?.decks || [];
+  if (!decks.length) return '<div class="empty-state" style="padding:16px 0">// no published decklists in this scope</div>';
+  const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({1:'st',2:'nd',3:'rd'}[n % 10] || 'th'));
+  const rows = decks.map(r => {
+    const pCls   = r.placement === 1 ? 'p1' : r.placement <= 3 ? 'p2' : '';
+    const record = r.match_wins != null ? `${r.match_wins}–${r.match_losses ?? 0}${r.match_draws ? '–' + r.match_draws : ''}` : '';
+    const url    = /^https:\/\//.test(r.decklist_url || '') ? r.decklist_url : '';
+    const copies = opts.card ? [r.main_copies ? `${r.main_copies}× main` : '', r.sb_copies ? `${r.sb_copies}× side` : ''].filter(Boolean).join(' · ') : '';
+    const tag    = url ? 'a' : 'div';
+    return `<${tag} class="pd-event-row"${url ? ` href="${escHtml(url)}" target="_blank" rel="noopener"` : ''}>
+  <div class="pd-place ${pCls}">${ord(r.placement)}</div>
+  <div class="pd-event-info">
+    <div class="pd-event-name">${escHtml(r.player_name || '—')}${opts.showLeader ? ` <span style="color:var(--text3)">· ${escHtml(shortName(r.leader || ''))}</span>` : ''}</div>
+    <div class="pd-event-date">${escHtml(r.event_name || '')} · ${escHtml(r.date || '')}${r.player_count ? ' · ' + r.player_count + 'p' : ''}</div>
+    <div class="pd-base-name">${escHtml(r.base || '')}${copies ? ` · <span class="tl-copies">${copies}</span>` : ''}</div>
+  </div>
+  <div class="pd-event-right">
+    ${record ? `<span class="pd-record">${record}</span>` : ''}
+    ${url ? '<span class="pd-deck-link">DECK ↗</span>' : ''}
+  </div>
+</${tag}>`;
+  }).join('');
+  const more = data.total > decks.length && opts.moreFn
+    ? `<button class="btn tl-more" onclick="${opts.moreFn}">Show more (${decks.length} of ${data.total})</button>` : '';
+  return rows + more;
+}
+
+let _topListsGen = 0, _topListsLimit = 20;
+async function loadLeaderTopLists(more = false) {
+  const gen = ++_topListsGen;
+  const el = document.getElementById('leader-toplists');
+  if (!currentLeader || !el) return;
+  _topListsLimit = more ? 100 : 20;
+  if (!more) el.innerHTML = '<div class="loading" style="padding:24px">loading…</div>';
+  try {
+    const data = await api('/api/top-decklists?leader=' + encodeURIComponent(currentLeader)
+      + '&format=' + currentFormat + metaParam() + baseParams() + '&limit=' + _topListsLimit);
+    if (gen !== _topListsGen) return;
+    el.innerHTML = renderTopLists(data, { moreFn: 'loadLeaderTopLists(true)' });
+  } catch(e) {
+    if (gen !== _topListsGen) return;
+    el.innerHTML = `<div class="empty-state">// ${escHtml(e.message)}</div>`;
+  }
 }
 
 // ══ MATCHUPS ════════════════════════════════════════════════════════════════
@@ -6755,6 +6820,7 @@ function renderEventGrid() {
 function openModal(cardName) {
   modalCard = cardName;
   modalTab  = 'advanced';
+  modalTopLists = null;
   document.getElementById('modal-card-name').textContent = cardName;
   document.getElementById('modal-card-subtitle').textContent = '';
   document.getElementById('modal-header-art').style.backgroundImage = '';
@@ -6848,6 +6914,37 @@ function renderModalBody() {
     body.innerHTML = renderOverviewTab();
   } else {
     body.innerHTML = renderAdvancedTab();
+    loadModalTopLists();
+  }
+}
+
+// Top decklists running the open card: this leader + base group when opened
+// from a leader page, otherwise every leader.
+async function loadModalTopLists(more = false) {
+  const el = document.getElementById('modal-toplists');
+  if (!el || !modalCard) return;
+  const combo = _modalCurrentCombo();
+  const limit = more ? 100 : 10;
+  let url = '/api/top-decklists?card=' + encodeURIComponent(modalCard) + '&format=' + currentFormat + metaParam();
+  url += combo ? '&leader=' + encodeURIComponent(combo.leader) + baseParams() : playersParam();
+  const key = url + '&limit=' + limit;
+  const title = `Top Decklists with this card${combo ? ' · ' + escHtml(shortName(combo.leader)) + (combo.base ? ' · ' + escHtml(combo.base) : '') : ''}`;
+  const paint = data => {
+    const box = document.getElementById('modal-toplists');
+    if (box) box.innerHTML = `<div class="section-title">${title}</div><div class="tl-list">${
+      renderTopLists(data, { card: true, showLeader: !combo, moreFn: 'loadModalTopLists(true)' })}</div>`;
+  };
+  if (modalTopLists?.key === key) return paint(modalTopLists.data);
+  if (!more) el.innerHTML = `<div class="section-title">${title}</div><div class="loading" style="padding:16px">loading…</div>`;
+  const card = modalCard;
+  try {
+    const data = await api(key);
+    if (card !== modalCard) return;
+    modalTopLists = { key, data };
+    paint(data);
+  } catch(e) {
+    if (card !== modalCard) return;
+    el.innerHTML = `<div class="empty-state">// ${escHtml(e.message)}</div>`;
   }
 }
 
@@ -6910,7 +7007,7 @@ function renderAdvancedTab() {
   const byLeader = modalMatrixData.by_leader || {};
   const bestConfig = modalMatrixData.best_config || {};
 
-  if (!Object.keys(byLeader).length) return '<div class="empty-state">// no copy data available</div>';
+  if (!Object.keys(byLeader).length) return '<div class="empty-state">// no copy data available</div><div class="matrix-section" id="modal-toplists"></div>';
 
   // Current leader + base first, then the leader's other bases, then by deck count
   const _rank = k => {
@@ -6949,7 +7046,7 @@ function renderAdvancedTab() {
   </div>
 </div>`;
 
-  return pctHtml + matricesHtml;
+  return pctHtml + matricesHtml + '<div class="matrix-section" id="modal-toplists"></div>';
 }
 
 async function setPct(v) {

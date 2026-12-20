@@ -1080,6 +1080,70 @@ def leader_cards(
 #  CARD DETAIL  —  Powers the card modal
 # =============================================================================
 
+_top_lists_cache: dict = {}
+
+@app.get("/api/top-decklists")
+def top_decklists(
+    leader:      Optional[str] = Query(None),
+    card:        Optional[str] = Query(None, description="Only lists running this card (main or sideboard)"),
+    base_group:  Optional[str] = Query(None),
+    base_label:  Optional[str] = Query(None),
+    format:      str           = Query("standard"),
+    meta_id:     Optional[str] = Query(None),
+    days:        Optional[int] = Query(None),
+    min_players: int           = Query(0),
+    limit:       int           = Query(20, le=100),
+):
+    """Best finishes with a published decklist, for a leader (+ base group)
+    and/or decks running a card. Ordered by placement, then event size, then
+    most recent. `total` = all matching decklisted finishes in scope."""
+    ck = (leader, card, base_group, base_label, format, meta_id, days, min_players, limit)
+    ce = _top_lists_cache.get(ck)
+    if ce and _time.time() < ce["ts"] + _LEADERS_TTL:
+        return ce["data"]
+    t  = _tnames(format)
+    sc = stat_scope(meta_id, days, decay=False, min_players=min_players)
+    where, params = "", []
+    if leader:
+        bf, bp = _base_group_filter(_parse_base_group(base_group), base_label)
+        where += f" AND s.leader = %s {bf}"
+        params += [leader, *bp]
+    card_cols, card_params = "NULL::int AS main_copies, NULL::int AS sb_copies", []
+    if card:
+        card_cols = f"""
+            (SELECT SUM(dc.quantity)::int FROM {t['decklist_cards']} dc
+              WHERE dc.standing_id = s.id AND dc.card_name = %s AND NOT dc.is_sideboard) AS main_copies,
+            (SELECT SUM(dc.quantity)::int FROM {t['decklist_cards']} dc
+              WHERE dc.standing_id = s.id AND dc.card_name = %s AND dc.is_sideboard) AS sb_copies"""
+        card_params = [card, card]
+        where += (f" AND EXISTS (SELECT 1 FROM {t['decklist_cards']} dc WHERE dc.standing_id = s.id"
+                  " AND dc.card_name = %s AND dc.quantity > 0)")
+        params.append(card)
+    if not where:
+        raise HTTPException(status_code=400, detail="leader or card required")
+    rows = db.fetchall(f"""
+        SELECT s.id, s.player_name, s.placement, s.leader, s.base, s.decklist_url,
+               s.match_wins, s.match_losses, s.match_draws,
+               e.id AS event_id, e.name AS event_name, e.date, e.player_count,
+               {card_cols},
+               COUNT(*) OVER () AS total
+        FROM {t['standings']} s
+        JOIN {t['events']} e ON e.id = s.event_id
+        WHERE s.has_decklist AND s.decklist_url IS NOT NULL AND s.placement IS NOT NULL
+          {where}
+          {sc.sql}
+        ORDER BY s.placement, e.player_count DESC NULLS LAST, e.date DESC
+        LIMIT %s
+    """, [*card_params, *params, *sc.params, limit])
+    total = rows[0]["total"] if rows else 0
+    for r in rows:
+        r.pop("total", None)
+        r["date"] = r["date"].isoformat() if r["date"] else None
+    data = {"total": total, "decks": rows}
+    _top_lists_cache[ck] = {"ts": _time.time(), "data": data}
+    return data
+
+
 @app.get("/api/card/{card_name}/by-leader")
 def card_by_leader(
     card_name: str,
