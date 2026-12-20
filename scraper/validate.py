@@ -9,6 +9,7 @@ Checks (for events in the last --days days):
   3. Standings missing leader or base info → logged for investigation
   4. MWR consistency: stored match_win_rate vs wins computed from match rows
   5. Bracket reconciliation for all recent events (placement 1/2 from Finals match)
+  6. Events not marked complete (top cut or decklists still pending) → re-check
 """
 import argparse
 import logging
@@ -101,6 +102,21 @@ def validate(days: int = 8, dry_run: bool = False) -> None:
             if not dry_run:
                 try:
                     import_tournament(melee_id, fetch_cards=True)
+                except Exception as exc:
+                    log.error(f"  Failed: {exc}", exc_info=True)
+
+    # ── 3b. Events the hourly sync never saw finish (rounds or lists pending) ─
+    incomplete = db.fetchall(f"""
+        SELECT melee_id, name FROM {tbls['events']}
+        WHERE date >= %s AND date < CURRENT_DATE AND NOT complete AND melee_id IS NOT NULL
+    """, [cutoff])
+    if incomplete:
+        log.info(f"\n--- Re-checking {len(incomplete)} incomplete event(s) ---")
+        for ev in incomplete:
+            log.info(f"  {ev['name']} ({ev['melee_id']})")
+            if not dry_run:
+                try:
+                    import_tournament(ev["melee_id"], fetch_cards=True)
                 except Exception as exc:
                     log.error(f"  Failed: {exc}", exc_info=True)
 

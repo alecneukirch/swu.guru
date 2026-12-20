@@ -12,8 +12,9 @@
 # flags MWR drift (possible missing rounds), refreshes views.
 17 2 * * 1 python -m scraper.validate
 
-# Midweek: keep upcoming events fresh
-0 2 * * 2-4 python -m scraper.melee --days 90
+# Midweek: catch late-published decklists / brackets from the last two weeks
+# (complete events are skipped, so this is cheap)
+0 2 * * 2-4 python -m scraper.melee --cards --days 14
 
 # HRI: weekly Monday at 1pm (after weekend scraping window closes at noon)
 0 13 * * 1 python -m scraper.hri --weekly

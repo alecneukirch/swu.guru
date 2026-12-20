@@ -1,33 +1,32 @@
 """
 scraper/melee.py
 ~~~~~~~~~~~~~~~~
-Pulls full tournament data from melee.gg using the same approach
-proven in the existing swu-tracker project.
+Premier tournament data: event list from swu-competitivehub.com, everything
+else from melee.gg.
 
-Flow (hub source):
-  1. swu-competitivehub.com/tournaments-results/  -- get Premier LAW event list
-  2. hub event page                               -- extract melee tournament ID
-  3. melee.gg/Tournament/View/{id}               -- parse round button IDs from HTML
-  4. POST /Standing/GetRoundStandings            -- full standings (all players)
-  5. POST /Match/GetRoundMatches/{round_id}      -- all pairings per round
-  6. GET  /Decklist/View/{uuid}                  -- card list per deck (optional)
+  1. hub /tournaments-results/?category=premier  -- full event list, read from
+     the page's embedded JSON (the HTML table shows only 50 rows); filtered to
+     the wanted set(s) and HUB_LEVELS
+  2. hub event page (once per event)              -- melee tournament ID
+  3. melee /Tournament/View/{id}                  -- round IDs + completion state
+  4. POST /Standing/GetRoundStandings             -- final standings
+  5. POST /Match/GetRoundMatches/{round}          -- pairings (only when a round finished)
+  6. GET  /Decklist/View/{uuid}                   -- cards (only lists not yet stored)
 
-Flow (SWU API source, preferred):
-  1. admin.starwarsunlimited.com/api/event-search  -- official event list w/ melee URLs
-  2. Steps 3-6 above (melee scraping is the same)
+Events are marked `complete` (every round done, lists published and stored)
+and never fetched again; see import_tournament().
 
 Usage:
-    python -m scraper.melee                       # all Premier LAW events (hub)
-    python -m scraper.melee --swu                 # all Premier PQ events (SWU API)
-    python -m scraper.melee --limit 20            # most recent 20
-    python -m scraper.melee --melee-id 408083     # single tournament by melee ID
-    python -m scraper.melee --cards               # also fetch full decklists
-    python -m scraper.melee --backfill-variants   # tag existing Lando BT decklists
-    python -m scraper.melee --eternal             # Eternal format events
-    python -m scraper.melee --eternal --melee-id 123  # single Eternal tournament
+    python -m scraper.melee --cards                  # current set, last 5 days
+    python -m scraper.melee --cards --set IC27 --days 0   # whole set
+    python -m scraper.melee --melee-id 408083 --cards     # one tournament
+    python -m scraper.melee --refresh-placements
+    python -m scraper.melee --backfill-variants
 """
 
 import argparse
+import functools
+import json
 import logging
 import re
 import time
@@ -45,14 +44,8 @@ logging.basicConfig(
 log = logging.getLogger(__name__)
 
 HUB_BASE = "https://www.swu-competitivehub.com"
-SWU_API  = "https://admin.starwarsunlimited.com"
 MELEE    = "https://melee.gg"
 
-# Event type IDs on starwarsunlimited.com
-SWU_TYPE_PQ = 4   # Planetary Qualifier
-SWU_TYPE_SQ = 5   # Sector Qualifier
-SWU_TYPE_SS = 3   # Store Showdown (was incorrectly labeled GC)
-SWU_TYPE_GC = 3   # kept for backwards compat — alias of SWU_TYPE_SS
 HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -143,123 +136,118 @@ def _dt_params(columns: list, round_id: int, length: int = 500, start: int = 0) 
 # ── Table name helpers ─────────────────────────────────────────────────────
 
 def _table_names(eternal: bool = False) -> dict:
-    """Return the correct DB table names for the given format."""
-    p = "eternal_" if eternal else ""
-    return {
-        "events":         f"{p}events",
-        "standings":      f"{p}standings",
-        "decklist_cards": f"{p}decklist_cards",
-        "matches":        f"{p}matches",
-    }
+    """DB table names. (`eternal` is accepted for old callers; the eternal_*
+    tables were never created, so it is ignored.)"""
+    return {"events": "events", "standings": "standings",
+            "decklist_cards": "decklist_cards", "matches": "matches"}
 
 
 # ── Hub: event list ────────────────────────────────────────────────────────
+#
+# The results page renders only the newest 50 rows as HTML, but embeds the
+# full list as JSON in its Next.js flight data; the page's search box just
+# filters that list client-side (its "recherche" field). We read the JSON.
 
-def hub_event_list(set_code: str = "ASH", limit: int = 0,
-                   eternal: bool = False) -> list[dict]:
+# Premier levels we track. Everything else (Store Showdown, Minor/Special
+# Tournament, Weekly Play, *Limited, *Eternal) is skipped.
+HUB_LEVELS = {
+    "Planetary Qualifier", "Sector Qualifier", "Sector Open",
+    "Regional Qualifier", "Regional Championship", "Regional Open",
+    "Galactic Championship", "Galactic Championship Q", "Galactic Open",
+    "Open",
+}
+# ?range= values the hub accepts, with the days each covers (smallest first)
+_HUB_RANGES = [("2w", 14), ("1", 31), ("3", 92), ("6", 183), ("12", 366)]
+
+
+def _hub_range(since_days: int) -> str:
+    for key, days in _HUB_RANGES:
+        if since_days and since_days <= days:
+            return key
+    return "all"
+
+
+def _flight_text(html: str) -> str:
+    """Concatenate the Next.js flight chunks (self.__next_f.push([1,"..."]))."""
+    parts = re.findall(r'self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)', html)
+    return "".join(json.loads(p) for p in parts)
+
+
+def _hub_rows(html: str) -> list[dict]:
+    """Every event object in the page's flight data (has date + href + niveau)."""
+    text, dec, rows, seen = _flight_text(html), json.JSONDecoder(), [], set()
+    for m in re.finditer(r'\{"id":\d+,"date":"', text):
+        try:
+            obj, _ = dec.raw_decode(text, m.start())
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and obj.get("href") and "niveau" in obj and obj["href"] not in seen:
+            seen.add(obj["href"])
+            rows.append(obj)
+    return rows
+
+
+def hub_event_list(sets: list[str] = None, since_days: int = 0, limit: int = 0) -> list[dict]:
     """
-    Scrape the hub tournament results page.
-    Premier mode: fetches all events, filters out Limited/Eternal, keeps target set + known level events.
-    Eternal mode: uses the eternal category URL, no set/level filtering.
-    Returns list of stubs with: name, date, hub_url, country, players, set_code.
+    Finished Premier events from the hub, newest first, filtered to `sets`
+    (hub set codes, e.g. ["IC27"]; None = any) and HUB_LEVELS.
+    Returns stubs: name, date, hub_url, country, player_count, event_level, set_code.
     """
-    if eternal:
-        url = f"{HUB_BASE}/tournaments-results/?range=all&category=eternal"
-    else:
-        url = f"{HUB_BASE}/tournaments-results/?range=all"
+    from datetime import date as _date, timedelta
+    url = f"{HUB_BASE}/tournaments-results/?range={_hub_range(since_days)}&category=premier"
     log.info(f"Fetching hub event list: {url}")
-    soup = get(url)
+    resp = _get_session().get(url, timeout=30)
+    resp.raise_for_status()
+    rows = _hub_rows(resp.text)
+    if not rows:
+        raise RuntimeError("hub page parsed to 0 events: layout changed?")
 
-    table = soup.find("table")
-    if not table:
-        log.error("No table found on hub results page")
-        return []
-
+    cutoff = (_date.today() - timedelta(days=since_days)).isoformat() if since_days else ""
+    want   = {s.upper() for s in sets} if sets else None
     events = []
-    for row in table.find_all("tr")[1:]:
-        cells = row.find_all("td")
-        if len(cells) < 6:
+    for r in sorted(rows, key=lambda r: r.get("date") or "", reverse=True):
+        level = (r.get("niveau") or {}).get("nom") or ""
+        if level not in HUB_LEVELS:
             continue
-
-        if not eternal:
-            level   = cells[4].get_text(strip=True)
-            set_txt = cells[6].get_text(strip=True) if len(cells) > 6 else ""
-
-            # Filter: target set, Premier only (no Limited/Eternal)
-            if set_txt.upper() != set_code.upper():
-                continue
-            if "Limited" in level or "Eternal" in level:
-                continue
-            # Only PQ / SQ / RQ level events (skip Minor Tournaments)
-            if not any(t in level for t in ("Planetary Qualifier", "Sector Qualifier",
-                                             "Sector Open", "Regional Qualifier",
-                                             "Regional Championship", "Galactic Championship",
-                                             "Galactic Open")):
-                continue
-
-        a = cells[1].find("a")
-        if not a:
+        if want and (r.get("set") or "").upper() not in want:
             continue
-
-        players_txt = cells[5].get_text(strip=True)
-        level_txt   = cells[4].get_text(strip=True) if len(cells) > 4 else ""
-        raw_date = cells[0].get_text(strip=True)
+        if cutoff and (r.get("date") or "") < cutoff:
+            continue
+        if r.get("live") or r.get("termine") is False:
+            continue
+        players = r.get("joueurs")
         events.append({
-            "name":         a.get_text(strip=True),
-            "date":         raw_date.replace("/", "-"),
-            "hub_url":      a["href"],
-            "country":      cells[3].get_text(strip=True),
-            "player_count": int(players_txt) if players_txt.isdigit() else None,
-            "event_level":  level_txt,
-            "set_code":     set_code if not eternal else None,
+            "name":         r.get("nom") or "",
+            "date":         r.get("date"),
+            "hub_url":      HUB_BASE + r["href"] if r["href"].startswith("/") else r["href"],
+            "country":      (r.get("pays") or {}).get("nom"),
+            "player_count": players if isinstance(players, int) else None,
+            "event_level":  level,
+            "set_code":     (r.get("set") or "").upper() or None,
         })
-
         if limit and len(events) >= limit:
             break
-
-    fmt_label = "Eternal" if eternal else f"Premier {set_code}"
-    log.info(f"  {len(events)} {fmt_label} events found")
+    log.info(f"  {len(events)} events (of {len(rows)} on page) match sets={sets or 'any'} "
+             f"since={cutoff or 'all'}")
     return events
 
 
 def hub_event_page(hub_url: str) -> dict:
-    """
-    Fetch a hub event detail page.
-    Returns: melee_id, melee_url, name, venue, country, set_code.
-    This is the only thing we need from the hub -- the melee tournament ID.
-    """
+    """Melee tournament ID (+ venue) from a hub event detail page."""
     if hub_url.startswith("/"):
         hub_url = HUB_BASE + hub_url
-    log.info(f"  Hub page: {hub_url}")
     soup = get(hub_url)
-    text = soup.get_text(" ", strip=True)
-    result = {"hub_url": hub_url}
-
-    h1 = soup.find("h1")
-    result["name"] = h1.get_text(strip=True) if h1 else ""
-
-    # Melee tournament link -- the key piece of data
+    result = {"hub_url": hub_url, "melee_id": None, "melee_url": "", "venue": None, "city": None}
     a = soup.find("a", href=re.compile(r"melee\.gg/Tournament/View/(\d+)"))
     if a:
         result["melee_url"] = a["href"]
-        m = re.search(r"/(\d+)$", a["href"])
-        result["melee_id"]  = m.group(1) if m else None
-    else:
-        result["melee_id"]  = None
-        result["melee_url"] = ""
-
-    # Set code
-    m = re.search(r"\bSet\s+([A-Z]{2,4})\b", text)
-    result["set_code"] = m.group(1) if m else ""
-
-    # Venue / location
-    m = re.search(r"Location[:\s]+(.+?)(?:Structure:|$)", text, re.DOTALL)
+        result["melee_id"]  = re.search(r"/View/(\d+)", a["href"]).group(1)
+    # Info line: "Location Tabletop Gaming Center · Newington - CT, USA · View on Melee"
+    text = soup.get_text(" ", strip=True)
+    m = re.search(r"Location\s+([^·]{2,80}?)\s+·\s+([^·]{2,80}?)\s+·\s+View on Melee", text)
     if m:
-        raw   = re.sub(r"\s+", " ", m.group(1)).strip()
-        parts = [p.strip() for p in re.split(r"\s*/\s*", raw) if p.strip()]
-        result["venue"]    = parts[0] if parts else ""
-        result["location"] = ", ".join(parts[:3])
-
+        result["venue"] = m.group(1).strip()
+        result["city"]  = re.split(r"\s+-\s+|,", m.group(2))[0].strip() or None
     return result
 
 
@@ -540,39 +528,19 @@ def _parse_text_decklist(text: str) -> list[dict]:
 # ── DB helpers ─────────────────────────────────────────────────────────────
 
 def upsert_event(ev: dict, tbl: str = "events") -> int:
-    melee_id = ev["melee_id"]
-    set_code = ev.get("set_code") or None  # normalize "" to None to avoid FK violation
-    row = db.fetchone(f"SELECT id FROM {tbl} WHERE melee_id = %s", (melee_id,))
+    """Insert or update by melee_id. Incoming NULLs never overwrite stored values."""
+    set_code = ev.get("set_code") or None  # "" would violate the sets FK
+    cols = ("name", "date", "player_count", "set_code", "melee_url", "venue", "city", "country",
+            "event_level", "hub_url")
+    vals = [ev.get(c) if c != "set_code" else set_code for c in cols]
+    row = db.fetchone(f"SELECT id FROM {tbl} WHERE melee_id = %s", (ev["melee_id"],))
     if row:
-        # Only overwrite a column if the incoming value is non-null — never
-        # clobber existing good data with nulls from a partial re-scrape.
-        db.execute(
-            f"""UPDATE {tbl}
-               SET name        = COALESCE(%s, name),
-                   date        = COALESCE(%s, date),
-                   player_count= COALESCE(%s, player_count),
-                   set_code    = COALESCE(%s, set_code),
-                   melee_url   = COALESCE(%s, melee_url),
-                   venue       = COALESCE(%s, venue),
-                   country     = COALESCE(%s, country),
-                   event_level = COALESCE(%s, event_level)
-               WHERE id=%s""",
-            (ev.get("name"), ev.get("date"), ev.get("player_count"),
-             set_code, ev.get("melee_url"),
-             ev.get("venue"), ev.get("country"),
-             ev.get("event_level"), row["id"])
-        )
+        db.execute(f"UPDATE {tbl} SET " + ", ".join(f"{c} = COALESCE(%s, {c})" for c in cols) + " WHERE id = %s",
+                   vals + [row["id"]])
         return row["id"]
-    else:
-        r = db.fetchone(
-            f"""INSERT INTO {tbl}
-               (melee_id, name, date, player_count, set_code, melee_url, venue, country, event_level)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-            (melee_id, ev.get("name"), ev.get("date"), ev.get("player_count"),
-             set_code, ev.get("melee_url"),
-             ev.get("venue"), ev.get("country"), ev.get("event_level"))
-        )
-        return r["id"]
+    return db.fetchone(
+        f"INSERT INTO {tbl} (melee_id, {', '.join(cols)}) VALUES (%s{', %s' * len(cols)}) RETURNING id",
+        [ev["melee_id"]] + vals)["id"]
 
 
 def upsert_standing(event_id: int, st: dict, tbl: str = "standings") -> int:
@@ -797,677 +765,273 @@ def save_decklist(standing_id: int, cards: list[dict], tbl: str = "decklist_card
 
 
 # ── Full tournament import ─────────────────────────────────────────────────
+#
+# An event is `complete` once melee shows every round finished, decklists are
+# published (or it is DECKS_GIVE_UP_DAYS old, i.e. they never will be), and
+# every published list's cards are stored. Complete events are never fetched
+# again. Incomplete ones are re-checked each run, but only re-pull matches when
+# melee reports a newly finished round, and only fetch decks not yet stored.
+
+DECKS_GIVE_UP_DAYS = 10
+
+_ELIM = {"final": 3, "semifinal": 2, "quarterfinal": 1, "top ": 0}
+
+
+def _elim_priority(name: str) -> int:
+    n = name.lower()
+    return max((v for k, v in _ELIM.items() if n.startswith(k)), default=-1)
+
+
+def _final_standings(standings_rounds: list[dict]) -> tuple[Optional[dict], list[dict]]:
+    """Standings from the most final round that returns rows: completed elim
+    rounds (Finals first), then completed Swiss rounds (latest first)."""
+    completed = [r for r in standings_rounds if r["completed"]]
+    elim  = sorted((r for r in completed if _elim_priority(r["name"]) >= 0),
+                   key=lambda r: _elim_priority(r["name"]), reverse=True)
+    swiss = [r for r in completed if _elim_priority(r["name"]) < 0]
+    for rnd in elim + swiss[::-1] or standings_rounds[::-1]:
+        rows = [parse_standing_row(r) for r in melee_round_standings(rnd["id"])]
+        if rows:
+            return rnd, rows
+        log.info(f"  {rnd['name']} returned 0 standings, trying next round")
+    return None, []
+
+
+def _bracket_fix(ev_id: int, final_round: dict, tbls: dict) -> None:
+    """Melee's Finals standings are often empty: then place 1st/2nd from the Finals match."""
+    if not final_round or final_round["name"].lower() == "finals":
+        return
+    fm = db.fetchone(
+        f"""SELECT p1_standing_id, p2_standing_id, winner FROM {tbls['matches']}
+            WHERE event_id = %s AND round_name ILIKE 'Finals' ORDER BY id DESC LIMIT 1""", (ev_id,))
+    if not fm or fm["winner"] not in ("p1", "p2"):
+        return
+    win, lose = ((fm["p1_standing_id"], fm["p2_standing_id"]) if fm["winner"] == "p1"
+                 else (fm["p2_standing_id"], fm["p1_standing_id"]))
+    for sid, place in ((win, 1), (lose, 2)):
+        if sid:
+            db.execute(f"UPDATE {tbls['standings']} SET placement = %s WHERE id = %s", (place, sid))
+    log.info(f"  Bracket fix: standing {win} → 1st, {lose} → 2nd (from Finals match)")
+
 
 def import_tournament(
-    melee_id:     str,
-    event_meta:   dict        = None,
-    fetch_cards:  bool        = False,
-    eternal:      bool        = False,
+    melee_id:    str,
+    event_meta:  dict = None,
+    fetch_cards: bool = False,
+    eternal:     bool = False,   # kept for callers; eternal tables are gone
+    force:       bool = False,
 ) -> Optional[dict]:
     """
-    Full pipeline for one melee tournament:
-    1. GET tournament page -> round IDs + player count
-    2. POST GetRoundStandings (final Swiss round) -> all players
-    3. POST GetRoundMatches per round -> all match results
-    4. Optionally GET each decklist for cards
+    Import or refresh one melee tournament. Costs 2 requests when nothing
+    changed since the last run (page + final standings); otherwise also one per
+    round for matches and one per new decklist. `force` re-pulls all matches.
+    Returns {event_id, standings, matches, complete, changed} or None.
     """
-    log.info(f"  Importing melee tournament {melee_id}...")
-    tbls = _table_names(eternal)
+    from datetime import date as _date
+    tbls = _table_names()
+    meta = dict(event_meta or {})
 
-    # Step 1: round IDs from HTML
     page = melee_tournament_rounds(melee_id)
-    standings_rounds = page["standings_rounds"]
-    pairings_rounds  = page["pairings_rounds"]
-    meta             = page["meta"]
-
+    standings_rounds, pairings_rounds = page["standings_rounds"], page["pairings_rounds"]
     if not standings_rounds:
-        log.warning("  No rounds found -- tournament may be private or incomplete")
+        log.warning("  No rounds found: tournament private or not started")
         return None
+    rounds_done = sum(r["completed"] for r in standings_rounds)
+    all_done    = rounds_done == len(standings_rounds)
 
-    # Merge player count from melee page into event record
-    if meta.get("player_count") and event_meta:
-        event_meta["player_count"] = event_meta.get("player_count") or meta["player_count"]
-
+    prev = db.fetchone(f"SELECT id, rounds_done FROM {tbls['events']} WHERE melee_id = %s", (melee_id,))
     ev_id = upsert_event({
         "melee_id":     melee_id,
-        "name":         (event_meta or {}).get("name", f"Melee {melee_id}"),
-        "date":         (event_meta or {}).get("date"),
-        "player_count": meta.get("player_count") or (event_meta or {}).get("player_count"),
-        "set_code":     (event_meta or {}).get("set_code"),
+        "name":         meta.get("name") or (None if prev else f"Melee {melee_id}"),
+        "date":         meta.get("date") or page["meta"].get("date"),
+        "player_count": meta.get("player_count") or page["meta"].get("player_count"),
+        "set_code":     meta.get("set_code"),
         "melee_url":    f"{MELEE}/Tournament/View/{melee_id}",
-        "venue":        (event_meta or {}).get("venue"),
-        "country":      (event_meta or {}).get("country"),
+        "venue":        meta.get("venue"),
+        "city":         meta.get("city"),
+        "country":      meta.get("country"),
+        "event_level":  meta.get("event_level"),
+        "hub_url":      meta.get("hub_url"),
     }, tbl=tbls["events"])
 
-    # Step 2: standings from the best available round.
-    # Try rounds in priority order; fall back if a round returns empty standings.
-    elim_order = {"final": 3, "semifinal": 2, "quarterfinal": 1, "top ": 0}
-
-    def elim_priority(r):
-        return max(
-            (v for k, v in elim_order.items() if r["name"].lower().startswith(k)),
-            default=-1
-        )
-
-    # Candidates: completed elim rounds (best first), then completed swiss (last first)
-    completed = [r for r in standings_rounds if r["completed"]]
-    elim_rounds = sorted(
-        [r for r in completed if elim_priority(r) >= 0],
-        key=elim_priority, reverse=True
-    )
-    swiss_rounds = [r for r in completed if elim_priority(r) < 0]
-
-    candidates = elim_rounds + list(reversed(swiss_rounds))
-    if not candidates:
-        candidates = list(reversed(standings_rounds))
-
-    standings = []
-    final_round = None
-    for candidate in candidates:
-        raw_standings = melee_round_standings(candidate["id"])
-        standings = [parse_standing_row(r) for r in raw_standings]
-        if standings:
-            if final_round is not None:
-                log.info(f"  Falling back from empty round — using {candidate['name']}")
-            final_round = candidate
-            break
-        log.info(f"  {candidate['name']} returned 0 standings, trying next round…")
-        final_round = candidate  # track last tried for logging
-
-    log.info(f"  Standings from: {final_round['name']} (id={final_round['id']})")
-    log.info(f"  {len(standings)} players")
-
+    final_round, standings = _final_standings(standings_rounds)
     if not standings:
         log.warning("  No standings returned")
         return None
 
-    # Upsert all standings
-    standing_id_map = {}  # melee_player_id -> our standing.id
+    # What we stored last time, keyed by melee player id
+    before = {r["melee_player_id"]: r for r in db.fetchall(
+        f"""SELECT s.id, s.melee_player_id, s.leader, s.decklist_url,
+                   EXISTS (SELECT 1 FROM {tbls['decklist_cards']} dc WHERE dc.standing_id = s.id) AS has_cards
+            FROM {tbls['standings']} s WHERE s.event_id = %s""", (ev_id,))}
+    named_now    = sum(1 for s in standings if s.get("leader"))
+    named_before = sum(1 for r in before.values() if r["leader"])
+    rounds_changed = force or not prev or (prev["rounds_done"] or 0) != rounds_done
+    decks_changed  = named_now != named_before
+
+    # Standings are cheap (no extra requests): always refresh placements/records
+    sid = {}
     for st in standings:
-        st_id = upsert_standing(ev_id, st, tbl=tbls["standings"])
-        standing_id_map[st.get("melee_player_id", "")] = st_id
+        sid[st.get("melee_player_id", "")] = upsert_standing(ev_id, st, tbl=tbls["standings"])
 
-    # Step 3: matches for every round
+    # Matches only when a round finished or deck names appeared (they carry leaders)
     total_matches = 0
-    for i, rnd in enumerate(pairings_rounds):
-        if not (rnd.get("started") or rnd.get("completed")):
-            continue
-        log.info(f"  Matches: {rnd['name']} (id={rnd['id']})")
-        matches = melee_round_matches(rnd["id"])
-        for m in matches:
-            save_match(ev_id, rnd["id"], rnd["name"], i + 1, m, tbls=tbls)
-        total_matches += len(matches)
-        log.info(f"    {len(matches)} matches")
+    if rounds_changed or decks_changed:
+        for i, rnd in enumerate(pairings_rounds):
+            if not (rnd.get("started") or rnd.get("completed")):
+                continue
+            matches = melee_round_matches(rnd["id"])
+            for m in matches:
+                save_match(ev_id, rnd["id"], rnd["name"], i + 1, m, tbls=tbls)
+            total_matches += len(matches)
+        log.info(f"  {len(standings)} standings, {total_matches} matches "
+                 f"({rounds_done}/{len(standings_rounds)} rounds done)")
+        _bracket_fix(ev_id, final_round, tbls)
+    else:
+        log.info(f"  Unchanged: {rounds_done}/{len(standings_rounds)} rounds, {named_now} named decks")
 
-    log.info(f"  Total matches: {total_matches}")
+    db.execute(f"UPDATE {tbls['events']} SET player_count = %s WHERE id = %s AND (player_count IS NULL OR player_count < %s)",
+               (len(standings), ev_id, len(standings)))
 
-    # Bracket reconciliation: if we couldn't get Finals standings from Melee
-    # (it often returns empty), infer placements 1 and 2 from the Finals match.
-    if final_round and final_round["name"].lower() != "finals":
-        finals_match = db.fetchone(
-            f"""SELECT p1_standing_id, p2_standing_id, winner
-                FROM {tbls['matches']}
-                WHERE event_id = %s AND round_name ILIKE 'Finals'
-                ORDER BY id DESC LIMIT 1""",
-            (ev_id,)
-        )
-        if finals_match and finals_match["winner"] in ("p1", "p2"):
-            winner_sid = finals_match["p1_standing_id"] if finals_match["winner"] == "p1" else finals_match["p2_standing_id"]
-            loser_sid  = finals_match["p2_standing_id"] if finals_match["winner"] == "p1" else finals_match["p1_standing_id"]
-            if winner_sid:
-                db.execute(
-                    f"UPDATE {tbls['standings']} SET placement = 1 WHERE id = %s",
-                    (winner_sid,)
-                )
-            if loser_sid:
-                db.execute(
-                    f"UPDATE {tbls['standings']} SET placement = 2 WHERE id = %s",
-                    (loser_sid,)
-                )
-            log.info(f"  Bracket fix: standing {winner_sid} → 1st, {loser_sid} → 2nd (from Finals match)")
-
-    # Update player count now that we have full standings
-    db.execute(
-        f"UPDATE {tbls['events']} SET player_count=%s WHERE id=%s AND (player_count IS NULL OR player_count < %s)",
-        (len(standings), ev_id, len(standings))
-    )
-
-    # Step 4: decklists (optional)
+    # Decklists: only lists we don't have yet (or whose URL changed)
+    cards_pending = 0
     if fetch_cards:
-        # For standings missing a deck ID, try the player hover-card endpoint
-        no_deck = [s for s in standings if not s.get("melee_deck_id") and s.get("melee_player_id")]
-        if no_deck:
-            log.info(f"  Resolving {len(no_deck)} missing decklists via player details...")
-            for s in no_deck:
+        missing_id = [s for s in standings if not s.get("melee_deck_id") and s.get("melee_player_id")]
+        # Player hover cards sometimes expose a list the standings omit, but only
+        # once the event is over and others are public: never probe a private
+        # event, and only when something changed (else we already tried).
+        if all_done and named_now and missing_id and (rounds_changed or decks_changed):
+            log.info(f"  Resolving {len(missing_id)} missing decklists via player details...")
+            for s in missing_id:
                 dl = melee_player_decklist(s["melee_player_id"])
-                if dl:
-                    s["melee_deck_id"]  = dl["id"]
-                    s["melee_deck_url"] = f"{MELEE}/Decklist/View/{dl['id']}"
-                    s["deck_name"]      = dl["name"]
-                    leader, base = _parse_deck_name(dl["name"])
-                    if leader:
-                        s["leader"] = leader
-                        s["base"]   = base
-                    # Patch standing row with new deck info
-                    st_id = standing_id_map.get(s["melee_player_id"])
-                    if st_id:
-                        db.execute(
-                            f"UPDATE {tbls['standings']} SET leader=%s, base=%s, decklist_url=%s, has_decklist=TRUE WHERE id=%s",
-                            (s.get("leader"), s.get("base"), s["melee_deck_url"], st_id),
-                        )
-
-        deck_ids = {s["melee_deck_id"] for s in standings if s.get("melee_deck_id")}
-        log.info(f"  Fetching {len(deck_ids)} decklists...")
-        for deck_id in deck_ids:
-            # Find the standing for this deck
-            st = next((s for s in standings if s.get("melee_deck_id") == deck_id), None)
-            if not st:
+                if not dl:
+                    continue
+                leader, base = _parse_deck_name(dl["name"])
+                s.update(melee_deck_id=dl["id"], melee_deck_url=f"{MELEE}/Decklist/View/{dl['id']}",
+                         deck_name=dl["name"], leader=leader or s.get("leader"), base=base or s.get("base"))
+                db.execute(f"UPDATE {tbls['standings']} SET leader=%s, base=%s, decklist_url=%s, has_decklist=TRUE WHERE id=%s",
+                           (s["leader"], s["base"], s["melee_deck_url"], sid[s["melee_player_id"]]))
+        todo = []
+        for s in standings:
+            if not s.get("melee_deck_id"):
                 continue
-            st_id = standing_id_map.get(st.get("melee_player_id", ""))
-            if not st_id:
+            old = before.get(s.get("melee_player_id"))
+            if old and old["has_cards"] and old["decklist_url"] == s["melee_deck_url"]:
                 continue
-            cards = melee_decklist_cards(deck_id)
+            todo.append(s)
+        if todo:
+            log.info(f"  Fetching {len(todo)} decklists...")
+        for s in todo:
+            cards = melee_decklist_cards(s["melee_deck_id"])
             if cards:
-                save_decklist(st_id, cards, tbl=tbls["decklist_cards"])
-                log.debug(f"    {deck_id}: {len(cards)} cards")
-
-    return {"event_id": ev_id, "standings": len(standings), "matches": total_matches}
-
-
-# ── SWU Official API ───────────────────────────────────────────────────────
-
-def swu_api_event_list(
-    event_type_ids: list = None,
-    since_ms:       int  = 0,
-    eternal:        bool = False,
-    limit:          int  = 0,
-) -> list[dict]:
-    """
-    Fetch events from the official SWU Strapi API.
-    Returns stubs with melee_id already extracted:
-      {name, date, melee_id, melee_url, format, country, city, venue, event_type}
-
-    event_type_ids: list of SWU type IDs (default [SWU_TYPE_PQ])
-    since_ms: Unix timestamp in milliseconds for startDate filter (0 = no filter)
-    eternal: if True, only return Eternal-format events
-    """
-    import urllib.parse
-
-    if event_type_ids is None:
-        event_type_ids = [SWU_TYPE_PQ, SWU_TYPE_SQ]
-
-    sess = _get_session()
-    all_events = []
-
-    for type_id in event_type_ids:
-        page = 1
-        while True:
-            params = {
-                "locale":                                      "en",
-                "populate[0]":                                 "*",
-                "pagination[pageSize]":                        100,
-                "pagination[page]":                            page,
-                "sort[0]":                                     "startDate:desc",
-                "filters[$and][0][type][id][$eq]":             type_id,
-            }
-            if since_ms:
-                params["filters[$and][1][startDate][$gte]"] = since_ms
-
-            log.info(f"  SWU API type={type_id} page={page} …")
-            try:
-                resp = sess.get(
-                    f"{SWU_API}/api/event-search",
-                    params=params,
-                    headers={
-                        "Accept":          "application/json",
-                        "Accept-Encoding": "gzip, deflate",  # avoid Brotli
-                        "Origin":          "https://starwarsunlimited.com",
-                        "Referer":         "https://starwarsunlimited.com/",
-                    },
-                    timeout=20,
-                )
-                resp.raise_for_status()
-                data = resp.json()
-            except Exception as e:
-                log.error(f"  SWU API request failed: {e}")
-                break
-
-            items      = data.get("data", [])
-            pagination = data.get("meta", {}).get("pagination", {})
-
-            for e in items:
-                attrs     = e.get("attributes", {})
-                melee_url = attrs.get("url", "") or ""
-
-                if "melee.gg" not in melee_url:
-                    continue
-
-                m = re.search(r"/(\d+)$", melee_url)
-                if not m:
-                    continue
-                melee_id = m.group(1)
-
-                fmt_name = (
-                    attrs.get("format", {})
-                         .get("data", {})
-                         .get("attributes", {})
-                         .get("name", "Premier")
-                )
-                is_eternal = fmt_name.lower() == "eternal"
-                if eternal and not is_eternal:
-                    continue
-                if not eternal and is_eternal:
-                    continue
-
-                loc       = attrs.get("location", {}).get("data", {})
-                loc_attrs = loc.get("attributes", {}) if loc else {}
-                address   = loc_attrs.get("address") or {}
-
-                all_events.append({
-                    "name":       attrs.get("name", ""),
-                    "date":       (attrs.get("startDate", "") or "")[:10],
-                    "melee_id":   melee_id,
-                    "melee_url":  melee_url,
-                    "format":     "eternal" if is_eternal else "standard",
-                    "country":    address.get("country"),
-                    "city":       address.get("city"),
-                    "venue":      loc_attrs.get("name"),
-                    "event_type": (
-                        attrs.get("type", {})
-                             .get("data", {})
-                             .get("attributes", {})
-                             .get("name")
-                    ),
-                })
-
-                if limit and len(all_events) >= limit:
-                    break
-
-            log.info(f"    {len(items)} returned, {len(all_events)} total with melee links so far")
-
-            if limit and len(all_events) >= limit:
-                break
-            if page >= pagination.get("pageCount", 1):
-                break
-            page += 1
-            time.sleep(SLEEP)
-
-    return all_events[:limit] if limit else all_events
-
-
-def sync_from_swu(
-    event_type_ids: list = None,
-    fetch_cards:    bool = False,
-    since_days:     int  = 0,
-    eternal:        bool = False,
-    limit:          int  = 0,
-):
-    """
-    Sync Premier (or Eternal) events from the official SWU API.
-    The API provides the melee URL directly — no hub scraping needed.
-    """
-    from datetime import date as _date, timedelta
-
-    if event_type_ids is None:
-        event_type_ids = [SWU_TYPE_PQ, SWU_TYPE_SQ]
-
-    since_ms = 0
-    if since_days > 0:
-        cutoff   = _date.today() - timedelta(days=since_days)
-        since_ms = int(cutoff.strftime("%s")) * 1000
-        log.info(f"--days {since_days}: fetching events since {cutoff}")
-
-    tbls   = _table_names(eternal)
-
-    # Look up current meta's set_code to tag upcoming event stubs
-    try:
-        fmt_col = "eternal" if eternal else "premiere"
-        cur_meta = db.fetchone(
-            "SELECT set_code FROM metas WHERE is_current = TRUE AND format = %s LIMIT 1",
-            (fmt_col,)
-        )
-        current_set_code = cur_meta["set_code"] if cur_meta else None
-    except Exception:
-        current_set_code = None
-    if current_set_code:
-        log.info(f"Current meta set_code: {current_set_code}")
-
-    stubs  = swu_api_event_list(
-        event_type_ids=event_type_ids,
-        since_ms=since_ms,
-        eternal=eternal,
-        limit=limit,
-    )
-
-    if not stubs:
-        log.warning("No events with melee links found via SWU API")
-        return
-
-    log.info(f"{len(stubs)} events with melee links to process")
-    ok = fail = skipped = 0
-
-    for i, stub in enumerate(stubs, 1):
-        melee_id = stub["melee_id"]
-        log.info(f"[{i}/{len(stubs)}] {stub['name']} ({stub.get('date','?')})  melee={melee_id}")
-
-        try:
-            event_date = stub.get("date")
-            event_meta = {
-                "name":         stub["name"],
-                "date":         event_date,
-                "player_count": None,
-                "set_code":     current_set_code,
-                "melee_url":    stub["melee_url"],
-                "venue":        stub.get("venue"),
-                "country":      stub.get("country"),
-                "event_level":  stub.get("event_type"),
-            }
-
-            # Upcoming event — upsert the stub so it appears in the events table,
-            # but don't attempt to scrape melee (no results yet).
-            is_future = False
-            if event_date:
-                try:
-                    is_future = _date.fromisoformat(event_date) > _date.today()
-                except ValueError:
-                    pass
-
-            if is_future:
-                event_meta["set_code"] = current_set_code
-                upsert_event({"melee_id": melee_id, **event_meta}, tbl=tbls["events"])
-                log.info(f"  Upcoming — stub upserted")
-                skipped += 1
-                continue
-
-            # Skip if already fully scraped with leader data
-            existing = db.fetchone(
-                f"""SELECT e.id, COUNT(s.id) AS n,
-                       COUNT(s.id) FILTER (WHERE s.leader IS NOT NULL) AS with_leader
-                   FROM {tbls['events']} e
-                   LEFT JOIN {tbls['standings']} s ON s.event_id = e.id
-                   WHERE e.melee_id = %s
-                   GROUP BY e.id""",
-                (melee_id,)
-            )
-            n           = (existing["n"]           or 0) if existing else 0
-            with_leader = (existing["with_leader"] or 0) if existing else 0
-            if n > 0 and with_leader > 0:
-                log.info(f"  Already scraped ({n} standings, {with_leader} with leaders) -- skipping")
-                skipped += 1
-                continue
-            if n > 0:
-                log.info(f"  Re-scraping ({n} standings, no leader data yet)")
-
-            result = import_tournament(melee_id, event_meta, fetch_cards, eternal=eternal)
-            if result:
-                log.info(f"  Done: {result['standings']} standings, {result['matches']} matches")
-                ok += 1
+                save_decklist(sid[s["melee_player_id"]], cards, tbl=tbls["decklist_cards"])
             else:
-                fail += 1
+                cards_pending += 1
 
-        except Exception as e:
-            log.error(f"  Failed: {e}")
-            import traceback; traceback.print_exc()
-            fail += 1
-
-    log.info(f"\nSync complete: {ok} imported, {fail} failed, {skipped} skipped")
-
-    if not eternal:
-        _refresh_player_identities()
-    log.info("Done.")
+    ev_date = meta.get("date") or page["meta"].get("date")
+    try:
+        age = (_date.today() - _date.fromisoformat(str(ev_date)[:10])).days
+    except ValueError:
+        age = 0
+    # without cards we can't know the lists are stored, so never mark complete
+    complete = (fetch_cards and all_done and cards_pending == 0
+                and (named_now > 0 or age >= DECKS_GIVE_UP_DAYS))
+    db.execute(f"UPDATE {tbls['events']} SET rounds_done = %s, complete = %s, scraped_at = now() WHERE id = %s",
+               (rounds_done, complete, ev_id))
+    return {"event_id": ev_id, "standings": len(standings), "matches": total_matches,
+            "complete": complete, "changed": rounds_changed or decks_changed}
 
 
 # ── Sync from hub ──────────────────────────────────────────────────────────
 
+def _current_set() -> str:
+    row = db.fetchone("SELECT set_code FROM metas WHERE is_current = TRUE AND format = 'premiere' LIMIT 1")
+    return row["set_code"] if row else None
+
+
 def sync_from_hub(
-    set_code:    str  = None,
+    sets:        list[str] = None,
     limit:       int  = 0,
     fetch_cards: bool = False,
-    since_days:  int  = 0,   # 0 = no limit
-    eternal:     bool = False,
+    since_days:  int  = 0,
+    eternal:     bool = False,   # unused; kept for callers
 ):
     """
-    1. Get event list from hub (Premier or Eternal)
-    2. For each event, fetch hub page to get the melee tournament ID
-    3. Run full import_tournament()
-    Skip events that already have standings in the DB.
-    If since_days > 0, only process events from the last N days.
+    Hub list → for each finished event: skip if complete, else resolve its melee
+    ID (hub detail page, once; remembered via events.hub_url) and import/refresh.
     """
-    if not set_code and not eternal:
-        cur_meta = db.fetchone(
-            "SELECT set_code FROM metas WHERE is_current = TRUE AND format = %s LIMIT 1",
-            ("premiere",),
-        )
-        set_code = cur_meta["set_code"] if cur_meta else "ASH"
-        log.info(f"Current meta set_code: {set_code}")
-
-    tbls  = _table_names(eternal)
-    stubs = hub_event_list(set_code=set_code, limit=limit, eternal=eternal)
+    sets = sets or [_current_set() or "IC27"]
+    tbls  = _table_names()
+    stubs = hub_event_list(sets=sets, since_days=since_days, limit=limit)
     if not stubs:
-        log.warning("No events found on hub")
+        log.info("No events in window.")
         return
 
-    # Apply date window filter before doing any per-event HTTP requests
-    if since_days > 0:
-        from datetime import date as _date, timedelta
-        cutoff = _date.today() - timedelta(days=since_days)
-        before = len(stubs)
-        stubs = [
-            s for s in stubs
-            if s.get("date") and _date.fromisoformat(s["date"]) >= cutoff
-        ]
-        log.info(f"--days {since_days}: keeping {len(stubs)}/{before} events since {cutoff}")
-        if not stubs:
-            log.info("No events in window — done.")
-            return
+    known = {r["hub_url"]: r for r in db.fetchall(
+        f"SELECT melee_id, hub_url, complete FROM {tbls['events']} WHERE hub_url = ANY(%s)",
+        ([s["hub_url"] for s in stubs],))}
 
-    ok = fail = skipped = 0
-
+    ok = done = fail = nolink = 0
     for i, stub in enumerate(stubs, 1):
-        log.info(f"[{i}/{len(stubs)}] {stub['name']} ({stub.get('date','?')})")
-
+        k = known.get(stub["hub_url"])
+        if k and k["complete"]:
+            done += 1
+            continue
+        log.info(f"[{i}/{len(stubs)}] {stub['name']} ({stub['date']}, {stub['player_count']}p, {stub['event_level']})")
         try:
-            hub_data = hub_event_page(stub["hub_url"])
-            melee_id = hub_data.get("melee_id")
-
+            melee_id, place = (k["melee_id"], {}) if k else (None, {})
             if not melee_id:
-                log.warning("  No melee ID found -- skipping")
-                skipped += 1
+                hp = hub_event_page(stub["hub_url"])
+                melee_id, place = hp["melee_id"], {"venue": hp["venue"], "city": hp["city"]}
+            if not melee_id:
+                log.warning("  No melee link on hub page: skipping")
+                nolink += 1
                 continue
-
-            # Skip future events
-            event_date = stub.get("date")
-            if event_date:
-                try:
-                    from datetime import date as _date
-                    if _date.fromisoformat(event_date) > _date.today():
-                        log.info(f"  Future event ({event_date}) -- skipping")
-                        skipped += 1
-                        continue
-                except ValueError:
-                    pass
-
-            event_meta = {
-                "name":        stub.get("name") or hub_data.get("name"),
-                "date":        stub.get("date"),
-                "player_count": stub.get("player_count"),
-                "set_code":    None if eternal else (stub.get("set_code") or hub_data.get("set_code")),
-                "venue":       hub_data.get("venue"),
-                "country":     stub.get("country") or hub_data.get("country"),
-                "event_level": stub.get("event_level"),
-            }
-
-            # Always upsert hub metadata so events scraped without it get their name/date filled in
-            upsert_event({"melee_id": melee_id, **event_meta}, tbl=tbls["events"])
-
-            # Skip if already fully scraped with leader data
-            existing = db.fetchone(
-                f"""SELECT e.id, COUNT(s.id) AS n,
-                       COUNT(s.id) FILTER (WHERE s.leader IS NOT NULL) AS with_leader
-                   FROM {tbls['events']} e
-                   LEFT JOIN {tbls['standings']} s ON s.event_id = e.id
-                   WHERE e.melee_id = %s
-                   GROUP BY e.id""",
-                (melee_id,)
-            )
-            n           = (existing["n"]           or 0) if existing else 0
-            with_leader = (existing["with_leader"] or 0) if existing else 0
-            if n > 0 and with_leader > 0:
-                log.info(f"  Already scraped ({n} standings, {with_leader} with leaders) -- skipping")
-                skipped += 1
-                continue
-            if n > 0:
-                log.info(f"  Re-scraping ({n} standings, no leader data yet)")
-
-            result = import_tournament(melee_id, event_meta, fetch_cards, eternal=eternal)
-            if result:
-                log.info(f"  Done: {result['standings']} standings, {result['matches']} matches")
-                ok += 1
-            else:
+            res = import_tournament(melee_id, {**stub, **place}, fetch_cards)
+            if res is None:
                 fail += 1
-
+            else:
+                ok += 1
+                if res["complete"]:
+                    log.info("  Complete")
         except Exception as e:
-            log.error(f"  Failed: {e}")
-            import traceback; traceback.print_exc()
+            log.error(f"  Failed: {e}", exc_info=True)
             fail += 1
 
-    log.info(f"\nSync complete: {ok} imported, {fail} failed, {skipped} skipped")
-
-    if not eternal:
-        _refresh_player_identities()
-    log.info("Done.")
+    log.info(f"Sync: {len(stubs)} events, {done} already complete, {ok} checked, "
+             f"{fail} failed, {nolink} without melee link")
+    _refresh_player_identities()
 
 
 # ── Refresh placements ─────────────────────────────────────────────────────
 
-def refresh_placements(
-    set_code: str = None,
-    eternal:  bool = False,
-    limit:    int  = 0,
-):
-    """
-    Re-fetch standings from Melee for already-scraped events and update only
-    the `placement` column.  Useful for picking up top-8 cuts that were run
-    after the initial scrape.
-
-    Does NOT re-scrape matches or decklists.
-    """
-    tbls = _table_names(eternal)
-
-    extra = ""
-    params: list = []
-    if set_code:
-        extra = "AND e.set_code = %s"
-        params.append(set_code)
-    if limit:
-        extra += f" LIMIT {int(limit)}"
-
+def refresh_placements(set_code: str = None, eternal: bool = False, limit: int = 0):
+    """Re-fetch final standings for stored events and update placements only."""
+    tbls  = _table_names()
+    where = "AND e.set_code = %s" if set_code else ""
+    lim   = f"LIMIT {int(limit)}" if limit else ""
     events = db.fetchall(
-        f"""SELECT e.id, e.melee_id, e.name, e.date
-            FROM {tbls['events']} e
-            WHERE e.melee_id IS NOT NULL
-            {extra}
-            ORDER BY e.date DESC NULLS LAST""",
-        params or None,
-    )
-
-    log.info(f"refresh_placements: {len(events)} events to check (eternal={eternal})")
-
-    updated_total = 0
+        f"""SELECT e.id, e.melee_id, e.name, e.date FROM {tbls['events']} e
+            WHERE e.melee_id IS NOT NULL {where} ORDER BY e.date DESC NULLS LAST {lim}""",
+        [set_code] if set_code else None)
+    log.info(f"refresh_placements: {len(events)} events")
     fail = 0
-
     for i, ev in enumerate(events, 1):
-        melee_id = ev["melee_id"]
-        ev_id    = ev["id"]
-        log.info(f"[{i}/{len(events)}] {ev['name']} ({ev.get('date','?')}) melee_id={melee_id}")
-
+        log.info(f"[{i}/{len(events)}] {ev['name']} ({ev['date']})")
         try:
-            page = melee_tournament_rounds(melee_id)
-            standings_rounds = page["standings_rounds"]
-
-            if not standings_rounds:
-                log.warning("  No rounds found — skipping")
-                continue
-
-            elim_order = {"final": 3, "semifinal": 2, "quarterfinal": 1, "top ": 0}
-
-            def elim_priority(r):
-                return max(
-                    (v for k, v in elim_order.items() if r["name"].lower().startswith(k)),
-                    default=-1
-                )
-
-            completed    = [r for r in standings_rounds if r["completed"]]
-            elim_rounds  = sorted(
-                [r for r in completed if elim_priority(r) >= 0],
-                key=elim_priority, reverse=True,
-            )
-            swiss_rounds = [r for r in completed if elim_priority(r) < 0]
-            candidates   = elim_rounds + list(reversed(swiss_rounds))
-            if not candidates:
-                candidates = list(reversed(standings_rounds))
-
-            standings = []
-            final_round = None
-            for candidate in candidates:
-                raw = melee_round_standings(candidate["id"])
-                standings = [parse_standing_row(r) for r in raw]
-                if standings:
-                    final_round = candidate
-                    break
-
-            if not standings:
-                log.warning("  No standings returned — skipping")
-                continue
-
-            log.info(f"  Standings from: {final_round['name']} — {len(standings)} rows")
-
+            page = melee_tournament_rounds(ev["melee_id"])
+            final_round, standings = _final_standings(page["standings_rounds"])
             for st in standings:
-                melee_pid = st.get("melee_player_id")
-                place     = st.get("place")
-                if not melee_pid or place is None:
-                    continue
-                db.execute(
-                    f"""UPDATE {tbls['standings']}
-                        SET placement = %s
-                        WHERE event_id = %s AND melee_player_id = %s
-                          AND placement IS DISTINCT FROM %s""",
-                    (place, ev_id, melee_pid, place),
-                )
-
-            log.info(f"  Processed {len(standings)} standings")
-            updated_total += len(standings)
-
-            # Bracket reconciliation: fix 1st/2nd from Finals match if
-            # Melee's Finals standings API returned empty.
-            if final_round and final_round["name"].lower() != "finals":
-                finals_match = db.fetchone(
-                    f"""SELECT p1_standing_id, p2_standing_id, winner
-                        FROM {tbls['matches']}
-                        WHERE event_id = %s AND round_name ILIKE 'Finals'
-                        ORDER BY id DESC LIMIT 1""",
-                    (ev_id,)
-                )
-                if finals_match and finals_match["winner"] in ("p1", "p2"):
-                    winner_sid = finals_match["p1_standing_id"] if finals_match["winner"] == "p1" else finals_match["p2_standing_id"]
-                    loser_sid  = finals_match["p2_standing_id"] if finals_match["winner"] == "p1" else finals_match["p1_standing_id"]
-                    if winner_sid:
-                        db.execute(f"UPDATE {tbls['standings']} SET placement = 1 WHERE id = %s", (winner_sid,))
-                    if loser_sid:
-                        db.execute(f"UPDATE {tbls['standings']} SET placement = 2 WHERE id = %s", (loser_sid,))
-                    log.info(f"  Bracket fix: standing {winner_sid} → 1st, {loser_sid} → 2nd")
-
+                if st.get("melee_player_id") and st.get("place") is not None:
+                    db.execute(
+                        f"""UPDATE {tbls['standings']} SET placement = %s
+                            WHERE event_id = %s AND melee_player_id = %s AND placement IS DISTINCT FROM %s""",
+                        (st["place"], ev["id"], st["melee_player_id"], st["place"]))
+            _bracket_fix(ev["id"], final_round, tbls)
         except Exception as e:
             log.error(f"  Failed: {e}")
-            import traceback; traceback.print_exc()
             fail += 1
-
-    log.info(
-        f"\nrefresh_placements complete — "
-        f"{updated_total} standings processed, {fail} events failed"
-    )
-
-    log.info("Done.")
+    log.info(f"refresh_placements done, {fail} failed")
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────
@@ -1779,6 +1343,7 @@ def _round_type(name: str) -> str:
     return "Swiss"
 
 
+@functools.lru_cache(maxsize=None)
 def _matches_table_exists(tbl: str = "matches") -> bool:
     try:
         db.fetchone(f"SELECT 1 FROM {tbl} LIMIT 1")
@@ -1802,50 +1367,28 @@ def backfill_deck_variants():
 # ── CLI ────────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(
-        description="Scrape SWU tournament data via melee.gg"
-    )
-    parser.add_argument("--set",          default=None,    help="Set code (default: current meta from DB)")
-    parser.add_argument("--limit",        type=int, default=0, help="Max events (0=all)")
-    parser.add_argument("--days",         type=int, default=5, help="Only scrape events from the last N days (0=all)")
-    parser.add_argument("--melee-id",     default=None,    help="Import single tournament by melee ID")
-    parser.add_argument("--cards",         action="store_true", help="Also fetch full decklists")
-    parser.add_argument("--backfill-variants",   action="store_true", help="Tag existing decklists with deck variants (e.g. Lando BT)")
-    parser.add_argument("--refresh-placements", action="store_true", help="Re-fetch placements for already-scraped events (top-8 catch-up)")
-    parser.add_argument("--resolve-uuids", action="store_true", help="Resolve melee account UUIDs from decklist pages")
-    parser.add_argument("--eternal",       action="store_true", help="Scrape Eternal format events (uses eternal_ tables)")
-    parser.add_argument("--swu",           action="store_true", help="Use official SWU API instead of hub (preferred)")
-    parser.add_argument("--swu-type",      type=int, action="append", dest="swu_types",
-                        metavar="TYPE_ID",
-                        help=f"SWU event type ID to fetch (default: {SWU_TYPE_PQ}=PQ). Repeatable.")
+    parser = argparse.ArgumentParser(description="Scrape SWU Premier tournaments (hub list → melee.gg)")
+    parser.add_argument("--set",   default=None,
+                        help="Hub set code(s), comma-separated, e.g. IC27 (default: current meta's set)")
+    parser.add_argument("--days",  type=int, default=5, help="Only events from the last N days (0 = all)")
+    parser.add_argument("--limit", type=int, default=0, help="Max events (0 = all)")
+    parser.add_argument("--melee-id", default=None, help="Import one tournament by melee ID")
+    parser.add_argument("--cards", action="store_true", help="Fetch decklists (needed to mark events complete)")
+    parser.add_argument("--force", action="store_true", help="With --melee-id: re-pull all matches")
+    parser.add_argument("--backfill-variants",  action="store_true", help="Re-tag variant-leader decklists")
+    parser.add_argument("--refresh-placements", action="store_true", help="Re-fetch placements for stored events")
+    parser.add_argument("--resolve-uuids",      action="store_true", help="Resolve melee account UUIDs")
     args = parser.parse_args()
+    sets = [x.strip().upper() for x in args.set.split(",")] if args.set else None
 
     if args.backfill_variants:
         backfill_deck_variants()
-        log.info("Done.")
     elif args.resolve_uuids:
         _resolve_uuids_from_decklists()
     elif args.refresh_placements:
-        refresh_placements(
-            set_code = args.set,
-            eternal  = args.eternal,
-            limit    = args.limit,
-        )
+        refresh_placements(set_code=sets[0] if sets else None, limit=args.limit)
     elif args.melee_id:
-        import_tournament(args.melee_id, fetch_cards=args.cards, eternal=args.eternal)
-    elif args.swu:
-        sync_from_swu(
-            event_type_ids = args.swu_types or [SWU_TYPE_PQ, SWU_TYPE_SQ],
-            fetch_cards    = args.cards,
-            since_days     = args.days,
-            eternal        = args.eternal,
-            limit          = args.limit,
-        )
+        import_tournament(args.melee_id, fetch_cards=args.cards, force=args.force)
     else:
-        sync_from_hub(
-            set_code    = args.set,
-            limit       = args.limit,
-            fetch_cards = args.cards,
-            since_days  = args.days,
-            eternal     = args.eternal,
-        )
+        sync_from_hub(sets=sets, limit=args.limit, fetch_cards=args.cards, since_days=args.days)
+    log.info("Done.")

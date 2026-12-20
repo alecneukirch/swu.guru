@@ -32,7 +32,7 @@ Postgres runs **externally** — connection via `.env` (`DB_HOST`, `DB_PORT`, `D
 
 - `api/main.py` — all API endpoints, organized into named sections with `# ===` banners
 - `frontend/index.html` — SPA with JS section starting around line 3900 (`// ── Config`)
-- `scraper/melee.py` — scrapes melee.gg tournament data (standings, matches, decklists)
+- `scraper/melee.py` — event list from the hub page's embedded JSON (premier, current set, HUB_LEVELS), then melee.gg standings/matches/decklists. Events get `complete` once every round is done and lists are stored; complete events are never re-fetched (`hub_url`, `rounds_done` on `events`)
 - `scraper/swuapi.py` — syncs card/set/meta reference data from api.swuapi.com
 - `scraper/hri.py` — syncs HRI (Holocron Rating Index) player ratings from hri.gg
 - `scraper/validate.py` — Monday 2am job: re-scrapes stale events, fixes placements, flags drift
@@ -113,7 +113,7 @@ In-process dict caches on most hot endpoints (5-min TTL = `_LEADERS_TTL = 300`).
 |---|---|
 | Fri noon – Mon noon, hourly | `scraper.melee --cards` (tournament weekend window) |
 | Mon 2:17am | `scraper.validate` (fix placements, fill decklists, flag drift) |
-| Tue–Thu 2am | `scraper.melee --days 90` (keep upcoming events fresh) |
+| Tue–Thu 2am | `scraper.melee --cards --days 14` (late decklists / brackets) |
 | Mon 1pm | `scraper.hri --weekly` (after weekend window closes) |
 | Every minute | `scraper.swuforge_battlelog` (`flock -n` skips overlapping polls) |
 

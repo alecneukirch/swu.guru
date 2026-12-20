@@ -87,3 +87,10 @@ LEFT JOIN swustats_card_stats bc  ON bc.card_uid = m.base_id             AND bc.
 LEFT JOIN swustats_card_stats olc ON olc.card_uid = m.opponent_leader_id AND olc.week_num = 0;
 
 GRANT SELECT ON swustats_matchup_view TO swu_user;
+
+-- 2026-12-20: scraper rebuild — remember each event's hub page (skip re-fetching
+-- it), and track completion so finished events are never re-scraped.
+ALTER TABLE events ADD COLUMN IF NOT EXISTS hub_url     TEXT;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS complete    BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS rounds_done INT;
+CREATE UNIQUE INDEX IF NOT EXISTS events_hub_url_key ON events (hub_url);
