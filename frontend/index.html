@@ -3858,7 +3858,7 @@ select.sl-input { cursor: pointer; }
     <div>
       <div class="page-title">META CALL</div>
       <div class="page-sub" id="picks-sub"></div>
-      <div class="page-sub page-explainer"><b>Field EV</b> = expected match win rate against this field: each matchup's win rate (all events this meta, recent results weighted more), weighted by how often you'd face that deck — <b>meta share comes from the last two weekends</b>, the latest counting twice as much as the one before (33+ player events). Thin data is pulled toward 50% — each matchup counts as if it had 10 extra even matches, and decks never faced count as 50% — so a few lucky results can't top the list.</div>
+      <div class="page-sub page-explainer"><b>Field EV</b> = expected match win rate against this field: each matchup's win rate (all events this meta, recent results weighted more), weighted by how often you'd face that deck — <b>meta share comes from the last three weekends</b> at 100%, 50% and 25%, latest first (33+ player events). During a weekend, its events so far count 100% as well; the older weekends step down on Monday. Thin data is pulled toward 50% — each matchup counts as if it had 10 extra even matches, and decks never faced count as 50% — so a few lucky results can't top the list.</div>
     </div>
   </div>
   <div id="picks-wrap" style="padding:0 24px 32px">

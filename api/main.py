@@ -2431,8 +2431,8 @@ def meta_call(
     min_players:   int            = Query(0, description="Only events with more than this many players"),
     prior_matches: float          = Query(10.0, ge=0, le=100, description="Shrinkage: pseudo-matches at 50%% added to every matchup"),
     field:         str            = Query("weekend", pattern="^(weekend|decay)$",
-                                          description="Field / meta share source: 'weekend' = recent completed weekends, each half the weight of the one after it; 'decay' = decay-weighted over the whole scope"),
-    weekends:      int            = Query(2, ge=1, le=8, description="field=weekend: how many weekends (most recent = 100%, then 50%, 25%, …)"),
+                                          description="Field / meta share source: 'weekend' = recent weekends, each completed one half the weight of the one after it; 'decay' = decay-weighted over the whole scope"),
+    weekends:      int            = Query(3, ge=1, le=8, description="field=weekend: how many completed weekends (most recent = 100%, then 50%, 25%, …); a weekend in progress is added on top at 100%"),
 ):
     """
     Ranks leader + base-group combos by field EV: expected win rate against the
@@ -2446,7 +2446,9 @@ def meta_call(
     Win rates are always decay-weighted over the scope. The field (which decks
     are ranked and each one's meta share) comes from the last `weekends`
     completed weekends with events by default (field='weekend'): the latest
-    counts 100%, the one before 50%, then 25%… Or the decayed scope (field='decay').
+    counts 100%, the one before 50%, then 25%… While a weekend is in progress
+    (Fri–Sun) its events count 100% too and the older ones only step down on
+    Monday. Or the decayed scope (field='decay').
     """
     _ck = (meta_id, min_decks, min_matches, min_opponents, qualify_top_n, top_n, format, days, decay, min_players, prior_matches, field, weekends)
     _ce = _meta_call_cache.get(_ck)
@@ -2458,8 +2460,9 @@ def meta_call(
     sc = stat_scope(meta_id, days, decay=decay, min_players=min_players)   # win rates
 
     # Field: who you'd face and how often. Default = the last `weekends` completed
-    # weekends (Fri–Sun, ending before today) that have events in scope; each
-    # weekend weighs half as much as the one after it (100%, 50%, 25%…).
+    # weekends (Fri–Sun) that have events in scope; each weighs half as much as
+    # the one after it (100%, 50%, 25%…). On Fri–Sun the weekend in progress is
+    # added at 100%; the decay steps down a weekend on Monday.
     field_window = None
     fsc = sc
     if field == "weekend":
@@ -2467,6 +2470,12 @@ def meta_call(
         before = today - _dt.timedelta(days=(today.weekday() + 1) % 7 or 7)   # last Sunday before today
         flat = stat_scope(meta_id, days, decay=False, min_players=min_players)
         wkends = []
+        if today.weekday() >= 4:   # Fri–Sun: this weekend's events so far, at full weight
+            fri = today - _dt.timedelta(days=today.weekday() - 4)
+            row = db.fetchone(f"SELECT COUNT(*)::INT AS n FROM {t['events']} e WHERE e.date BETWEEN %s AND %s {flat.sql}",
+                              [fri, today] + flat.params)
+            if row and row["n"]:
+                wkends.append((fri, today, 1.0))
         for i in range(weekends):
             row = db.fetchone(f"SELECT MAX(e.date) AS d FROM {t['events']} e WHERE e.date <= %s {flat.sql}",
                               [before] + flat.params)
