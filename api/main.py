@@ -4343,7 +4343,9 @@ def generate_deck(
        When placement_cutoff is set, only standings finishing in that position or better are used.
     2. Aggregate main deck cards from those standings, weighted by deck score.
     3. Build a main deck greedily by card score (inclusion rate × avg copies); target size derived from reference decks.
-    4. Build a 10-card sideboard the same way from sideboard cards.
+       Flex cards (< 50% of lists) are re-weighted by their shrunk win-rate
+       lift over the leader's whole scoped pool (with vs. without the card).
+    4. Build the sideboard the same way (size = reference lists' median).
     5. Return meta context: reference deck count, avg win rate, top opponents by meta share.
     """
     t  = _tnames(format)
@@ -4526,7 +4528,9 @@ def generate_deck(
     _pool_tier_sql    = _tier_sql    if not date_sql else ""
     _pool_tier_params = _tier_params if not date_sql else []
     _pool_rows = db.fetchall(f"""
-        SELECT s.id, (s.placement <= 8) AS is_t8
+        SELECT s.id, (s.placement <= 8) AS is_t8,
+               COALESCE(s.match_wins, 0) AS mw, COALESCE(s.match_losses, 0) AS ml,
+               COALESCE(s.match_draws, 0) AS md, {sc.w} AS decay_w
         FROM {t['standings']} s
         JOIN {t['events']} e ON e.id = s.event_id
         WHERE s.leader = %s
@@ -4550,6 +4554,41 @@ def generate_deck(
             _pool_cards[(_r["card_name"], bool(_r["is_sideboard"]))].add(_r["standing_id"])
     _pool_n  = len(_pool_ids)
     _pool_t8_total = sum(_pool_t8.values())
+
+    # ── Win-rate lift per card (same method as Deck Check / deck_insights) ──
+    # Match win rate of pool decks running the card vs. not, games × decay
+    # weighted, shrunk toward 0 by SHRINK games on the smaller side so a card
+    # seen in a handful of lists can't swing the build.
+    _LIFT_SHRINK = 20
+    _games  = {r["id"]: r["mw"] + r["ml"] + r["md"] for r in _pool_rows}
+    _wr     = {r["id"]: (r["mw"] + 0.5 * r["md"]) / _games[r["id"]] if _games[r["id"]] else None
+               for r in _pool_rows}
+    _gw     = {r["id"]: _games[r["id"]] * float(r["decay_w"]) for r in _pool_rows if _wr[r["id"]] is not None}
+    _tot_g  = sum(_gw.values())
+    _tot_w  = sum(_wr[i] * g for i, g in _gw.items())
+    _tot_raw_g = sum(_games[i] for i in _gw)
+    card_lift: dict[tuple[str, bool], float] = {}
+    for _key, _ids in _pool_cards.items():
+        _ids = [i for i in _ids if i in _gw]
+        g1 = sum(_gw[i] for i in _ids)
+        g0 = _tot_g - g1
+        if not g1 or g0 <= 0:
+            continue
+        w1 = sum(_wr[i] * _gw[i] for i in _ids)
+        raw = w1 / g1 - (_tot_w - w1) / g0
+        n1 = sum(_games[i] for i in _ids)
+        nmin = min(n1, _tot_raw_g - n1)
+        card_lift[_key] = raw * nmin / (nmin + _LIFT_SHRINK)
+
+    # Flex cards (in < half the reference lists) are ranked by popularity ×
+    # this multiplier: +5pp lift → ×1.25, −5pp → ×0.75, clamped to [0.5, 1.5].
+    # Core cards keep their popularity score; Phase 4 protects them anyway.
+    _LIFT_K, _CORE_RATE = 5.0, 0.5
+
+    def _lift_mult(key: tuple[str, bool], inc_rate: float) -> float:
+        if inc_rate >= _CORE_RATE:
+            return 1.0
+        return min(1.5, max(0.5, 1.0 + _LIFT_K * card_lift.get(key, 0.0)))
 
     _zero_copy_removed: list[str] = []
     for _key in list(card_data.keys()):
@@ -4598,15 +4637,17 @@ def generate_deck(
                 "card_name":    name,
                 "inc_rate":     inc_rate,
                 "best_qty":     best_qty,
-                "card_score":   inc_rate * best_qty,
+                "card_score":   inc_rate * best_qty * _lift_mult((name, False), inc_rate),
                 "inc_rate_raw": inc_rate,
                 "rate_3":       qc.get(3, 0) / n_ref,
                 "rate_2":       qc.get(2, 0) / n_ref,
             })
 
-        # Fill order: highest card_score (inc_rate × copies) first; rate_3/rate_2 break ties
+        # Fill order: core cards (in most lists) first, so a lift-boosted 3-of
+        # flex card can't crowd out a 1-of staple; then highest card_score
+        # (inc_rate × copies × lift multiplier); rate_3/rate_2 break ties.
         for bucket in type_buckets.values():
-            bucket.sort(key=lambda x: (-x["card_score"], -x["rate_3"], -x["rate_2"]))
+            bucket.sort(key=lambda x: (x["inc_rate"] < _CORE_RATE, -x["card_score"], -x["rate_3"], -x["rate_2"]))
 
         result, total = [], 0
         used: set[str] = set()
@@ -4688,9 +4729,12 @@ def generate_deck(
             if need <= 0:
                 continue
             e_score = e["inc_rate_raw"] * want_total
+            # Core cards (in most lists) are never displaced: a 1-of staple has
+            # the lowest incRate × count and would otherwise always be the victim.
             displace_pool = sorted(
                 [r for r in result
                  if r["name"] != e["card_name"]
+                 and r["incRate"] < _CORE_RATE
                  and r["incRate"] * r["count"] < e_score],
                 key=lambda r: (r["incRate"] * r["count"], r["count"])
             )
@@ -4745,7 +4789,7 @@ def generate_deck(
                 "inc_rate":   inc_rate,
                 "best_qty":   best_qty,
                 "top_qty":    min(max(d["qty_counts"]), max_more),
-                "card_score": inc_rate * best_qty,
+                "card_score": inc_rate * best_qty * _lift_mult((name, True), inc_rate),
                 "max_more":   max_more,
                 "core":       inc_rate >= core_rate,
             })
@@ -4897,12 +4941,14 @@ def generate_deck(
         "leader": {"id": leader_id, "count": 1} if leader_id else None,
         "base":   {"id": base_id,   "count": 1} if base_id   else None,
         "deck": [
-            {"id": resolve_id(e["name"]), "count": e["count"], "_name": e["name"], "_incRate": e["incRate"]}
+            {"id": resolve_id(e["name"]), "count": e["count"], "_name": e["name"], "_incRate": e["incRate"],
+             "_lift": round(card_lift[(e["name"], False)], 4) if (e["name"], False) in card_lift else None}
             for e in main_deck_entries
             if resolve_id(e["name"])
         ],
         "sideboard": [
-            {"id": resolve_id(e["name"]), "count": e["count"], "_name": e["name"], "_incRate": e["incRate"]}
+            {"id": resolve_id(e["name"]), "count": e["count"], "_name": e["name"], "_incRate": e["incRate"],
+             "_lift": round(card_lift[(e["name"], True)], 4) if (e["name"], True) in card_lift else None}
             for e in sideboard_entries
             if resolve_id(e["name"])
         ],
@@ -4915,6 +4961,7 @@ def generate_deck(
                 for r in opp_rows
             ],
             "zeroCopyFiltered": _zero_copy_removed,
+            "poolDecks":        _pool_n,
         },
     }
 
