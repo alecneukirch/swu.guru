@@ -1962,25 +1962,23 @@ select option { background: var(--surface2); }
 }
 
 /* ── PQ Finder ────────────────────────────────────────────── */
-.pq-format-bar {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  padding: 0 24px 12px;
-  flex-wrap: wrap;
-}
 .pq-search-bar {
   display: flex;
   gap: 8px;
   align-items: center;
-  padding: 16px 24px;
+  padding: 16px 24px 10px;
+}
+.pq-search-bar input { flex: 1; min-width: 0; max-width: 460px; }
+.pq-filter-bar {
+  display: flex;
+  gap: 10px 16px;
+  align-items: center;
+  padding: 0 24px 8px;
   flex-wrap: wrap;
 }
-.pq-search-bar input {
-  flex: 1;
-  min-width: 220px;
-  max-width: 420px;
-}
+.pq-dates { display: flex; gap: 8px; }
+.pq-seg { display: flex; gap: 4px; align-items: center; }
+.pq-seg-label { font-family: var(--mono); font-size: 12px; color: var(--text3); margin-right: 4px; }
 .pq-radius-select {
   background: var(--surface2);
   border: 1px solid var(--border2);
@@ -2017,6 +2015,7 @@ select option { background: var(--surface2); }
   cursor: pointer;
   color-scheme: dark;
   outline: none;
+  min-width: 0;
 }
 .pq-geo-btn {
   background: var(--surface2);
@@ -2028,39 +2027,45 @@ select option { background: var(--surface2); }
   cursor: pointer;
   transition: color 0.15s, border-color 0.15s;
   line-height: 1;
+  flex-shrink: 0;
 }
 .pq-geo-btn:hover { color: var(--highlight); border-color: color-mix(in srgb, var(--highlight) 40%, transparent); }
 .pq-results { padding: 0 24px 48px; }
-.pq-status { padding: 14px 0 20px; font-family: var(--mono); font-size: 13px; color: var(--text3); }
+.pq-status { padding: 14px 0 18px; font-family: var(--mono); font-size: 13px; color: var(--text3); }
+.pq-status b { color: var(--text); font-weight: 500; }
 .pq-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(480px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
   gap: 16px;
 }
 .pq-card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 24px 28px;
+  padding: 22px 26px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   transition: border-color 0.15s, background 0.15s;
+  min-width: 0;
 }
 .pq-card:hover { border-color: var(--border2); background: var(--surface2); }
 .pq-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-.pq-store { font-family: var(--display); font-size: 22px; font-weight: 700; color: var(--text); line-height: 1.2; }
-.pq-card-top-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; }
-.pq-dist { font-family: var(--mono); font-size: 16px; color: var(--highlight); white-space: nowrap; text-align: right; }
-.pq-drive { font-size: 12px; color: var(--text3); font-family: var(--mono); }
-.pq-event-name { font-size: 14px; color: var(--text3); }
+.pq-store { font-family: var(--display); font-size: 22px; font-weight: 700; color: var(--text); line-height: 1.2; overflow-wrap: anywhere; }
+.pq-card-top-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+.pq-card-top-right .pq-format-badge { margin-top: 4px; }
+.pq-dist { font-family: var(--mono); font-size: 18px; color: var(--highlight); white-space: nowrap; }
+.pq-drive { font-size: 12px; color: var(--text3); font-family: var(--mono); white-space: nowrap; }
+.pq-event-name { font-size: 14px; color: var(--text3); overflow-wrap: anywhere; }
 .pq-divider { border: none; border-top: 1px solid var(--border); margin: 0; margin-top: auto; }
-.pq-meta { display: flex; gap: 28px; flex-wrap: wrap; }
+.pq-meta { display: flex; gap: 12px 28px; flex-wrap: wrap; align-items: flex-end; }
 .pq-meta-item { display: flex; flex-direction: column; gap: 4px; }
 .pq-meta-label { font-size: 11px; color: var(--text3); letter-spacing: 0.09em; text-transform: uppercase; font-family: var(--display); font-weight: 600; }
 .pq-meta-val { font-family: var(--mono); font-size: 17px; color: var(--text); }
-.pq-card-footer { display: flex; justify-content: space-between; align-items: center; }
-.pq-addr { font-size: 14px; color: var(--text3); }
+.pq-card-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.pq-addr { font-size: 14px; color: var(--text3); text-decoration: none; overflow-wrap: anywhere; }
+.pq-addr:hover { color: var(--text); text-decoration: underline; }
+.pq-reg { font-size: 12px; padding: 5px 12px; flex-shrink: 0; text-decoration: none; }
 .pq-days-badge {
   display: inline-block;
   font-family: var(--mono);
@@ -2090,6 +2095,18 @@ select option { background: var(--surface2); }
 .pq-format-badge.premier  { color: var(--highlight);   border-color: color-mix(in srgb, var(--highlight) 40%, transparent);  background: color-mix(in srgb, var(--highlight) 8%, transparent); }
 .pq-format-badge.limited  { color: var(--blue);   border-color: rgba(79,195,247,0.4);  background: rgba(79,195,247,0.08); }
 .pq-format-badge.default  { color: var(--text3);  border-color: var(--border); background: transparent; }
+@media (max-width: 640px) {
+  .pq-search-bar { padding: 12px 12px 8px; }
+  .pq-filter-bar { padding: 0 12px 4px; gap: 8px; }
+  .pq-seg-label { display: none; }
+  .pq-dates { width: 100%; order: 3; }
+  .pq-seg:last-child { order: 4; }
+  .pq-dates .pq-date-label { flex: 1; min-width: 0; }
+  .pq-results { padding: 0 12px 32px; }
+  .pq-card { padding: 16px 18px; }
+  .pq-store { font-size: 19px; }
+  .pq-meta-val { font-size: 15px; }
+}
 
 /* ── Picks page ───────────────────────────────────────────── */
 
@@ -3729,33 +3746,38 @@ select.sl-input { cursor: pointer; }
     </div>
   </div>
   <div class="pq-search-bar">
-    <input type="text" id="pq-address" placeholder="Enter your address, city, or zip…" style="flex:1;min-width:220px;max-width:420px"
-      onkeydown="if(event.key==='Enter')findPQs()">
-    <button class="pq-geo-btn" title="Use my location" onclick="pqUseGeolocation()">⊕</button>
-    <select id="pq-range" class="pq-radius-select" aria-label="Search radius" onchange="reapplyPQFilters()">
+    <input type="text" id="pq-address" placeholder="City, address or zip…" aria-label="Location"
+      autocomplete="off" onkeydown="if(event.key==='Enter')findPQs()">
+    <button class="pq-geo-btn" title="Use my location" aria-label="Use my location" onclick="pqUseGeolocation()">⊕</button>
+    <button class="btn active" onclick="findPQs()">Search</button>
+  </div>
+  <div class="pq-filter-bar">
+    <select id="pq-range" class="pq-radius-select" aria-label="Search radius" onchange="pqRender()">
+      <option value="50">50 mi</option>
       <option value="100">100 mi</option>
       <option value="200" selected>200 mi</option>
       <option value="300">300 mi</option>
-      <option value="400">400 mi</option>
       <option value="500">500 mi</option>
-      <option value="600">600 mi</option>
-      <option value="700">700 mi</option>
       <option value="800">800 mi</option>
+      <option value="1500">1500 mi</option>
     </select>
-    <label class="pq-date-label">From <input type="date" id="pq-date-from" onclick="this.showPicker()" onchange="reapplyPQFilters()"></label>
-    <label class="pq-date-label">To   <input type="date" id="pq-date-to"   onclick="this.showPicker()" onchange="reapplyPQFilters()"></label>
-    <div style="display:flex;gap:4px;align-items:center">
+    <div class="pq-dates">
+      <label class="pq-date-label">From <input type="date" id="pq-date-from" onclick="this.showPicker?.()" onchange="pqRender()"></label>
+      <label class="pq-date-label">To <input type="date" id="pq-date-to" onclick="this.showPicker?.()" onchange="pqRender()"></label>
+    </div>
+    <div class="pq-seg" role="group" aria-label="Sort">
+      <span class="pq-seg-label">Sort</span>
       <button class="btn active" id="pq-sort-date" onclick="setPQSort('date')">Date</button>
-      <button class="btn"        id="pq-sort-dist" onclick="setPQSort('dist')">Distance</button>
+      <button class="btn" id="pq-sort-dist" onclick="setPQSort('dist')">Distance</button>
+    </div>
+    <div class="pq-seg" role="group" aria-label="Format">
+      <span class="pq-seg-label">Format</span>
+      <button class="btn active" id="pq-fmt-premier" onclick="togglePQFormat('premier')">Premier</button>
+      <button class="btn active" id="pq-fmt-limited" onclick="togglePQFormat('limited')">Limited</button>
     </div>
   </div>
-  <div class="pq-format-bar">
-    <span style="font-family:var(--mono);font-size:12px;color:var(--text3)">Format:</span>
-    <button class="btn active" id="pq-fmt-premier" onclick="togglePQFormat('premier')">Premier</button>
-    <button class="btn active" id="pq-fmt-limited" onclick="togglePQFormat('limited')">Limited</button>
-  </div>
   <div class="pq-results">
-    <div class="pq-status" id="pq-status"></div>
+    <div class="pq-status" id="pq-status" aria-live="polite"></div>
     <div class="pq-grid" id="pq-grid"></div>
   </div>
 </div>
@@ -6247,357 +6269,265 @@ function haversineKm(lat1, lon1, lat2, lon2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
 }
 
-const PQ_MILES_COUNTRIES = new Set(['us', 'gb']); // countries that use miles
+// ── PQ Finder ────────────────────────────────────────────────────────────────
+// One pipeline: location + filters → pqRender(). The event list is fetched once
+// per 10 min and shared; geocoding only runs when the location changes.
+const PQ_MILES_COUNTRIES = new Set(['us', 'gb']);
+const PQ_KM_PER_MI = 1.60934;
+const PQ_LIST_TTL_MS = 10 * 60 * 1000;
+const PQ_LOC_KEY = 'pq-location';
 
-function getPQRadiusMi() {
-  const el = document.getElementById('pq-range');
-  return el ? parseInt(el.value) : 200;
-}
-function getPQRadiusKm() { return getPQRadiusMi() * 1.60934; }
-function pqRangeLabel(useMiles) {
-  const mi = getPQRadiusMi();
-  return useMiles ? `${mi} mi` : `${Math.round(mi * 1.60934)} km`;
-}
+const _pq = {
+  events: null, fetchedAt: 0, inflight: null,
+  loc: null,                       // { lat, lon, label, useMiles }
+  sort: 'date',                    // 'date' | 'dist'
+  formats: new Set(['premier', 'limited']),
+  geoAsked: false,
+};
 
-function pqUseMiles(countryCode) {
-  return PQ_MILES_COUNTRIES.has((countryCode || '').toLowerCase());
-}
+const _pqRegion = (() => {
+  try { const dn = new Intl.DisplayNames(['en'], { type: 'region' }); return c => (c && /^[A-Z]{2}$/.test(c) ? dn.of(c) : c) || ''; }
+  catch { return c => c || ''; }
+})();
 
-function pqFormatDist(distKm, useMiles) {
-  if (useMiles) {
-    const mi = distKm / 1.60934;
-    return (mi < 10 ? mi.toFixed(1) : Math.round(mi)) + ' mi';
-  }
-  return (distKm < 10 ? distKm.toFixed(1) : Math.round(distKm)) + ' km';
-}
+function pqStatus(msg) { document.getElementById('pq-status').innerHTML = msg; }
 
-function pqEstimateDrive(distKm) {
-  // Tortuosity (road/straight-line ratio) and avg speed vary significantly by trip type.
-  // Urban short trips have high circuity and low effective speeds due to lights/turns;
-  // long highway trips are more direct and faster.
-  let tortuosity, speedKmh;
-  if (distKm < 15) {
-    tortuosity = 1.45; speedKmh = 30;   // dense urban — lights, turns, traffic
-  } else if (distKm < 40) {
-    tortuosity = 1.35; speedKmh = 50;   // suburban / mixed surface roads
-  } else if (distKm < 150) {
-    tortuosity = 1.20; speedKmh = 104;  // regional highway (US ~65 mph)
-  } else if (distKm < 400) {
-    tortuosity = 1.12; speedKmh = 114;  // mostly highway (US ~70 mph)
-  } else {
-    tortuosity = 1.10; speedKmh = 110;  // long-haul highway
-  }
-  const roadKm     = distKm * tortuosity;
-  const totalHours = roadKm / speedKmh;
-  const h = Math.floor(totalHours);
-  const m = Math.round((totalHours - h) * 60);
-  if (h === 0) return `~${m}m`;
-  if (m < 5)   return `~${h}h`;
-  return `~${h}h ${m}m`;
+function pqFormatDist(km, useMiles) {
+  const v = useMiles ? km / PQ_KM_PER_MI : km;
+  return (v < 10 ? v.toFixed(1) : Math.round(v)) + (useMiles ? ' mi' : ' km');
 }
 
-async function geocodeAddress(address) {
-  const isZip = /^\d{5}(-\d{4})?$/.test(address.trim());
-  const query = isZip ? address.trim() + ', USA' : address;
-  const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=1&addressdetails=1`;
-  const res = await fetch(url, { headers: { 'Accept-Language': 'en' } });
-  const data = await res.json();
-  if (!data.length) throw new Error('Address not found — try a city, state, or zip code');
-  const countryCode = data[0].address?.country_code || 'us';
-  return { lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon), display: data[0].display_name, countryCode };
-}
-
-async function reverseGeocodeCountry(lat, lon) {
-  const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json`;
-  try {
-    const res = await fetch(url, { headers: { 'Accept-Language': 'en' } });
-    const data = await res.json();
-    return data.address?.country_code || 'us';
-  } catch { return 'us'; }
-}
-
-async function fetchAllPQs() {
-  const res  = await fetch('/api/pq-finder');
-  if (!res.ok) throw new Error(`PQ list unavailable (${res.status})`);
-  const data = await res.json();
-  // API gives ISO country codes ("GB"); currency + city display expect names
-  const regionName = (() => {
-    try { const dn = new Intl.DisplayNames(['en'], { type: 'region' }); return c => (/^[A-Z]{2}$/.test(c || '') ? dn.of(c) : c) || ''; }
-    catch { return c => c || ''; }
-  })();
-  return (data.events || []).map(e => ({
-    name:      e.name      || e.storeName || '',
-    startDate: e.startDate || null,
-    cost:      e.cost      || '',
-    url:       e.url       || '',
-    format:    e.format    || '',
-    storeName: e.storeName || '',
-    storeId:   e.storeId   || '',
-    address:   { ...(e.address || {}), country: regionName((e.address || {}).country) },
-    lat:       e.lat       ?? null,
-    lon:       e.lon       ?? null,
-  }));
-}
-
-function pqDistanceResults(events, userLat, userLon) {
-  const seen = new Set();
-  return events
-    .filter(ev => ev.lat != null && ev.lon != null)
-    .map(ev => ({ ...ev, distKm: haversineKm(userLat, userLon, ev.lat, ev.lon) }))
-    .filter(ev => ev.distKm <= getPQRadiusKm())
-    .sort((a, b) => a.distKm - b.distKm)
-    .filter(ev => {
-      const key = `${ev.storeName}|${(ev.startDate || '').slice(0, 10)}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+function pqEstimateDrive(km) {
+  // Road/straight-line ratio and average speed by trip length: short urban
+  // trips are twisty and slow, long highway trips direct and fast.
+  const [tort, kmh] = km < 15 ? [1.45, 30] : km < 40 ? [1.35, 50] : km < 150 ? [1.20, 104] : km < 400 ? [1.12, 114] : [1.10, 110];
+  const hrs = km * tort / kmh;
+  const h = Math.floor(hrs), m = Math.round((hrs - h) * 60);
+  return h === 0 ? `~${m}m` : m < 5 ? `~${h}h` : `~${h}h ${m}m`;
 }
 
 function pqCurrencySymbol(country) {
-  if (!country) return '$';
-  const c = country.toLowerCase();
+  const c = (country || '').toLowerCase();
+  if (!c) return '$';
   if (c.includes('united kingdom') || c.includes('britain')) return '£';
-  if (c.includes('japan'))   return '¥';
-  if (c.includes('korea'))   return '₩';
-  if (c.includes('india'))   return '₹';
-  if (c.includes('brazil'))  return 'R$';
-  if (c.includes('sweden'))  return 'kr';
-  if (c.includes('norway'))  return 'kr';
-  if (c.includes('denmark')) return 'kr';
+  if (c.includes('japan'))  return '¥';
+  if (c.includes('korea'))  return '₩';
+  if (c.includes('india'))  return '₹';
+  if (c.includes('brazil')) return 'R$';
+  if (['sweden', 'norway', 'denmark'].some(x => c.includes(x))) return 'kr ';
   if (c.includes('switzerland')) return 'CHF ';
+  if (c.includes('poland')) return 'zł ';
+  if (c.includes('czech'))  return 'Kč ';
   const eur = ['germany','france','spain','italy','netherlands','belgium','austria','portugal',
-                'finland','ireland','greece','luxembourg','malta','slovakia','slovenia','estonia',
-                'latvia','lithuania','croatia','cyprus'];
-  if (eur.some(e => c.includes(e))) return '€';
-  return '$';
+               'finland','ireland','greece','luxembourg','malta','slovakia','slovenia','estonia',
+               'latvia','lithuania','croatia','cyprus'];
+  return eur.some(e => c.includes(e)) ? '€' : '$';
 }
 
 function formatPQCost(rawCost, country) {
-  if (!rawCost) return '—';
-  const cost = rawCost.trim();
-  // Already has a currency symbol or code — show as-is, just strip a leading $ if country isn't US
-  if (/[€£¥₩₹]/.test(cost)) return cost.replace(/^\$/, '');
-  if (/[A-Z]{2,}/.test(cost)) return cost.replace(/^\$/, ''); // e.g. "119,90 PLN"
-  if (cost.startsWith('$')) return cost;
+  const cost = (rawCost || '').trim();
+  if (!cost) return '—';
+  if (/^0+([.,]0+)?$/.test(cost)) return 'Free';
   if (/^\d/.test(cost)) return pqCurrencySymbol(country) + cost;
-  return cost;
+  return cost; // already carries a symbol or currency code
 }
 
-let _pqAutoGeoFired = false;
-
-let _pqSort = 'date'; // 'dist' | 'date'
-const _pqFormats = new Set(['premier', 'limited']);
-
-function setPQSort(mode) {
-  _pqSort = mode;
-  document.getElementById('pq-sort-date').classList.toggle('active', mode === 'date');
-  document.getElementById('pq-sort-dist').classList.toggle('active', mode === 'dist');
-  if (_lastPQResults) renderPQResults(_lastPQResults.events, _lastPQResults.useMiles);
+async function geocodeAddress(address) {
+  const isZip = /^\d{5}(-\d{4})?$/.test(address);
+  const q = isZip ? address + ', USA' : address;
+  const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=1&addressdetails=1`,
+    { headers: { 'Accept-Language': 'en' } });
+  const data = await res.json();
+  if (!data.length) throw new Error('Address not found. Try a city, state or zip code.');
+  const r = data[0];
+  return { lat: +r.lat, lon: +r.lon, label: r.display_name.split(',').slice(0, 3).join(','), cc: r.address?.country_code || 'us' };
 }
 
-function togglePQFormat(fmt) {
-  if (_pqFormats.has(fmt)) _pqFormats.delete(fmt);
-  else _pqFormats.add(fmt);
-  document.getElementById(`pq-fmt-${fmt}`).classList.toggle('active', _pqFormats.has(fmt));
-  if (_lastPQResults) renderPQResults(_lastPQResults.events, _lastPQResults.useMiles);
+async function reverseGeocode(lat, lon) {
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&zoom=10`,
+      { headers: { 'Accept-Language': 'en' } });
+    const d = await res.json();
+    const a = d.address || {};
+    return { cc: a.country_code || 'us', label: [a.city || a.town || a.village || a.county, a.state].filter(Boolean).join(', ') };
+  } catch { return { cc: 'us', label: '' }; }
 }
 
-let _lastPQResults  = null;
-let _pqAllEvents    = null;
-let _pqUserLat      = null;
-let _pqUserLon      = null;
-let _pqUseMiles     = true;
-
-function reapplyPQFilters() {
-  if (!_pqAllEvents || _pqUserLat == null) return;
-  const results = applyDateFilter(pqDistanceResults(_pqAllEvents, _pqUserLat, _pqUserLon));
-  const status  = document.getElementById('pq-status');
-  if (!results.length) {
-    status.textContent = `No upcoming PQs within ${pqRangeLabel(_pqUseMiles)} in that date range.`;
-    _lastPQResults = { events: [], useMiles: _pqUseMiles };
-    document.getElementById('pq-grid').innerHTML = '';
-    return;
-  }
-  const summary = `${results.length} upcoming PQ${results.length !== 1 ? 's' : ''} within ${pqRangeLabel(_pqUseMiles)}`;
-  status.textContent = summary;
-  document.getElementById('pq-page-sub').textContent = summary;
-  _lastPQResults = { events: results, useMiles: _pqUseMiles };
-  renderPQResults(results, _pqUseMiles);
+function pqLoadEvents() {
+  if (_pq.events && Date.now() - _pq.fetchedAt < PQ_LIST_TTL_MS) return Promise.resolve(_pq.events);
+  if (_pq.inflight) return _pq.inflight;
+  _pq.inflight = fetch('/api/pq-finder')
+    .then(res => { if (!res.ok) throw new Error(`PQ list unavailable (${res.status})`); return res.json(); })
+    .then(data => {
+      _pq.events = (data.events || []).map(e => {
+        const addr = { ...(e.address || {}) };
+        addr.country = _pqRegion(addr.country);
+        const d = e.startDate ? new Date(e.startDate.length === 10 ? e.startDate + 'T12:00:00' : e.startDate) : null;
+        return { ...e, address: addr, date: d && !isNaN(d) ? d : null };
+      });
+      _pq.fetchedAt = Date.now();
+      return _pq.events;
+    })
+    .finally(() => { _pq.inflight = null; });
+  return _pq.inflight;
 }
 
-function initPQFinder() {
-  // Set date defaults once (today → +1 year)
-  const fromEl = document.getElementById('pq-date-from');
-  const toEl   = document.getElementById('pq-date-to');
-  if (!fromEl.value) {
-    const today = new Date();
-    const plus1y = new Date(today);
-    plus1y.setFullYear(plus1y.getFullYear() + 1);
-    fromEl.value = today.toISOString().slice(0, 10);
-    toEl.value   = plus1y.toISOString().slice(0, 10);
-  }
-  if (!_pqAutoGeoFired) {
-    _pqAutoGeoFired = true;
-    pqUseGeolocation(true);
-  }
+function pqSetLocation(loc) {
+  _pq.loc = loc;
+  try { localStorage.setItem(PQ_LOC_KEY, JSON.stringify(loc)); } catch {}
+  pqSyncRadiusLabels();
+  pqRender();
 }
 
-function pqDateRange() {
-  const from = document.getElementById('pq-date-from').value;
-  const to   = document.getElementById('pq-date-to').value;
-  return {
-    from: from ? new Date(from + 'T00:00:00') : null,
-    to:   to   ? new Date(to   + 'T23:59:59') : null,
-  };
-}
-
-function applyDateFilter(results) {
-  const { from, to } = pqDateRange();
-  return results.filter(ev => {
-    if (!ev.startDate) return true;
-    const d = new Date(ev.startDate.length === 10 ? ev.startDate + 'T12:00:00' : ev.startDate);
-    if (from && d < from) return false;
-    if (to   && d > to)   return false;
-    return true;
-  });
+function pqSyncRadiusLabels() {
+  const useMiles = _pq.loc ? _pq.loc.useMiles : true;
+  for (const o of document.getElementById('pq-range').options)
+    o.textContent = useMiles ? `${o.value} mi` : `${Math.round(o.value * PQ_KM_PER_MI / 10) * 10} km`;
 }
 
 async function findPQs() {
   const address = document.getElementById('pq-address').value.trim();
-  const status = document.getElementById('pq-status');
-  const grid = document.getElementById('pq-grid');
-  if (!address) { status.textContent = 'Enter an address to search.'; return; }
-
-  status.textContent = 'Geocoding address…';
-  grid.innerHTML = '';
+  if (!address) { pqStatus('Enter a city, address or zip code to search.'); return; }
+  pqStatus('Finding that location…');
   try {
-    const { lat, lon, display, countryCode } = await geocodeAddress(address);
-    const useMiles = pqUseMiles(countryCode);
-    status.textContent = `Found: ${display.split(',').slice(0,3).join(',')} — fetching PQs…`;
-    const events = await fetchAllPQs();
-    _pqAllEvents = events; _pqUserLat = lat; _pqUserLon = lon; _pqUseMiles = useMiles;
-    const results = applyDateFilter(pqDistanceResults(events, lat, lon));
-    if (!results.length) {
-      status.textContent = `No upcoming PQs within ${pqRangeLabel(useMiles)} in that date range.`;
-      return;
-    }
-    const summary = `${results.length} upcoming PQ${results.length !== 1 ? 's' : ''} within ${pqRangeLabel(useMiles)}`;
-    status.textContent = summary;
-    document.getElementById('pq-page-sub').textContent = summary;
-    _lastPQResults = { events: results, useMiles };
-    renderPQResults(results, useMiles);
-  } catch(e) {
-    status.textContent = `Error: ${e.message}`;
-  }
+    const [g] = await Promise.all([geocodeAddress(address), pqLoadEvents()]);
+    pqSetLocation({ lat: g.lat, lon: g.lon, label: address, useMiles: PQ_MILES_COUNTRIES.has(g.cc) });
+  } catch (e) { pqStatus(`Error: ${escHtml(e.message)}`); }
 }
 
-function renderPQResults(results, useMiles = true) {
-  results = results.filter(ev => {
-    const fmt = (ev.format || '').toLowerCase();
-    const bucket = ['premier','limited'].includes(fmt) ? fmt : 'premier';
-    return _pqFormats.has(bucket);
-  });
-  if (_pqSort === 'date') {
-    results = [...results].sort((a, b) => (a.startDate || '') < (b.startDate || '') ? -1 : 1);
-  }
+function pqUseGeolocation(silent = false) {
+  if (!navigator.geolocation) { if (!silent) pqStatus('Your browser does not support location lookup.'); return; }
+  if (!silent) pqStatus('Getting your location…');
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const { latitude: lat, longitude: lon } = pos.coords;
+    try {
+      const [rg] = await Promise.all([reverseGeocode(lat, lon), pqLoadEvents()]);
+      document.getElementById('pq-address').value = rg.label || `${lat.toFixed(3)}, ${lon.toFixed(3)}`;
+      pqSetLocation({ lat, lon, label: rg.label || 'your location', useMiles: PQ_MILES_COUNTRIES.has(rg.cc) });
+    } catch (e) { pqStatus(`Error: ${escHtml(e.message)}`); }
+  }, () => { if (!silent) pqStatus('Location access was denied. Type a city or zip code instead.'); },
+  { maximumAge: 10 * 60 * 1000, timeout: 15000 });
+}
+
+function setPQSort(mode) {
+  _pq.sort = mode;
+  document.getElementById('pq-sort-date').classList.toggle('active', mode === 'date');
+  document.getElementById('pq-sort-dist').classList.toggle('active', mode === 'dist');
+  pqRender();
+}
+
+function togglePQFormat(fmt) {
+  _pq.formats.has(fmt) ? _pq.formats.delete(fmt) : _pq.formats.add(fmt);
+  document.getElementById(`pq-fmt-${fmt}`).classList.toggle('active', _pq.formats.has(fmt));
+  pqRender();
+}
+
+const reapplyPQFilters = () => pqRender();
+
+function pqBucket(ev) { const f = (ev.format || '').toLowerCase(); return f === 'limited' ? 'limited' : 'premier'; }
+
+function pqRender() {
   const grid = document.getElementById('pq-grid');
-  grid.innerHTML = results.map((ev, i) => {
-    const addr = ev.address;
-    const countryShort = (addr.country || '')
-      .replace('United States of America', 'USA')
-      .replace(/^United States$/, 'USA')
-      .replace('United Kingdom of Great Britain and Northern Ireland', 'UK');
-    const city = [addr.city, addr.state || countryShort].filter(Boolean).join(', ');
-    const _evDate = ev.startDate
-      ? new Date(ev.startDate.length === 10 ? ev.startDate + 'T12:00:00' : ev.startDate)
-      : null;
-    const dateStr = _evDate
-      ? _evDate.toLocaleDateString('en-US', { weekday:'short', month:'short', day:'numeric', year:'numeric' })
-      : '—';
-    const daysUntil = _evDate
-      ? Math.ceil((_evDate - new Date().setHours(0,0,0,0)) / 86400000)
-      : null;
-    const daysLabel = daysUntil === 0 ? 'Today' : daysUntil === 1 ? 'Tomorrow' : daysUntil != null ? `${daysUntil}d` : '';
-    const daysUrgent = daysUntil != null && daysUntil <= 7;
-    const daysBadge = daysLabel
-      ? `<span class="pq-days-badge${daysUrgent ? ' urgent' : ''}">${daysLabel}</span>`
-      : '';
-    const distStr = pqFormatDist(ev.distKm, useMiles);
-    const costDisplay = formatPQCost(ev.cost, ev.address.country);
-    const regBtn = ev.url
-      ? `<a href="${ev.url}" target="_blank" class="btn" style="font-size:11px;padding:4px 10px">REGISTER ↗</a>`
-      : '';
-    const fmtLower = (ev.format || '').toLowerCase();
-    const fmtCls = ['premier','limited'].includes(fmtLower) ? fmtLower : 'default';
+  if (!_pq.loc || !_pq.events) return;
+  const { lat, lon, label, useMiles } = _pq.loc;
+  const radiusMi = +document.getElementById('pq-range').value;
+  const fromV = document.getElementById('pq-date-from').value;
+  const toV   = document.getElementById('pq-date-to').value;
+  const from  = fromV ? new Date(fromV + 'T00:00:00') : null;
+  const to    = toV   ? new Date(toV   + 'T23:59:59') : null;
+
+  // distance + date first: format counts are shown on the toggles
+  const seen = new Set();
+  const inRange = _pq.events
+    .filter(ev => ev.lat != null && ev.lon != null && (!ev.date || ((!from || ev.date >= from) && (!to || ev.date <= to))))
+    .map(ev => ({ ...ev, distKm: haversineKm(lat, lon, ev.lat, ev.lon) }))
+    .filter(ev => ev.distKm <= radiusMi * PQ_KM_PER_MI)
+    .filter(ev => {
+      const key = `${ev.storeName}|${ev.date ? ev.date.toDateString() : ''}`;
+      return seen.has(key) ? false : (seen.add(key), true);
+    });
+  const counts = { premier: 0, limited: 0 };
+  inRange.forEach(ev => counts[pqBucket(ev)]++);
+  document.getElementById('pq-fmt-premier').textContent = `Premier ${counts.premier}`;
+  document.getElementById('pq-fmt-limited').textContent = `Limited ${counts.limited}`;
+
+  const rows = inRange.filter(ev => _pq.formats.has(pqBucket(ev)));
+  rows.sort(_pq.sort === 'dist'
+    ? (a, b) => a.distKm - b.distKm
+    : (a, b) => (a.date || Infinity) - (b.date || Infinity) || a.distKm - b.distKm);
+
+  const radiusLbl = document.getElementById('pq-range').selectedOptions[0].textContent;
+  const near = `within ${escHtml(radiusLbl)} of <b>${escHtml(label)}</b>`;
+  if (!rows.length) {
+    pqStatus(`No upcoming PQs ${near} for these dates and formats. Try a wider radius.`);
+    grid.innerHTML = '';
+    return;
+  }
+  pqStatus(`${rows.length} upcoming PQ${rows.length !== 1 ? 's' : ''} ${near}`);
+
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  grid.innerHTML = rows.map(ev => {
+    const a = ev.address || {};
+    const country = a.country.replace(/^United States( of America)?$/, 'USA').replace(/^United Kingdom.*$/, 'UK');
+    const place = [a.city, a.state || country].filter(Boolean).join(', ');
+    let dateStr = '—', badge = '';
+    if (ev.date) {
+      dateStr = ev.date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+      const day = new Date(ev.date); day.setHours(0, 0, 0, 0);
+      const n = Math.round((day - today) / 86400000);
+      const txt = n <= 0 ? 'Today' : n === 1 ? 'Tomorrow' : `${n}d`;
+      badge = `<span class="pq-days-badge${n <= 7 ? ' urgent' : ''}">${txt}</span>`;
+    }
+    const fmt = (ev.format || '').toLowerCase();
     const fmtBadge = ev.format
-      ? `<span class="pq-format-badge ${fmtCls}">${ev.format}</span>`
-      : '';
-    const driveStr = pqEstimateDrive(ev.distKm);
+      ? `<span class="pq-format-badge ${['premier', 'limited'].includes(fmt) ? fmt : 'default'}">${escHtml(ev.format)}</span>` : '';
+    const url = /^https:\/\//.test(ev.url || '') ? ev.url : '';
+    const regBtn = url ? `<a href="${escHtml(url)}" target="_blank" rel="noopener" class="btn pq-reg">Register ↗</a>` : '';
+    const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([ev.storeName, a.street, a.city, a.state, country].filter(Boolean).join(', '))}`;
+    const showName = ev.name && ev.name.trim().toLowerCase() !== (ev.storeName || '').trim().toLowerCase();
     return `<div class="pq-card">
   <div class="pq-card-top">
-    <div class="pq-store">${ev.storeId
-      ? `<a href="https://starwarsunlimited.com/search?store=${ev.storeId}" target="_blank" style="color:inherit;text-decoration:none" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">${ev.storeName || '—'}</a>`
-      : (ev.storeName || '—')}</div>
+    <div class="pq-store">${escHtml(ev.storeName || '—')}</div>
     <div class="pq-card-top-right">
-      <div class="pq-dist">${distStr} <span class="pq-drive">${driveStr} drive</span></div>
+      <div class="pq-dist">${pqFormatDist(ev.distKm, useMiles)}</div>
+      <div class="pq-drive">${pqEstimateDrive(ev.distKm)} drive</div>
       ${fmtBadge}
     </div>
   </div>
-  <div class="pq-event-name">${ev.name}</div>
+  ${showName ? `<div class="pq-event-name">${escHtml(ev.name)}</div>` : ''}
   <hr class="pq-divider">
   <div class="pq-meta">
-    <div class="pq-meta-item">
-      <span class="pq-meta-label">Date</span>
-      <span class="pq-meta-val">${dateStr} ${daysBadge}</span>
-    </div>
-    <div class="pq-meta-item">
-      <span class="pq-meta-label">Cost</span>
-      <span class="pq-meta-val">${costDisplay}</span>
-    </div>
+    <div class="pq-meta-item"><span class="pq-meta-label">Date</span><span class="pq-meta-val">${dateStr} ${badge}</span></div>
+    <div class="pq-meta-item"><span class="pq-meta-label">Cost</span><span class="pq-meta-val">${escHtml(formatPQCost(ev.cost, a.country))}</span></div>
   </div>
   <div class="pq-card-footer">
-    <div class="pq-addr">${city}</div>
+    <a class="pq-addr" href="${mapUrl}" target="_blank" rel="noopener" title="Open in Google Maps">${escHtml(place || 'Map')} ↗</a>
     ${regBtn}
   </div>
 </div>`;
   }).join('');
 }
 
-
-async function pqUseGeolocation(silent = false) {
-  const status = document.getElementById('pq-status');
-  if (!navigator.geolocation) {
-    if (!silent) status.textContent = 'Geolocation not supported by your browser.';
+function initPQFinder() {
+  const fromEl = document.getElementById('pq-date-from');
+  if (!fromEl.value) {
+    const d = new Date(), iso = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+    fromEl.value = iso(d);
+    d.setFullYear(d.getFullYear() + 1);
+    document.getElementById('pq-date-to').value = iso(d);
+  }
+  if (_pq.loc) { pqLoadEvents().then(pqRender).catch(e => pqStatus(`Error: ${escHtml(e.message)}`)); return; }
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(PQ_LOC_KEY) || 'null'); } catch {}
+  if (saved && typeof saved.lat === 'number') {
+    document.getElementById('pq-address').value = saved.label || '';
+    pqStatus('Loading upcoming PQs…');
+    pqLoadEvents().then(() => pqSetLocation(saved)).catch(e => pqStatus(`Error: ${escHtml(e.message)}`));
     return;
   }
-  status.textContent = 'Getting your location…';
-  navigator.geolocation.getCurrentPosition(async pos => {
-    const { latitude, longitude } = pos.coords;
-    document.getElementById('pq-address').value = `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
-    document.getElementById('pq-grid').innerHTML = '';
-    status.textContent = 'Fetching upcoming PQs…';
-    try {
-      const [events, countryCode] = await Promise.all([
-        fetchAllPQs(),
-        reverseGeocodeCountry(latitude, longitude),
-      ]);
-      const useMiles = pqUseMiles(countryCode);
-      _pqAllEvents = events; _pqUserLat = latitude; _pqUserLon = longitude; _pqUseMiles = useMiles;
-      const results = applyDateFilter(pqDistanceResults(events, latitude, longitude));
-      if (!results.length) {
-        status.textContent = `No upcoming PQs within ${pqRangeLabel(useMiles)} in that date range.`;
-        return;
-      }
-      const summary = `${results.length} upcoming PQ${results.length !== 1 ? 's' : ''} within ${pqRangeLabel(useMiles)}`;
-      status.textContent = summary;
-      document.getElementById('pq-page-sub').textContent = summary;
-      _lastPQResults = { events: results, useMiles };
-      renderPQResults(results, useMiles);
-    } catch(e) {
-      status.textContent = `Error: ${e.message}`;
-    }
-  }, () => { if (!silent) status.textContent = 'Location access denied.'; else status.textContent = ''; });
+  pqStatus('Enter a city, address or zip code, or press ⊕ to use your location.');
+  pqLoadEvents().catch(() => {});  // prefetch while they type
+  if (!_pq.geoAsked) { _pq.geoAsked = true; pqUseGeolocation(true); }
 }
 
 // ── Event detail page ────────────────────────────────────────────────────────

@@ -5024,10 +5024,13 @@ def add_sealed_pool_card(payload: dict):
 # =============================================================================
 # The official site (rebuilt Dec 2026 on Payload CMS) lists every PQ in its
 # events collection: venue coordinates, entry cost and the melee.gg
-# registration link come inline, so one paged query covers it. Cached 4 h.
+# registration link come inline, so one paged query covers it.
+# Stale-while-revalidate: warmed at startup, refreshed in the background once
+# older than _PQ_CACHE_TTL, so a request only waits when nothing is cached.
 
 _PQ_CACHE: dict = {"ts": 0.0, "data": None}
 _PQ_CACHE_TTL = 4 * 3600
+_PQ_REFRESH: dict = {"task": None}
 
 _SWU_EVENTS_API = "https://back.starwarsunlimited.com/api/events"
 _SWU_PQ_TYPE_ID = "6afb4705ec42f80453a32f1f"  # event_types: "Planetary Qualifier"
@@ -5035,57 +5038,81 @@ _SWU_PQ_TYPE_ID = "6afb4705ec42f80453a32f1f"  # event_types: "Planetary Qualifie
 _PQ_FORMAT = {"Premier": "Premier", "Sealed": "Limited", "Draft": "Limited"}
 
 
-async def _pq_events(client: httpx.AsyncClient) -> list[dict]:
+def _pq_row(ev: dict) -> dict:
+    venue  = ev.get("venue") or {}
+    org    = ev.get("organizer") or {}
+    addr   = venue.get("address") or {}
+    # Venue coords are only trustworthy with a city/postcode: an address of
+    # just "Brazil" got geocoded to Brazil, Indiana. Otherwise prefer the
+    # organizing store's coords (also covers listings with no venue at all).
+    precise = addr.get("city") or addr.get("postalCode")
+    coords  = ((venue.get("coordinates") if precise else None) or org.get("coordinates")
+               or venue.get("coordinates") or [None, None])  # [lon, lat]
+    cost   = ev.get("entryCosts")
+    fmt    = ev.get("gameFormat") or ""
+    return {
+        "storeName": (venue.get("name") or org.get("name") or "").strip(),
+        "name":      (ev.get("name") or "").strip(),
+        "startDate": ev.get("date", ""),
+        "cost":      "" if cost in (None, "") else str(cost),
+        "url":       ev.get("url", ""),
+        "format":    _PQ_FORMAT.get(fmt, fmt),
+        "lat":       coords[1],
+        "lon":       coords[0],
+        "address":   {"city": (addr.get("city") or "").strip(), "state": (addr.get("state") or "").strip(),
+                      "street": (addr.get("streetAddress") or "").strip(),
+                      "country": addr.get("country") or venue.get("country") or ""},
+    }
+
+
+async def _pq_fetch() -> dict:
     since = datetime.utcnow().strftime("%Y-%m-%dT00:00:00Z")
-    page, out = 1, []
-    while True:
-        resp = await client.get(_SWU_EVENTS_API, params={
-            "where[eventTypes][in]": _SWU_PQ_TYPE_ID,
-            "where[date][greater_than_equal]": since,
-            "sort": "date", "limit": 100, "page": page, "depth": 1,
-        }, timeout=20)
-        resp.raise_for_status()
-        data = resp.json()
-        for ev in data.get("docs", []):
-            venue  = ev.get("venue") or {}
-            addr   = venue.get("address") or {}
-            coords = venue.get("coordinates") or [None, None]  # [lon, lat]
-            org    = ev.get("organizer") or {}
-            cost   = ev.get("entryCosts")
-            out.append({
-                "storeName": venue.get("name") or org.get("name", ""),
-                "storeId":   "",
-                "name":      ev.get("name", ""),
-                "startDate": ev.get("date", ""),
-                "cost":      "" if cost in (None, "") else str(cost),
-                "url":       ev.get("url", ""),
-                "format":    _PQ_FORMAT.get(ev.get("gameFormat") or "", ev.get("gameFormat") or ""),
-                "lat":       coords[1],
-                "lon":       coords[0],
-                "address":   {**addr, "country": addr.get("country") or venue.get("country", "")},
-                "country":   venue.get("country", ""),
+    page, rows = 1, []
+    async with httpx.AsyncClient(timeout=20) as client:
+        while True:
+            resp = await client.get(_SWU_EVENTS_API, params={
+                "where[eventTypes][in]": _SWU_PQ_TYPE_ID,
+                "where[date][greater_than_equal]": since,
+                "sort": "date", "limit": 100, "page": page, "depth": 1,
             })
-        if not data.get("hasNextPage"):
-            break
-        page += 1
+            resp.raise_for_status()
+            data = resp.json()
+            rows.extend(_pq_row(ev) for ev in data.get("docs", []))
+            if not data.get("hasNextPage"):
+                break
+            page += 1
+    out = {"events": rows, "total": len(rows), "updated": int(_time.time())}
+    _PQ_CACHE.update({"ts": _time.time(), "data": out})
     return out
+
+
+def _pq_refresh() -> asyncio.Task:
+    """One in-flight fetch at a time; concurrent callers share it."""
+    task = _PQ_REFRESH["task"]
+    if task is None or task.done():
+        task = _PQ_REFRESH["task"] = asyncio.create_task(_pq_fetch())
+        # a failed background refresh keeps the stale copy; log, don't raise
+        task.add_done_callback(lambda t: t.cancelled() or not t.exception()
+                               or print(f"[pq-finder] refresh failed: {t.exception()}"))
+    return task
+
+
+@app.on_event("startup")
+async def warm_pq_cache():
+    _pq_refresh()
 
 
 @app.get("/api/pq-finder")
 async def pq_finder():
-    now = _time.time()
-    if _PQ_CACHE["data"] is not None and now < _PQ_CACHE["ts"] + _PQ_CACHE_TTL:
-        return _PQ_CACHE["data"]
+    data = _PQ_CACHE["data"]
+    if data is not None:
+        if _time.time() >= _PQ_CACHE["ts"] + _PQ_CACHE_TTL:
+            _pq_refresh()
+        return data
     try:
-        async with httpx.AsyncClient() as client:
-            result = await _pq_events(client)
+        return await asyncio.shield(_pq_refresh())
     except (httpx.HTTPError, ValueError) as e:
-        if _PQ_CACHE["data"] is not None:  # serve stale over an error
-            return _PQ_CACHE["data"]
         raise HTTPException(502, f"PQ source unavailable: {e}")
-    out = {"events": result, "total": len(result)}
-    _PQ_CACHE.update({"ts": now, "data": out})
-    return out
 
 
 # =============================================================================
