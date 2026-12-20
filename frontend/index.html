@@ -6318,7 +6318,13 @@ async function reverseGeocodeCountry(lat, lon) {
 
 async function fetchAllPQs() {
   const res  = await fetch('/api/pq-finder');
+  if (!res.ok) throw new Error(`PQ list unavailable (${res.status})`);
   const data = await res.json();
+  // API gives ISO country codes ("GB"); currency + city display expect names
+  const regionName = (() => {
+    try { const dn = new Intl.DisplayNames(['en'], { type: 'region' }); return c => (/^[A-Z]{2}$/.test(c || '') ? dn.of(c) : c) || ''; }
+    catch { return c => c || ''; }
+  })();
   return (data.events || []).map(e => ({
     name:      e.name      || e.storeName || '',
     startDate: e.startDate || null,
@@ -6327,7 +6333,7 @@ async function fetchAllPQs() {
     format:    e.format    || '',
     storeName: e.storeName || '',
     storeId:   e.storeId   || '',
-    address:   e.address   || {},
+    address:   { ...(e.address || {}), country: regionName((e.address || {}).country) },
     lat:       e.lat       ?? null,
     lon:       e.lon       ?? null,
   }));
@@ -6500,6 +6506,7 @@ function renderPQResults(results, useMiles = true) {
     const addr = ev.address;
     const countryShort = (addr.country || '')
       .replace('United States of America', 'USA')
+      .replace(/^United States$/, 'USA')
       .replace('United Kingdom of Great Britain and Northern Ireland', 'UK');
     const city = [addr.city, addr.state || countryShort].filter(Boolean).join(', ');
     const _evDate = ev.startDate
