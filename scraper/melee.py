@@ -468,10 +468,12 @@ def melee_player_decklist(player_id: str) -> Optional[dict]:
     return None
 
 
-def melee_decklist_cards(deck_id: str) -> list[dict]:
+def melee_decklist_cards(deck_id: str) -> Optional[list[dict]]:
     """
     GET /Decklist/View/{uuid} → parse card list.
-    Returns [{card_name, quantity, is_sideboard}].
+    Returns [{card_name, quantity, is_sideboard}]; [] when the page loads but
+    the list is empty (player registered leader/base only); None when the
+    fetch failed (worth retrying).
     """
     url = f"{MELEE}/Decklist/View/{deck_id}"
     log.debug(f"    Decklist: {url}")
@@ -479,7 +481,7 @@ def melee_decklist_cards(deck_id: str) -> list[dict]:
         soup = get(url)
     except Exception as e:
         log.warning(f"    Could not fetch decklist {deck_id}: {e}")
-        return []
+        return None
 
     # Try <pre> text export first
     pre = soup.find("pre")
@@ -767,8 +769,9 @@ def save_decklist(standing_id: int, cards: list[dict], tbl: str = "decklist_card
 # ── Full tournament import ─────────────────────────────────────────────────
 #
 # An event is `complete` once melee shows every round finished, decklists are
-# published (or it is DECKS_GIVE_UP_DAYS old, i.e. they never will be), and
-# every published list's cards are stored. Complete events are never fetched
+# published, and every published list's cards are stored (empty lists on melee
+# count as done). After DECKS_GIVE_UP_DAYS it is complete regardless: lists
+# never published / rounds never closed. Complete events are never fetched
 # again. Incomplete ones are re-checked each run, but only re-pull matches when
 # melee reports a newly finished round, and only fetch decks not yet stored.
 
@@ -925,17 +928,19 @@ def import_tournament(
             cards = melee_decklist_cards(s["melee_deck_id"])
             if cards:
                 save_decklist(sid[s["melee_player_id"]], cards, tbl=tbls["decklist_cards"])
-            else:
-                cards_pending += 1
+            elif cards is None:      # fetch failed: retry next run
+                cards_pending += 1   # ([] = empty list on melee: nothing to wait for)
 
     ev_date = meta.get("date") or page["meta"].get("date")
     try:
         age = (_date.today() - _date.fromisoformat(str(ev_date)[:10])).days
     except ValueError:
         age = 0
-    # without cards we can't know the lists are stored, so never mark complete
-    complete = (fetch_cards and all_done and cards_pending == 0
-                and (named_now > 0 or age >= DECKS_GIVE_UP_DAYS))
+    # Without cards we can't know the lists are stored, so never mark complete.
+    # After DECKS_GIVE_UP_DAYS stop waiting on unpublished lists or rounds the
+    # organizer never closed (abandoned events).
+    complete = (fetch_cards and cards_pending == 0
+                and ((all_done and named_now > 0) or age >= DECKS_GIVE_UP_DAYS))
     db.execute(f"UPDATE {tbls['events']} SET rounds_done = %s, complete = %s, scraped_at = now() WHERE id = %s",
                (rounds_done, complete, ev_id))
     return {"event_id": ev_id, "standings": len(standings), "matches": total_matches,
