@@ -61,6 +61,7 @@ services:
     networks:
       - dmz
     environment:
+      - TZ=America/Chicago
       - CF_DNS_API_TOKEN=${CF_DNS_API_TOKEN}
       - TRAEFIK_CERTIFICATESRESOLVERS_LETSENCRYPT_ACME_EMAIL=${ACME_EMAIL}
       - DOCKER_API_VERSION=1.44
@@ -89,6 +90,7 @@ services:
     networks:
       - dmz
     environment:
+      TZ: America/Chicago
       CONTAINERS: 1
       SERVICES: 1
       TASKS: 1
@@ -152,6 +154,8 @@ services:
       dockerfile: Dockerfile.cron
     container_name: swuguru-scheduler
     restart: unless-stopped
+    environment:
+      - TZ=America/Chicago
     security_opt:
       - no-new-privileges:true
     mem_limit: 512m
@@ -177,6 +181,7 @@ services:
     volumes:
       - filedrops_data:/data/uploads
     environment:
+      TZ: America/Chicago
       UPLOAD_DIR: /data/uploads
       NOTIFY_EMAIL: ${NOTIFY_EMAIL:-alecneukirch@gmail.com}
       FILEDROPS_ADMIN_TOKEN: ${FILEDROPS_ADMIN_TOKEN}
@@ -208,6 +213,8 @@ services:
     image: nginxinc/nginx-unprivileged:alpine
     container_name: swu-updates
     restart: unless-stopped
+    environment:
+      - TZ=America/Chicago
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]
@@ -250,6 +257,7 @@ services:
     volumes:
       - portal_data:/data
     environment:
+      TZ: America/Chicago
       DB_PATH: /data/portal.db
       JWT_SECRET: ${PORTAL_JWT_SECRET}
       PORTAL_ADMIN_SECRET: ${PORTAL_ADMIN_SECRET}
