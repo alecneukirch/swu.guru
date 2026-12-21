@@ -2442,7 +2442,7 @@ def meta_call(
     Each matchup win rate is shrunk toward 50%: (wins + k/2) / (matches + k) with
     k = prior_matches (decay-weighted counts), and opponents never faced count as
     50%. So EV always covers the whole field, and a deck can't top the list on a
-    handful of lucky results. coverage = share of the field actually played.
+    handful of lucky results. coverage = share of the field played 3+ times.
     Win rates are always decay-weighted over the scope. The field (which decks
     are ranked and each one's meta share) comes from the last `weekends`
     completed weekends with events by default (field='weekend'): the latest
@@ -2569,7 +2569,8 @@ def meta_call(
             if not has:
                 continue
             wr = ww / wm
-            covered += opp_share
+            if stat["matches"] >= 3:     # "faced" = 3+ matches (at least a 2–1 read)
+                covered += opp_share
             raw_num += opp_share * wr
             raw_den += opp_share
             total_matches += stat["matches"]

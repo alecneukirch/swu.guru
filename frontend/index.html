@@ -9421,7 +9421,7 @@ function renderPickDetail() {
   let rows = '';
   const colFor = wr => wr >= 0.52 ? 'var(--green)' : wr <= 0.48 ? 'var(--red2)' : 'var(--text2)';
   for (const m of sorted) {
-    rows += `<tr class="${m.matches < 5 ? 'low-n' : ''}" title="${m.matches < 5 ? 'Small sample — ' : ''}${m.matches} matches; counts as ${fmtEV(m.adj_win_rate)} in Field EV">
+    rows += `<tr class="${m.matches < 3 ? 'low-n' : ''}" title="${m.matches < 3 ? 'Small sample — ' : ''}${m.matches} matches; counts as ${fmtEV(m.adj_win_rate)} in Field EV">
       <td style="color:var(--text)">${shortName(m.opponent)}<div class="mu-base-sub">${escHtml((m.opponent_base_group || ''))}</div></td>
       <td style="color:var(--text3);font-size:12px">${escHtml((m.opponent_base_group || ''))}</td>
       <td style="color:${colFor(m.win_rate)};font-weight:600">${fmtEV(m.win_rate)}</td>
@@ -9457,7 +9457,7 @@ function renderPickDetail() {
       </tr></thead>
       <tbody>${rows}</tbody>
     </table>
-    <p class="pick-detail-note">${(deck.matches || 0).toLocaleString()} matches · faced ${Math.round((deck.coverage || 0) * 100)}% of the field (by meta share). Faded rows have fewer than 5 matches. Decks never faced count as 50%.</p>`;
+    <p class="pick-detail-note">${(deck.matches || 0).toLocaleString()} matches · faced ${Math.round((deck.coverage || 0) * 100)}% of the field 3+ times (by meta share). Faded rows have fewer than 3 matches. Decks never faced count as 50%.</p>`;
 }
 
 // ══ SWUFORGE TEAM BATTLE LOG ═════════════════════════════════════════════════
