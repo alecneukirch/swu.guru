@@ -4987,7 +4987,7 @@ function renderLeaderGrid() {
   const rogueGems = scored.filter(x => x.e.section === 'gem').map(x => x.r);
 
   mainRows.sort((a, b) => (b[homeSort] ?? 0) - (a[homeSort] ?? 0));
-  rogueGems.sort((a, b) => (b.conversion ?? 0) - (a.conversion ?? 0));
+  rogueGems.sort((a, b) => (b.total_decks ?? 0) - (a.total_decks ?? 0) || (b.conversion ?? 0) - (a.conversion ?? 0));
 
   // Show/hide rogue scroll button — only shown when there are gems
   const rogueBtn = document.getElementById('btn-rogue-scroll');
