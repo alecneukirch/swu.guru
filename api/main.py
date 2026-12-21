@@ -4844,29 +4844,39 @@ def generate_deck(
         # Sideboards vary far more than main decks: only a handful of cards
         # clear a high inclusion bar, so filling from that set alone left
         # lists short (e.g. 7 cards / 9 copies for Wicket Command Splash when
-        # every reference list runs 10). Core picks first, then keep going
-        # down the inclusion ranking (cards seen in at least 2 lists), then
-        # top up copies of chosen cards toward their most-played count.
+        # every reference list runs 10). Fill in tiers until the target is met:
+        #   0. core sideboard cards (high inclusion)
+        #   1. sideboard cards seen in 2+ lists
+        #   2. sideboard cards seen in 1 list (low-population leaders)
+        #   3. main-deck cards from the reference lists that the generated main
+        #      deck cut (the flex pool), when the lists' sideboards run dry
+        # then top up copies of chosen cards toward their most-played count.
         core_rate = max(0.3, 5.0 / n_ref)
         entries = []
         for (name, is_sb), d in card_data.items():
-            if not is_sb:
-                continue
             max_more = 3 - main_copies.get(name, 0)
-            if max_more <= 0 or d["deck_count"] < 2:
+            if max_more <= 0:
                 continue
+            if not is_sb and (name, True) in card_data:
+                continue   # already a sideboard candidate
             inc_rate = d["deck_count"] / n_ref
             best_qty = min(_best_copies(d), max_more)
+            if is_sb:
+                tier = 0 if inc_rate >= core_rate and d["deck_count"] >= 2 else (1 if d["deck_count"] >= 2 else 2)
+            else:
+                if name in main_copies:
+                    continue   # spare copies of a main-deck card aren't a sideboard plan
+                tier = 3
             entries.append({
                 "card_name":  name,
                 "inc_rate":   inc_rate,
                 "best_qty":   best_qty,
                 "top_qty":    min(max(d["qty_counts"]), max_more),
-                "card_score": inc_rate * best_qty * _lift_mult((name, True), inc_rate),
+                "card_score": inc_rate * best_qty * _lift_mult((name, is_sb), inc_rate),
                 "max_more":   max_more,
-                "core":       inc_rate >= core_rate,
+                "tier":       tier,
             })
-        entries.sort(key=lambda x: (not x["core"], -x["card_score"]))
+        entries.sort(key=lambda x: (x["tier"], -x["card_score"]))
 
         result, total = [], 0
         for e in entries:
@@ -4878,7 +4888,7 @@ def generate_deck(
             total += copies
 
         # Still short (few distinct cards seen): add copies, most-played first
-        for r in sorted(result, key=lambda r: -r["_e"]["card_score"]):
+        for r in sorted(result, key=lambda r: (r["_e"]["tier"], -r["_e"]["card_score"])):
             if total >= target:
                 break
             extra = min(r["_e"]["top_qty"] - r["count"], target - total)
