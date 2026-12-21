@@ -4497,7 +4497,7 @@ function tierGrade(v) {
 
 // ── Home tiers (shared by the Leaders grid and the leader page) ──────────────
 // Scores every leader + base combo exactly as the Leaders grid shows it:
-// rogue split (<0.6% meta share and <=1 event win), conversion re-based on the
+// rogue split (<0.6% meta share and <=2 top-8s), conversion re-based on the
 // main field's decay-weighted top-8 rate, percentile thresholds from main rows.
 // Always computed from the full dataset, so search doesn't change grades.
 let _homeTiers    = null;   // { key, thr, baseline, byCombo: Map(leader|||base_group -> entry) }
@@ -4505,8 +4505,8 @@ let _homeTiersReq = null;
 
 function scoreHomeTiers(rows) {
   const splitRogue = currentFormat === 'standard';
-  let main  = splitRogue ? rows.filter(r => (r.meta_share ?? 0) >= 0.006 || (r.wins ?? 0) > 1) : [...rows];
-  let rogue = splitRogue ? rows.filter(r => (r.meta_share ?? 0) <  0.006 && (r.wins ?? 0) <= 1) : [];
+  let main  = splitRogue ? rows.filter(r => (r.meta_share ?? 0) >= 0.006 || (r.top8_count ?? 0) > 2) : [...rows];
+  let rogue = splitRogue ? rows.filter(r => (r.meta_share ?? 0) <  0.006 && (r.top8_count ?? 0) <= 2) : [];
   if (splitRogue && !main.length) { main = rogue; rogue = []; }  // everything rogue: don't split
 
   const share    = main.reduce((s, r) => s + (r.meta_share || 0), 0);
