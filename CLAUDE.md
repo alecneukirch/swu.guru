@@ -110,7 +110,7 @@ In-process dict caches on most hot endpoints (5-min TTL = `_LEADERS_TTL = 300`).
 
 ---
 
-## Scraper cron schedule
+## Scraper cron schedule (Central time — every container runs TZ=America/Chicago, like Postgres)
 
 | When | Job |
 |---|---|
