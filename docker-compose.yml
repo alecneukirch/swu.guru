@@ -106,6 +106,8 @@ services:
     build: .
     container_name: swuguru
     restart: unless-stopped
+    environment:
+      - TZ=America/Chicago   # match Postgres, so "today" (Meta Call weekends, decay anchor) agrees with CURRENT_DATE
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]
