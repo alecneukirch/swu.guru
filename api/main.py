@@ -880,7 +880,7 @@ def leader_stats(
 
 
 _leader_image_cache: dict = {}  # key: leader_name → row
-_PRO_RATING, _PRO_GAP, _PRO_Z, _PRO_MIN_DECKS = 1600, 0.10, 1.645, 5   # "pro pick" card label
+_PRO_RATING, _PRO_GAP, _PRO_Z, _PRO_MIN_DECKS = 1800, 0.10, 1.645, 5   # "pro pick" card label
 
 @app.get("/api/leader/{leader}/cards")
 def leader_cards(
@@ -1072,10 +1072,10 @@ def leader_cards(
             raw = float(row['w_decks']) / w_in_color if w_in_color else None
             row['in_color_rate']  = round(min(1.0, raw), 4) if raw is not None else None
 
-    # Pro picks: cards 1600+ HRI pilots run clearly more often than lower-rated
+    # Pro picks: cards _PRO_RATING+ (1800) HRI pilots run clearly more often than lower-rated
     # (rated) pilots of the same leader/base. Rates decay-weighted; flagged when
     # the gap is >= _PRO_GAP and a one-sided two-proportion z-test on the raw
-    # deck counts clears _PRO_Z, with at least _PRO_MIN_DECKS 1600+ decks running it.
+    # deck counts clears _PRO_Z, with at least _PRO_MIN_DECKS high-rated decks running it.
     if rows and elo_bucket is None:
         pro = db.fetchall(f"""
             WITH rated AS (
