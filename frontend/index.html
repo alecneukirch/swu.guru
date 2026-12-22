@@ -6,12 +6,12 @@
 <title>SWU // GURU</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <meta property="og:title" content="SWU // GURU">
-<meta property="og:description" content="Star Wars Unlimited competitive analytics — leader stats, card inclusion rates, head-to-head matchups and synergy pairs from premier tournament data.">
+<meta property="og:description" content="Star Wars Unlimited competitive analytics — leader stats, card inclusion rates, head-to-head matchups and top decklists from premier tournament data.">
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#f0b429">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="SWU // GURU">
-<meta name="twitter:description" content="Star Wars Unlimited competitive analytics — leader stats, card inclusion rates, head-to-head matchups and synergy pairs from premier tournament data.">
+<meta name="twitter:description" content="Star Wars Unlimited competitive analytics — leader stats, card inclusion rates, head-to-head matchups and top decklists from premier tournament data.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&family=Barlow:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300&display=swap" rel="stylesheet">
@@ -700,95 +700,6 @@ select option { background: var(--surface2); }
   min-width: 70px !important;
   font-size: 13px !important;
   font-weight: 700 !important;
-}
-
-/* ── Synergy pairs ─────────────────────────────────────────────── */
-.synergy-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
-  gap: 14px;
-  padding: 16px 24px 32px;
-}
-.synergy-card {
-  background: var(--surface2);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
-  transition: border-color 0.15s, box-shadow 0.15s;
-  display: flex;
-  flex-direction: column;
-}
-.synergy-card:hover {
-  border-color: var(--border2);
-  box-shadow: 0 4px 20px rgba(0,0,0,0.4);
-}
-/* Two full card-art tiles side by side — 2:3 aspect ratio each */
-.synergy-arts {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  aspect-ratio: 4 / 3;
-}
-.synergy-art {
-  position: relative;
-  overflow: hidden;
-  background: var(--surface);
-  background-size: cover;
-  background-position: center 15%;
-}
-.synergy-art:first-child { border-right: 1px solid var(--border); }
-/* Scrim so name label is readable */
-.synergy-art-scrim {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(to bottom, transparent 50%, rgba(0,0,0,0.82) 100%);
-}
-/* Name overlay at bottom of each tile */
-.synergy-art-label {
-  position: absolute;
-  bottom: 0; left: 0; right: 0;
-  padding: 20px 10px 10px;
-  font-family: var(--display);
-  font-size: 15px;
-  font-weight: 700;
-  color: #fff;
-  text-shadow: 0 1px 6px rgba(0,0,0,0.9);
-  white-space: normal;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  z-index: 1;
-  line-height: 1.2;
-}
-/* Stats row below the art */
-.synergy-stats-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 16px;
-  gap: 8px;
-  border-top: 1px solid var(--border);
-}
-.synergy-stat { text-align: center; }
-.synergy-stat-val {
-  font-family: var(--mono);
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text);
-}
-.synergy-stat-label {
-  font-family: var(--mono);
-  font-size: 10px;
-  color: var(--text3);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-.synergy-lift-badge {
-  font-family: var(--mono);
-  font-size: 20px;
-  font-weight: 700;
-  padding: 4px 12px;
-  border-radius: 4px;
 }
 
 /* ── Conversion tooltips ──────────────────────────────────── */
@@ -1561,8 +1472,6 @@ select option { background: var(--surface2); }
   .lh-pct-val { font-size: 13px; }
   .lh-pct-label { font-size: 9px; }
 
-  /* Synergy cards — minmax(420px) overflows mobile */
-  .synergy-grid { grid-template-columns: 1fr; padding: 12px 10px 24px; }
 
   /* Matchup cards — single column on narrow screens */
   .matchup-grid { grid-template-columns: 1fr; padding: 12px 10px 24px; }
@@ -3044,6 +2953,38 @@ select option { background: var(--surface2); }
 }
 .pd-deck-link:hover { background: color-mix(in srgb, var(--highlight) 10%, transparent); }
 .tl-list { padding: 8px 24px 16px; max-width: 980px; }
+.tl-list .pd-event-row:focus-visible { outline: 1px solid var(--highlight); }
+#dv-backdrop { display: none; position: fixed; inset: 0; z-index: 1200; background: rgba(0,0,0,0.45); }
+#dv-backdrop.open { display: block; }
+#dv-panel {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 50vw; min-width: 440px; max-width: 100vw;
+  background: var(--bg2); border-left: 1px solid var(--border2); box-shadow: -24px 0 60px rgba(0,0,0,0.5);
+  display: flex; flex-direction: column; animation: dv-in .18s ease-out;
+}
+@keyframes dv-in { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+#dv-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 16px 20px 12px; border-bottom: 1px solid var(--border); }
+#dv-title { font-size: 18px; font-weight: 600; color: var(--text); }
+#dv-sub { font-family: var(--mono); font-size: 11px; color: var(--text3); margin-top: 4px; line-height: 1.6; }
+#dv-sub a { color: var(--highlight); }
+#dv-body { overflow-y: auto; padding: 14px 20px 28px; flex: 1; }
+.dv-heroes { display: flex; gap: 10px; margin-bottom: 14px; }
+.dv-hero { flex: 1; aspect-ratio: 7 / 5; max-height: 170px; border-radius: 8px; background: var(--surface) center / cover no-repeat; border: 1px solid var(--border2); position: relative; overflow: hidden; }
+.dv-hero span { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 8px 6px; font-size: 12px; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.85)); }
+.dv-cols { columns: 2 250px; column-gap: 22px; }
+.dv-sec { break-inside: avoid; margin-bottom: 14px; }
+.dv-sec-title { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--text3); border-bottom: 1px solid var(--border); padding-bottom: 4px; margin-bottom: 4px; }
+.dv-row { display: flex; align-items: center; gap: 8px; padding: 3px 4px; border-radius: 4px; font-size: 13px; cursor: default; }
+.dv-row:hover { background: var(--surface2); }
+.dv-cost { width: 18px; height: 18px; flex-shrink: 0; border-radius: 50%; background: var(--surface2); border: 1px solid var(--border2); font-family: var(--mono); font-size: 11px; display: flex; align-items: center; justify-content: center; color: var(--text2); }
+.dv-n { font-family: var(--mono); color: var(--highlight2); width: 20px; flex-shrink: 0; }
+.dv-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.dv-name small { color: var(--text3); font-size: 11px; }
+.dv-asp { display: flex; gap: 2px; flex-shrink: 0; }
+#dv-preview { position: fixed; width: 250px; border-radius: 12px; pointer-events: none; display: none; box-shadow: 0 16px 50px rgba(0,0,0,.7); z-index: 1201; }
+@media (max-width: 900px) {
+  #dv-panel { width: 100vw; min-width: 0; }
+  #dv-preview { display: none !important; }
+}
 #modal-toplists .tl-list { padding: 4px 20px 8px; }
 .tl-list .pd-event-row:hover { margin: 0 -20px; padding: 10px 20px; }
 .tl-list a.pd-event-row { color: inherit; text-decoration: none; }
@@ -3519,7 +3460,6 @@ select.sl-input { cursor: pointer; }
     <button class="lp-tab"        id="lp-tab-matchups"   onclick="setLeaderTab('matchups')">Matchups</button>
     <button class="lp-tab"        id="lp-tab-weaknesses" onclick="setLeaderTab('weaknesses')">Weaknesses</button>
     <button class="lp-tab"        id="lp-tab-mirror"     onclick="setLeaderTab('mirror')">Mirror</button>
-    <button class="lp-tab"        id="lp-tab-synergy"    onclick="setLeaderTab('synergy')">Synergy</button>
     <button class="lp-tab"        id="lp-tab-decklists"  onclick="setLeaderTab('decklists')">Decklists</button>
   </div>
 
@@ -3653,23 +3593,9 @@ select.sl-input { cursor: pointer; }
     </div>
   </div>
 
-  <div id="lp-panel-synergy" style="display:none">
-    <p class="lp-tab-desc">Card pairs played together more often than chance. <b>Lift</b> = how much more often than expected (1.5 = 50% more).</p>
-    <div class="controls" style="padding-top:14px">
-      <span class="ctrl-label">Min plays together</span>
-      <input type="number" id="syn-min-co" value="5" min="1" aria-label="Minimum plays together" style="width:64px" oninput="loadLeaderSynergy()">
-      <div class="sep"></div>
-      <span class="ctrl-label">Min lift</span>
-      <input type="number" id="syn-min-lift" value="1.1" min="1.0" step="0.1" aria-label="Minimum lift" style="width:64px" oninput="loadLeaderSynergy()">
-    </div>
-    <div class="synergy-grid" id="leader-synergy-grid">
-      <div class="loading" style="padding:24px;grid-column:1/-1">loading…</div>
-    </div>
-  </div>
-
   <!-- Decklists tab -->
   <div id="lp-panel-decklists" style="display:none">
-    <p class="lp-tab-desc">Best finishes with a published decklist for this leader and base group: winners first, then bigger events, then most recent. <b>DECK ↗</b> opens the list on melee.gg.</p>
+    <p class="lp-tab-desc">Best finishes with a published decklist for this leader and base group: winners first, then bigger events, then most recent. Click a list to open it on the right.</p>
     <div class="tl-list" id="leader-toplists"></div>
   </div>
 
@@ -4306,6 +4232,21 @@ select.sl-input { cursor: pointer; }
       <div class="loading">loading…</div>
     </div>
   </div>
+</div>
+
+<!-- ══ DECKLIST VIEWER (right half) ══ -->
+<div id="dv-backdrop" onclick="if(event.target===this)closeDeckView()">
+  <aside id="dv-panel" role="dialog" aria-modal="true" aria-labelledby="dv-title">
+    <div id="dv-head">
+      <div style="min-width:0">
+        <div id="dv-title"></div>
+        <div id="dv-sub"></div>
+      </div>
+      <button class="modal-close" onclick="closeDeckView()" aria-label="Close">✕</button>
+    </div>
+    <div id="dv-body"></div>
+  </aside>
+  <img id="dv-preview" alt="">
 </div>
 
 <script>
@@ -5640,7 +5581,9 @@ let leaderTab = 'cards';
 
 function setLeaderTab(tab) {
   leaderTab = tab;
-  ['cards','matchups','weaknesses','mirror','synergy','decklists'].forEach(t => {
+  const _tabs = ['cards','matchups','weaknesses','mirror','decklists'];
+  if (!_tabs.includes(tab)) tab = leaderTab = 'cards';   // old links (e.g. &tab=synergy)
+  _tabs.forEach(t => {
     document.getElementById('lp-tab-' + t).classList.toggle('active', t === tab);
     document.getElementById('lp-panel-' + t).style.display = t === tab ? '' : 'none';
   });
@@ -5648,7 +5591,6 @@ function setLeaderTab(tab) {
   if (tab === 'matchups'   && currentLeader) loadLeaderMatchups();
   if (tab === 'weaknesses' && currentLeader) loadLeaderWeaknesses();
   if (tab === 'mirror'     && currentLeader) loadLeaderMirror();
-  if (tab === 'synergy'    && currentLeader) loadLeaderSynergy();
   if (tab === 'decklists'  && currentLeader) loadLeaderTopLists();
 }
 
@@ -5662,10 +5604,10 @@ function renderTopLists(data, opts = {}) {
   const rows = decks.map(r => {
     const pCls   = r.placement === 1 ? 'p1' : r.placement <= 3 ? 'p2' : '';
     const record = r.match_wins != null ? `${r.match_wins}–${r.match_losses ?? 0}${r.match_draws ? '–' + r.match_draws : ''}` : '';
-    const url    = /^https:\/\//.test(r.decklist_url || '') ? r.decklist_url : '';
+    const url    = /^https:\/\//.test(r.decklist_url || '') ? r.decklist_url : '';   // shown in the viewer
     const copies = opts.card ? [r.main_copies ? `${r.main_copies}× main` : '', r.sb_copies ? `${r.sb_copies}× side` : ''].filter(Boolean).join(' · ') : '';
-    const tag    = url ? 'a' : 'div';
-    return `<${tag} class="pd-event-row"${url ? ` href="${escHtml(url)}" target="_blank" rel="noopener"` : ''}>
+    return `<div class="pd-event-row" role="button" tabindex="0" aria-label="Open ${escHtml(r.player_name || '')}'s decklist"
+  onclick="openDeckView(${+r.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDeckView(${+r.id})}">
   <div class="pd-place ${pCls}">${ord(r.placement)}</div>
   <div class="pd-event-info">
     <div class="pd-event-name">${escHtml(r.player_name || '—')}${opts.showLeader ? ` <span style="color:var(--text3)">· ${escHtml(shortName(r.leader || ''))}</span>` : ''}</div>
@@ -5674,14 +5616,107 @@ function renderTopLists(data, opts = {}) {
   </div>
   <div class="pd-event-right">
     ${record ? `<span class="pd-record">${record}</span>` : ''}
-    ${url ? '<span class="pd-deck-link">DECK ↗</span>' : ''}
+    <span class="pd-deck-link">VIEW DECK</span>
   </div>
-</${tag}>`;
+</div>`;
   }).join('');
   const more = data.total > decks.length && opts.moreFn
     ? `<button class="btn tl-more" onclick="${opts.moreFn}">Show more (${decks.length} of ${data.total})</button>` : '';
   return rows + more;
 }
+
+// ══ DECKLIST VIEWER ═════════════════════════════════════════════════════════
+let _dvGen = 0;
+async function openDeckView(sid) {
+  const gen = ++_dvGen;
+  document.getElementById('dv-backdrop').classList.add('open');
+  document.getElementById('dv-title').textContent = 'Decklist';
+  document.getElementById('dv-sub').textContent = '';
+  const body = document.getElementById('dv-body');
+  body.innerHTML = '<div class="loading" style="padding:24px">loading…</div>';
+  try {
+    const d = await api('/api/standing/' + sid + '/decklist');
+    if (gen !== _dvGen) return;
+    renderDeckView(d);
+  } catch(e) {
+    if (gen !== _dvGen) return;
+    body.innerHTML = `<div class="empty-state">// ${escHtml(e.message)}</div>`;
+  }
+}
+function closeDeckView() {
+  document.getElementById('dv-backdrop').classList.remove('open');
+  document.getElementById('dv-preview').style.display = 'none';
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.getElementById('dv-backdrop')?.classList.contains('open')) {
+    e.stopImmediatePropagation();   // don't also close the card modal underneath
+    closeDeckView();
+  }
+}, true);
+
+function renderDeckView(d) {
+  const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({1:'st',2:'nd',3:'rd'}[n % 10] || 'th'));
+  const safeUrl = u => /^https:\/\//.test(u || '') ? escHtml(u) : '';
+  const record = d.match_wins != null ? `${d.match_wins}–${d.match_losses ?? 0}${d.match_draws ? '–' + d.match_draws : ''}` : '';
+  document.getElementById('dv-title').textContent = `${d.placement ? ord(d.placement) + ' · ' : ''}${d.player_name || ''}`;
+  const links = [safeUrl(d.decklist_url) && `<a href="${safeUrl(d.decklist_url)}" target="_blank" rel="noopener">list on melee ↗</a>`,
+                 safeUrl(d.melee_url) && `<a href="${safeUrl(d.melee_url)}" target="_blank" rel="noopener">event ↗</a>`].filter(Boolean).join(' · ');
+  document.getElementById('dv-sub').innerHTML =
+    `${escHtml(d.event_name || '')} · ${escHtml(d.date || '')}${d.player_count ? ' · ' + d.player_count + ' players' : ''}${record ? ' · ' + record : ''}<br>${links}`;
+
+  const cards  = d.cards || [];
+  const leader = cards.find(c => c.is_leader && !c.is_sideboard);
+  const base   = cards.find(c => c.is_base && !c.is_sideboard);
+  const hero = (c, fallback) => `<div class="dv-hero" style="${c?.front_image_url && safeUrl(c.front_image_url) ? `background-image:url('${safeUrl(c.front_image_url)}')` : ''}"><span>${escHtml(c ? c.card_name : (fallback || ''))}</span></div>`;
+  const main = cards.filter(c => !c.is_sideboard && !c.is_leader && !c.is_base);
+  const side = cards.filter(c => c.is_sideboard && !c.is_leader && !c.is_base);
+  if (!main.length && !side.length) {
+    document.getElementById('dv-body').innerHTML = `<div class="dv-heroes">${hero(leader, d.leader)}${hero(base, d.base)}</div>
+      <div class="empty-state" style="padding:16px 0">// no cards stored for this list${safeUrl(d.decklist_url) ? ` — <a href="${safeUrl(d.decklist_url)}" target="_blank" rel="noopener">try melee ↗</a>` : ''}</div>`;
+    return;
+  }
+  const groups = [
+    ['Ground Units', main.filter(c => c.type === 'Unit' && c.arena !== 'Space')],
+    ['Space Units',  main.filter(c => c.type === 'Unit' && c.arena === 'Space')],
+    ['Events',       main.filter(c => c.type === 'Event')],
+    ['Upgrades',     main.filter(c => c.type === 'Upgrade')],
+    ['Other',        main.filter(c => !['Unit','Event','Upgrade'].includes(c.type))],
+    ['Sideboard',    side],
+  ];
+  _dvImgs = {};
+  const row = c => {
+    const { name, subtitle } = cardNameParts(c.card_name);
+    const k = Object.keys(_dvImgs).length;
+    if (safeUrl(c.front_image_url)) _dvImgs[k] = c.front_image_url;
+    return `<div class="dv-row" data-k="${k}">
+  <span class="dv-cost">${c.cost ?? ''}</span><span class="dv-n">${c.count}×</span>
+  <span class="dv-name">${escHtml(name)}${subtitle ? ` <small>${escHtml(subtitle)}</small>` : ''}</span>
+  <span class="dv-asp">${aspectIcons(c.aspects || [], 14)}</span>
+</div>`;
+  };
+  const total = arr => arr.reduce((n, c) => n + c.count, 0);
+  document.getElementById('dv-body').innerHTML = `
+<div class="dv-heroes">${hero(leader, d.leader)}${hero(base, d.base)}</div>
+<div class="dv-cols">${groups.filter(([, arr]) => arr.length).map(([t, arr]) =>
+  `<div class="dv-sec"><div class="dv-sec-title"><span>${t}</span><span>${total(arr)}</span></div>${arr.map(row).join('')}</div>`).join('')}
+</div>`;
+}
+
+// Hover a row: show the card image just left of the panel
+let _dvImgs = {};
+document.addEventListener('mouseover', e => {
+  const r = e.target.closest?.('.dv-row');
+  const img = document.getElementById('dv-preview');
+  if (!img) return;
+  const url = r && _dvImgs[r.dataset.k];
+  if (!url) { img.style.display = 'none'; return; }
+  const panel = document.getElementById('dv-panel').getBoundingClientRect();
+  const box = r.getBoundingClientRect();
+  if (img.dataset.src !== url) { img.src = url; img.dataset.src = url; }
+  img.style.left = Math.max(8, panel.left - 262) + 'px';
+  img.style.top  = Math.min(window.innerHeight - 360, Math.max(8, box.top - 120)) + 'px';
+  img.style.display = 'block';
+});
 
 let _topListsGen = 0, _topListsLimit = 20;
 async function loadLeaderTopLists(more = false) {
@@ -6121,72 +6156,6 @@ function renderMirror() {
   };
 
   artQueue.forEach(({ name, id }) => loadCardArt(name, id, 'loaded'));
-}
-
-// ══ SYNERGY PAIRS ═══════════════════════════════════════════════════════════
-
-let _synergyGen = 0;
-async function loadLeaderSynergy() {
-  const gen = ++_synergyGen;
-  const grid = document.getElementById('leader-synergy-grid');
-  if (!currentLeader || !grid) return;
-  grid.innerHTML = '<div class="loading" style="padding:24px;grid-column:1/-1">loading…</div>';
-  const minCo   = Math.max(1, parseInt(document.getElementById('syn-min-co')?.value  || 5));
-  const minLift = Math.max(1.0, parseFloat(document.getElementById('syn-min-lift')?.value || 1.1));
-  let url = '/api/leader/' + encodeURIComponent(currentLeader)
-    + '/synergy?min_co=' + minCo + '&min_lift=' + minLift + '&limit=30'
-    + '&format=' + currentFormat + metaParam();
-  url += baseParams();
-  try {
-    const rows = await api(url);
-    if (gen !== _synergyGen) return;
-    if (!rows.length) {
-      grid.innerHTML = '<div class="empty-state">// no synergy pairs found — try lowering min lift or min plays together</div>';
-      return;
-    }
-    grid.innerHTML = rows.map((r, i) => {
-      const liftNum  = parseFloat(r.lift);
-      const liftColor = liftNum >= 2.0 ? 'var(--green)' : liftNum >= 1.4 ? 'var(--highlight)' : 'var(--text2)';
-      const inclA = r.total_decks ? Math.round(r.incl_a / r.total_decks * 100) : 0;
-      const inclB = r.total_decks ? Math.round(r.incl_b / r.total_decks * 100) : 0;
-      const nameA = r.card_a.split(' | ')[0];
-      const nameB = r.card_b.split(' | ')[0];
-      return `<div class="synergy-card">
-  <div class="synergy-arts">
-    <div class="synergy-art" id="syn-art-a-${i}">
-      <div class="synergy-art-scrim"></div>
-      <div class="synergy-art-label">${nameA}</div>
-    </div>
-    <div class="synergy-art" id="syn-art-b-${i}">
-      <div class="synergy-art-scrim"></div>
-      <div class="synergy-art-label">${nameB}</div>
-    </div>
-  </div>
-  <div class="synergy-stats-row">
-    <div class="synergy-stat">
-      <div class="synergy-stat-val">${inclA}%</div>
-      <div class="synergy-stat-label">Incl A</div>
-    </div>
-    <div class="synergy-lift-badge" style="color:${liftColor};background:color-mix(in srgb,${liftColor} 10%,transparent);border:1px solid color-mix(in srgb,${liftColor} 25%,transparent)">${liftNum.toFixed(2)}×</div>
-    <div class="synergy-stat">
-      <div class="synergy-stat-val">${inclB}%</div>
-      <div class="synergy-stat-label">Incl B</div>
-    </div>
-    <div class="synergy-stat">
-      <div class="synergy-stat-val">${r.co_occur}</div>
-      <div class="synergy-stat-label">Together</div>
-    </div>
-  </div>
-</div>`;
-    }).join('');
-    rows.forEach((r, i) => {
-      loadCardArt(r.card_a, 'syn-art-a-' + i);
-      loadCardArt(r.card_b, 'syn-art-b-' + i);
-    });
-  } catch(e) {
-    if (gen !== _synergyGen) return;
-    grid.innerHTML = `<div class="empty-state">// ${e.message}</div>`;
-  }
 }
 
 // ══ ELO BREAKDOWN ═══════════════════════════════════════════════════════════

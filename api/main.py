@@ -1127,6 +1127,40 @@ def leader_cards(
 #  CARD DETAIL  —  Powers the card modal
 # =============================================================================
 
+@app.get("/api/standing/{standing_id}/decklist")
+def standing_decklist(standing_id: int, format: str = Query("standard")):
+    """One player's stored decklist for the in-site deck viewer: who/where/how
+    they finished, plus every card with type, cost, aspects and art."""
+    t = _tnames(format)
+    head = db.fetchone(f"""
+        SELECT s.id, s.player_name, s.placement, s.leader, s.base, s.decklist_url,
+               s.match_wins, s.match_losses, s.match_draws,
+               e.id AS event_id, e.name AS event_name, e.date, e.player_count, e.melee_url
+        FROM {t['standings']} s JOIN {t['events']} e ON e.id = s.event_id
+        WHERE s.id = %s""", [standing_id])
+    if not head:
+        raise HTTPException(status_code=404, detail="Standing not found")
+    head["date"] = head["date"].isoformat() if head["date"] else None
+    cards = db.fetchall(f"""
+        SELECT dc.card_name, dc.is_sideboard, SUM(dc.quantity)::INT AS count,
+               c.type, c.cost, c.arena, c.aspects, c.front_image_url,
+               COALESCE(c.is_leader, FALSE) AS is_leader, COALESCE(c.is_base, FALSE) AS is_base
+        FROM {t['decklist_cards']} dc
+        LEFT JOIN LATERAL (
+            SELECT type, cost, arena, aspects, front_image_url, is_leader, is_base
+            FROM cards
+            WHERE name || CASE WHEN subtitle IS NOT NULL AND subtitle != '' THEN ' | ' || subtitle ELSE '' END = dc.card_name
+            ORDER BY (variant_type = 'Standard') DESC, set_code DESC
+            LIMIT 1
+        ) c ON TRUE
+        WHERE dc.standing_id = %s AND dc.quantity > 0
+        GROUP BY dc.card_name, dc.is_sideboard, c.type, c.cost, c.arena, c.aspects,
+                 c.front_image_url, c.is_leader, c.is_base
+        ORDER BY dc.is_sideboard, c.cost NULLS LAST, dc.card_name
+    """, [standing_id])
+    return {**head, "cards": cards}
+
+
 _top_lists_cache: dict = {}
 
 @app.get("/api/top-decklists")
@@ -2003,126 +2037,6 @@ def leader_matchup_cards(
             r.pop(key)
     rows.sort(key=lambda r: -r["adj_lift"])
     return rows
-
-
-# =============================================================================
-#  CARD SYNERGY PAIRS
-# =============================================================================
-
-@app.get("/api/leader/{leader}/synergy")
-def leader_synergy(
-    leader:     str,
-    min_co:     int   = Query(10, description="Minimum co-occurrence count (raw decks)"),
-    min_lift:   float = Query(1.1, description="Minimum lift (1.0 = independent)"),
-    limit:      int   = Query(30),
-    base_group: Optional[str] = Query(None),
-    base_label: Optional[str] = Query(None),
-    format:     str           = Query("standard"),
-    meta_id:    Optional[str] = Query(None),
-    days:       Optional[int] = Query(None),
-    decay:      bool          = Query(True),
-    min_players: int           = Query(0, description="Only events with more than this many players (Leaders grid uses 32)"),
-):
-    """
-    Card synergy pairs for a leader (main deck).
-    lift > 1 = positively correlated (played together more than chance).
-    Counts raw; lift decay-weighted.
-    """
-    t  = _tnames(format)
-    sc = stat_scope(meta_id, days, decay=decay, min_players=min_players)
-    base_filter, base_params = _base_group_filter(_parse_base_group(base_group), base_label)
-
-    rows = db.fetchall(f"""
-        WITH leader_sids AS (
-            SELECT s.id, {sc.w} AS wt
-            FROM {t['standings']} s
-            JOIN {t['events']} e ON e.id = s.event_id
-            WHERE s.leader = %s AND s.has_decklist = TRUE AND s.placement IS NOT NULL
-              {sc.sql} {base_filter}
-        ),
-        leader_cards AS (
-            SELECT DISTINCT dc.standing_id, dc.card_name, ls.wt
-            FROM {t['decklist_cards']} dc
-            JOIN leader_sids ls ON ls.id = dc.standing_id
-            WHERE dc.is_sideboard = FALSE
-        ),
-        leader_decks AS (
-            SELECT COUNT(*)::INT AS total_decks, SUM(wt) AS w_total
-            FROM (SELECT DISTINCT standing_id, wt FROM leader_cards) d
-        ),
-        card_incl AS (
-            SELECT card_name, COUNT(*)::INT AS deck_count, SUM(wt) AS w_count
-            FROM leader_cards
-            GROUP BY card_name
-        ),
-        pairs AS (
-            SELECT a.card_name AS card_a, b.card_name AS card_b,
-                   COUNT(*)::INT AS co_occur,
-                   SUM(a.wt)     AS w_co
-            FROM leader_cards a
-            JOIN leader_cards b ON b.standing_id = a.standing_id AND b.card_name > a.card_name
-            GROUP BY a.card_name, b.card_name
-            HAVING COUNT(*) >= %s
-        ),
-        scored AS (
-            SELECT p.card_a, p.card_b, p.co_occur,
-                   ca.deck_count AS incl_a, cb.deck_count AS incl_b,
-                   ld.total_decks,
-                   ROUND((p.w_co / NULLIF(ca.w_count * cb.w_count / NULLIF(ld.w_total, 0), 0))::numeric, 3) AS lift
-            FROM pairs p
-            JOIN card_incl ca ON ca.card_name = p.card_a
-            JOIN card_incl cb ON cb.card_name = p.card_b
-            CROSS JOIN leader_decks ld
-        )
-        SELECT * FROM scored
-        WHERE lift >= %s
-        ORDER BY lift DESC, co_occur DESC
-        LIMIT %s
-    """, [leader] + sc.params + base_params + [min_co, min_lift, limit])
-    return rows
-
-
-def _card_winrate_vs_sql(t: dict, sort: str) -> str:
-    """Shared tail for weaknesses / mirror-breakers: per-card weighted win rate of
-    the decks in CTE `games(standing_id, won, wt)` vs their overall baseline."""
-    return f"""
-        totals AS (
-            SELECT COUNT(*)::INT                           AS total_matches,
-                   COUNT(*) FILTER (WHERE won)::INT        AS total_wins,
-                   SUM(wt)                                 AS w_total,
-                   COALESCE(SUM(wt) FILTER (WHERE won), 0) AS w_total_wins
-            FROM games
-        ),
-        card_stats AS (
-            SELECT dc.card_name,
-                   COUNT(*)::INT                                 AS match_count,
-                   COUNT(*) FILTER (WHERE g.won)::INT            AS wins,
-                   SUM(g.wt)                                     AS w_count,
-                   COALESCE(SUM(g.wt) FILTER (WHERE g.won), 0)   AS w_wins
-            FROM games g
-            JOIN {t['decklist_cards']} dc ON dc.standing_id = g.standing_id
-                                         AND dc.is_sideboard = false
-            WHERE NOT EXISTS (
-                  SELECT 1 FROM cards c
-                  WHERE c.name = SPLIT_PART(dc.card_name, ' | ', 1)
-                    AND (c.is_leader = true OR c.is_base = true)
-              )
-            GROUP BY dc.card_name
-            HAVING COUNT(*) >= %s
-        )
-        SELECT cs.card_name,
-               cs.match_count,
-               cs.wins,
-               ROUND((cs.w_wins / NULLIF(cs.w_count, 0))::numeric, 4)        AS win_rate,
-               t.total_matches,
-               t.total_wins,
-               ROUND((t.w_total_wins / NULLIF(t.w_total, 0))::numeric, 4)    AS baseline_win_rate,
-               ROUND((cs.w_wins / NULLIF(cs.w_count, 0)
-                      - t.w_total_wins / NULLIF(t.w_total, 0))::numeric, 4)  AS delta
-        FROM card_stats cs, totals t
-        ORDER BY {'cs.match_count DESC' if sort == 'count' else 'delta DESC'}, cs.match_count DESC
-        LIMIT %s
-    """
 
 
 # =============================================================================

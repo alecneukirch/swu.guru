@@ -57,10 +57,10 @@ Hidden/admin pages (not in nav): `decklists`, `leagueLAW`, `leagueHMW`, `confirm
 |---|---|
 | Summary | `/api/summary` — home page stats bar |
 | Leaders | `/api/leaders`, `/api/leaders/by-base` — grid + tier view |
-| Leader detail | `/api/leader/{leader}/stats`, `/cards`, `/matchups`, `/synergy`, `/weaknesses`, `/mirror-breakers`, `/elo-breakdown`, `/base-groups` |
+| Leader detail | `/api/leader/{leader}/stats`, `/cards`, `/matchups`, `/weaknesses`, `/mirror-breakers`, `/elo-breakdown`, `/base-groups` |
 | Card detail | `/api/card/{name}/by-leader`, `/copy-matrix` |
 | Cards | `/api/cards`, `/api/cards/stats` — global cards page |
-| Top decklists | `/api/top-decklists` — best decklisted finishes for a leader (+ base group) and/or a card; leader page Decklists tab + card modal Advanced Stats |
+| Top decklists | `/api/top-decklists` — best decklisted finishes for a leader (+ base group) and/or a card; leader page Decklists tab + card modal Advanced Stats; rows open the right-half viewer fed by `/api/standing/{id}/decklist` |
 | Events | `/api/events`, `/api/events/recent-top8`, `/api/events/{id}/leader-stats` |
 | Meta Call | `/api/meta-call` — field EV (expected win rate vs field, weighted by opponent meta share) |
 | Matrix | `/api/matrix` — full head-to-head matchup matrix |
