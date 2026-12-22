@@ -3562,7 +3562,7 @@ select.sl-input { cursor: pointer; }
         <div class="cgh-row">
           <div class="sep cgh-sep" style="margin:0 4px"></div>
           <button class="btn" id="btn-spice" onclick="toggleSpice()">🌶 Spice</button>
-          <button class="btn" id="btn-pro" onclick="togglePro()" title="Cards 1700+ HRI pilots run clearly more often than lower-rated pilots">⭐ Pro picks</button>
+          <button class="btn" id="btn-pro" onclick="togglePro()" title="Cards 1650+ HRI pilots run clearly more often than lower-rated pilots">⭐ Pro picks</button>
         </div>
         <!-- Row 4: cost filters -->
         <div class="cgh-row cgh-row-costs">
@@ -5386,10 +5386,10 @@ async function loadLeaderCards() {
 
 const isSpicy = r => !r.is_sideboard && r.inclusion_rate < 0.20 && r.conversion > 1.2 && r.deck_count >= 2;
 
-// Pro pick: 1700+ HRI pilots run it clearly more often than lower-rated pilots
+// Pro pick: 1650+ HRI pilots run it clearly more often than lower-rated pilots
 // (API flags it: >= 10pp gap, significant on the deck counts).
 const proBadge = r => !r.pro_pick ? '' :
-  `<div class="ct-pro" title="Pro pick — ${fmtPct(r.pro_rate)} of 1700+ HRI pilots run it vs ${fmtPct(r.rest_rate)} of lower-rated pilots (${r.pro_decks} of ${r.pro_total} 1700+ lists)">⭐</div>`;
+  `<div class="ct-pro" title="Pro pick — ${fmtPct(r.pro_rate)} of 1650+ HRI pilots run it vs ${fmtPct(r.rest_rate)} of lower-rated pilots (${r.pro_decks} of ${r.pro_total} 1650+ lists)">⭐</div>`;
 let proFilter = false;
 function togglePro() {
   proFilter = !proFilter;
