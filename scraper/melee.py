@@ -716,11 +716,14 @@ def _tag_variant(standing_id: int, leader: str) -> bool:
     """(Re)label a variant-leader deck: leader = base leader + variant suffix (or
     the bare leader if mixed), in standings and matches, and set its world.
     `leader` may already carry a suffix. Returns True if the deck is a variant."""
-    from scraper.deck_insights import VARIANT_SUFFIXES
+    from scraper.deck_insights import VARIANT_SUFFIXES, VARIANT_NO_WORLD
     base_leader = next((leader[:-len(s)] for s in VARIANT_SUFFIXES if leader.endswith(s)), leader)
     variant = _deck_variant(standing_id, base_leader)
     new_leader = f"{base_leader} {variant}" if variant else base_leader
-    world = _variant_world(standing_id) if variant else _default_world(standing_id)
+    if variant in VARIANT_NO_WORLD:
+        world = None
+    else:
+        world = _variant_world(standing_id) if variant else _default_world(standing_id)
     if new_leader != leader:
         db.execute("UPDATE matches SET p1_leader = %s WHERE p1_standing_id = %s AND p1_leader = %s",
                    [new_leader, standing_id, leader])

@@ -81,6 +81,10 @@ VARIANT_LEADERS = {"Lando Calrissian, Full Sabacc"}
 VARIANT_LABELS = {"Vigilance": "Vigilance", "Heroism": "Heroic", "Cunning": "Cunning",
                   "Command": "Command", "Aggression": "Aggression", "Villainy": "Villainous"}
 VARIANT_SUFFIXES = tuple(" " + v for v in VARIANT_LABELS.values())
+# Variants whose world cards are splashed, not a build: they get no world, so every
+# world base of an aspect joins its plain bucket (Heroic Lando on Vigilance Naboo /
+# Tatooine / Endor = "Vigilance"); rare bases, Splash and Force keep their own groups.
+VARIANT_NO_WORLD = {"Heroic"}
 VARIANT_MAX_MISSES = 8    # main-deck copies outside the called aspect (neutral cards miss too)
 VARIANT_MIN_CARDS = 30    # don't classify partial decklists
 
