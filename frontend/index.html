@@ -2154,6 +2154,38 @@ select option { background: var(--surface2); }
 .pick-mu-chip.good { background: rgba(72,199,116,0.12); color: var(--green); }
 .pick-mu-chip.bad  { background: rgba(255,99,99,0.12);  color: var(--red2); }
 
+/* ── Gauntlet (Meta Call) ── */
+.gauntlet { margin-bottom: 22px; }
+.gauntlet-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.gauntlet-title { font-family: var(--mono); font-size: 13px; font-weight: 700; letter-spacing: .08em; color: var(--text); }
+.gauntlet-sub { font-family: var(--mono); font-size: 11px; color: var(--text3); flex: 1; min-width: 200px; }
+.gauntlet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.g-card { position: relative; display: flex; flex-direction: column; gap: 8px; background: var(--surface); border: 1px solid var(--border2); border-radius: 10px; padding: 10px 12px; overflow: hidden; }
+.g-card.self { border-color: var(--highlight); background: color-mix(in srgb, var(--highlight) 6%, var(--surface)); }
+.g-card.fav  { border-left: 3px solid var(--green); }
+.g-card.unfav { border-left: 3px solid var(--red2); }
+.g-top { display: grid; grid-template-columns: 60px 1fr auto; gap: 10px; align-items: center; cursor: pointer; }
+.g-thumb { width: 60px; height: 42px; border-radius: 6px; background: var(--surface2) center 30% / cover no-repeat; border: 1px solid var(--border2); }
+.g-name { font-size: 14px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-name .g-rank { font-family: var(--mono); color: var(--highlight); margin-right: 6px; font-size: 12px; }
+.g-base { font-family: var(--mono); font-size: 11px; color: var(--text3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-share { text-align: right; font-family: var(--mono); font-size: 15px; font-weight: 700; color: var(--text); }
+.g-share small { display: block; font-size: 10px; font-weight: 400; color: var(--text3); }
+.g-share .g-ev-val { font-size: 11px; font-weight: 600; margin-top: 3px; }
+.g-bar { height: 3px; border-radius: 2px; background: var(--border2); overflow: hidden; }
+.g-bar i { display: block; height: 100%; background: var(--highlight); }
+.g-vs { font-family: var(--mono); font-size: 11px; color: var(--text3); min-height: 15px; }
+.g-vs b { font-weight: 700; }
+.g-list { font-family: var(--mono); font-size: 11px; color: var(--text2); line-height: 1.5; }
+.g-list .g-ev { color: var(--text3); }
+.g-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.g-actions .btn { padding: 3px 9px; font-size: 11px; }
+.g-alt { font-family: var(--mono); font-size: 10px; color: var(--text3); background: none; border: 1px solid var(--border2); border-radius: 4px; padding: 2px 6px; cursor: pointer; }
+.g-alt:hover { color: var(--text); border-color: var(--highlight); }
+.pick-g-tag { font-family: inherit; font-size: 10px; letter-spacing: .03em; font-weight: 700; color: var(--highlight); border: 1px solid color-mix(in srgb, var(--highlight) 50%, transparent); border-radius: 4px; padding: 0 5px; margin-left: 6px; vertical-align: 1px; }
+.pick-mu-table .pick-g-tag { margin-left: 4px; }
+#dv-copy { margin-top: 8px; padding: 3px 10px; font-size: 11px; }
+
 .pick-detail {
   grid-column: 1 / -1;
   margin-top: 4px;
@@ -4242,6 +4274,7 @@ select.sl-input { cursor: pointer; }
       <div style="min-width:0">
         <div id="dv-title"></div>
         <div id="dv-sub"></div>
+        <button class="btn" id="dv-copy" style="display:none" onclick="copyText(JSON.stringify(_dvJson, null, 2), this)" title="Copy swudb-format JSON for importing into deckbuilders / Karabast">Copy JSON</button>
       </div>
       <button class="modal-close" onclick="closeDeckView()" aria-label="Close">✕</button>
     </div>
@@ -5633,6 +5666,8 @@ async function openDeckView(sid) {
   document.getElementById('dv-backdrop').classList.add('open');
   document.getElementById('dv-title').textContent = 'Decklist';
   document.getElementById('dv-sub').textContent = '';
+  _dvJson = null;
+  document.getElementById('dv-copy').style.display = 'none';
   const body = document.getElementById('dv-body');
   body.innerHTML = '<div class="loading" style="padding:24px">loading…</div>';
   try {
@@ -5655,7 +5690,30 @@ document.addEventListener('keydown', e => {
   }
 }, true);
 
+let _dvJson = null;
+// Copy text to the clipboard and flash the button's label
+function copyText(text, btn) {
+  const done = ok => {
+    if (!btn) return;
+    const prev = btn.dataset.label || btn.textContent;
+    btn.dataset.label = prev;
+    btn.textContent = ok ? 'Copied ✓' : 'Copy failed';
+    setTimeout(() => { btn.textContent = prev; }, 1500);
+  };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(() => done(true), () => done(false));
+  } else {   // http / older browsers
+    const ta = Object.assign(document.createElement('textarea'), { value: text });
+    ta.style.cssText = 'position:fixed;opacity:0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch {}
+    ta.remove(); done(ok);
+  }
+}
+
 function renderDeckView(d) {
+  _dvJson = d.deck_json && d.deck_json.leader ? d.deck_json : null;
+  document.getElementById('dv-copy').style.display = _dvJson ? '' : 'none';
   const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({1:'st',2:'nd',3:'rd'}[n % 10] || 'th'));
   const safeUrl = u => /^https:\/\//.test(u || '') ? escHtml(u) : '';
   const record = d.match_wins != null ? `${d.match_wins}–${d.match_losses ?? 0}${d.match_draws ? '–' + d.match_draws : ''}` : '';
@@ -9123,6 +9181,8 @@ function renderGlobalCards(rows) {
 // ══ PICKS PAGE ══════════════════════════════════════════════════════════════
 
 let _picksData        = [];
+let _picksGauntlet    = [];
+let _gauntletJson     = {};   // standing id → swudb JSON
 let _picksSelectedKey = null;
 let _picksMuSort      = 'matches';
 let _picksMuDir       = -1;
@@ -9316,6 +9376,9 @@ async function loadPicks() {
   try {
     const d = await api(url);
     _picksData = d.decks || [];
+    _picksGauntlet = d.gauntlet || [];
+    _gauntletJson = {};
+    _picksGauntlet.forEach(g => g.lists.forEach(l => { if (l.deck_json) _gauntletJson[l.id] = l.deck_json; }));
     const total = d.total_decks || 0;
     const fw = d.field_window;
     const fmtD = iso => new Date(iso + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -9358,6 +9421,8 @@ function renderPicks() {
     const name    = shortName(deck.leader);
     const leaderAsp = deck.leader_aspect || 'none';
     const baseAsp   = deck.base_aspect   || 'none';
+    const gRank     = gauntletRank(deck.leader, deck.base_key);
+    const gTag      = gRank ? `<span class="pick-g-tag" title="Gauntlet deck #${gRank} — one of the ${_picksGauntlet.length} most-played decks">G${gRank}</span>` : '';
 
     // Biggest-impact good/bad matchups: weight how far from 50% by how often you face it
     const impact = m => (m.adj_win_rate - 0.5) * m.opponent_share;
@@ -9370,7 +9435,7 @@ function renderPicks() {
     const conf = `<div class="pick-conf"><span class="${lowData ? 'low' : ''}">${(deck.matches || 0).toLocaleString()} matches · faced ${Math.round((deck.coverage || 0) * 100)}% of the field${lowData ? ' · limited data' : ''}</span></div>`;
 
     listHtml += `
-    <div class="pick-row${isOpen ? ' open' : ''}" role="button" tabindex="0" aria-expanded="${isOpen ? 'true' : 'false'}" onclick="togglePickRow(${jsArg(key)})" onkeydown="if(event.key==='Enter'||event.key===' ')togglePickRow(${jsArg(key)})">
+    <div class="pick-row${isOpen ? ' open' : ''}" data-key="${escHtml(key)}" role="button" tabindex="0" aria-expanded="${isOpen ? 'true' : 'false'}" onclick="togglePickRow(${jsArg(key)})" onkeydown="if(event.key==='Enter'||event.key===' ')togglePickRow(${jsArg(key)})">
       <div class="pick-row-top">
         <div class="pick-rank ${rankCls}">#${rank}</div>
         <div class="pick-deck">
@@ -9379,7 +9444,7 @@ function renderPicks() {
             <a onclick="event.stopPropagation();openLeader(${jsArg(deck.leader)})" style="color:inherit;text-decoration:none;cursor:pointer" title="Open leader page">${name}</a>
           </div>
           <div class="pick-base">
-            <span style="width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:middle;background:${aspectColor(baseAsp)}"></span>${(deck.base_group || '')}
+            <span style="width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:middle;background:${aspectColor(baseAsp)}"></span>${(deck.base_group || '')}${gTag}
           </div>
         </div>
         <div class="pick-share">
@@ -9398,8 +9463,98 @@ function renderPicks() {
   });
   listHtml += '</div>';
 
-  wrap.innerHTML = `<div class="picks-wrap-inner">${listHtml}${inlineDetail ? '' : '<div class="picks-detail-panel" id="picks-detail-panel"></div>'}</div>`;
+  wrap.innerHTML = `<div id="gauntlet-sec"></div><div class="picks-wrap-inner">${listHtml}${inlineDetail ? '' : '<div class="picks-detail-panel" id="picks-detail-panel"></div>'}</div>`;
+  renderGauntlet();
   renderPickDetail();
+}
+
+function gauntletRank(leader, baseKey) {
+  const g = _picksGauntlet.find(g => g.leader === leader && g.base_key === baseKey);
+  return g ? g.rank : null;
+}
+
+function toggleGauntlet() {
+  localStorage.setItem('gauntlet-hidden', localStorage.getItem('gauntlet-hidden') === '1' ? '0' : '1');
+  renderGauntlet();
+}
+
+// Gauntlet card → select that deck in the Meta Call list (if it's ranked there)
+function pickGauntletDeck(key) {
+  if (!_picksData.some(d => `${d.leader}|||${d.base_key}` === key)) return;
+  _picksSelectedKey = key;
+  renderPicks();
+  document.querySelector(`.pick-row[data-key="${CSS.escape(key)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function renderGauntlet() {
+  const sec = document.getElementById('gauntlet-sec');
+  if (!sec) return;
+  if (!_picksGauntlet.length) { sec.innerHTML = ''; return; }
+  const hidden = localStorage.getItem('gauntlet-hidden') === '1';
+  const pct  = v => v == null ? '—' : (v * 100).toFixed(1) + '%';
+  const ord  = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({1:'st',2:'nd',3:'rd'}[n % 10] || 'th'));
+  const fmtD = iso => iso ? new Date(iso + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+  const covered = _picksGauntlet.reduce((n, g) => n + g.meta_share, 0);
+  const maxShare = Math.max(..._picksGauntlet.map(g => g.meta_share));
+  const sel = _picksData.find(d => `${d.leader}|||${d.base_key}` === _picksSelectedKey);
+  const selName = sel ? `${shortName(sel.leader)} ${sel.base_group || ''}`.trim() : '';
+
+  const head = `<div class="gauntlet-head">
+    <div class="gauntlet-title">GAUNTLET</div>
+    <div class="gauntlet-sub">The ${_picksGauntlet.length} most-played decks in this field (${pct(covered)} of it), by meta share, each with its best recent list — what to test against.${sel ? ` Edges show how <b style="color:var(--text)">${escHtml(selName)}</b> fares against each.` : ' Select a deck below to see how it fares against each.'}</div>
+    <button class="btn" onclick="toggleGauntlet()" style="padding:3px 10px;font-size:11px">${hidden ? 'Show' : 'Hide'}</button>
+  </div>`;
+  if (hidden) { sec.innerHTML = `<div class="gauntlet">${head}</div>`; return; }
+
+  const cards = _picksGauntlet.map(g => {
+    const key = `${g.leader}|||${g.base_key}`;
+    const isSelf = sel && key === _picksSelectedKey;
+    let vs = '', edge = '';
+    if (sel && isSelf) {
+      vs = '<span style="color:var(--highlight)">your selected deck</span>';
+    } else if (sel) {
+      const m = sel.matchups.find(m => m.opponent === g.leader && m.opponent_base_key === g.base_key);
+      if (m) {
+        const c = m.adj_win_rate >= 0.52 ? 'var(--green)' : m.adj_win_rate <= 0.48 ? 'var(--red2)' : 'var(--text2)';
+        edge = m.matches >= 3 ? (m.adj_win_rate >= 0.52 ? ' fav' : m.adj_win_rate <= 0.48 ? ' unfav' : '') : '';
+        vs = `vs this: <b style="color:${c}">${pct(m.win_rate)}</b> over ${m.matches} match${m.matches === 1 ? '' : 'es'}${m.matches < 3 ? ' · small sample' : ''}`;
+      } else {
+        vs = 'vs this: no matches yet · counts as 50%';
+      }
+    }
+    const best = g.lists[0];
+    const listLine = best
+      ? `${ord(best.placement)}${best.player_count ? '/' + best.player_count : ''} · ${escHtml(best.player_name || '')}<br><span class="g-ev">${escHtml(best.event_name || '')} · ${fmtD(best.date)}</span>`
+      : '<span class="g-ev">no decklist in scope</span>';
+    const alts = g.lists.slice(1).map(l =>
+      `<button class="g-alt" onclick="openDeckView(${l.id})" title="${escHtml(l.player_name || '')} · ${escHtml(l.event_name || '')} · ${fmtD(l.date)}">${ord(l.placement)}${l.player_count ? '/' + l.player_count : ''}</button>`).join('');
+    const ranked = _picksData.some(d => `${d.leader}|||${d.base_key}` === key);
+    return `<div class="g-card${isSelf ? ' self' : ''}${edge}">
+      <div class="g-top" ${ranked ? `onclick="pickGauntletDeck(${jsArg(key)})" title="Show in the Meta Call list"` : ''}>
+        <div class="g-thumb" id="g-thumb-${g.rank}"></div>
+        <div style="min-width:0">
+          <div class="g-name"><span class="g-rank">#${g.rank}</span>${escHtml(shortName(g.leader))}</div>
+          <div class="g-base"><span style="width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:5px;vertical-align:middle;background:${aspectColor(g.base_aspect || 'none')}"></span>${escHtml(g.base_group || '')}</div>
+        </div>
+        <div class="g-share">${pct(g.meta_share)}<small>META</small>${g.field_ev != null ? `<div class="g-ev-val" style="color:${g.field_ev >= 0.515 ? 'var(--green)' : g.field_ev <= 0.485 ? 'var(--red2)' : 'var(--text2)'}" title="This deck's own Field EV">EV ${pct(g.field_ev)}</div>` : ''}</div>
+      </div>
+      <div class="g-bar"><i style="width:${Math.round(g.meta_share / maxShare * 100)}%"></i></div>
+      ${sel ? `<div class="g-vs">${vs}</div>` : ''}
+      <div class="g-list">${listLine}</div>
+      <div class="g-actions">
+        ${best ? `<button class="btn" onclick="openDeckView(${best.id})">View list</button>` : ''}
+        ${best && _gauntletJson[best.id] ? `<button class="btn" onclick="copyText(JSON.stringify(_gauntletJson[${best.id}], null, 2), this)" title="Copy swudb-format JSON for importing into deckbuilders / Karabast">Copy JSON</button>` : ''}
+      </div>
+      ${alts ? `<div class="g-actions"><span style="font-family:var(--mono);font-size:10px;color:var(--text3)">More lists:</span>${alts}</div>` : ''}
+    </div>`;
+  }).join('');
+  sec.innerHTML = `<div class="gauntlet">${head}<div class="gauntlet-grid">${cards}</div></div>`;
+
+  _picksGauntlet.forEach(g => fetchLeaderCard(g.leader).then(d => {
+    const el = document.getElementById('g-thumb-' + g.rank);
+    const url = d && (d.front_art_url || d.front_image_url);
+    if (el && url && /^https:\/\//.test(url)) el.style.backgroundImage = `url("${url.replace(/"/g, '%22')}")`;
+  }));
 }
 
 function renderPickDetail() {
@@ -9420,7 +9575,7 @@ function renderPickDetail() {
   const colFor = wr => wr >= 0.52 ? 'var(--green)' : wr <= 0.48 ? 'var(--red2)' : 'var(--text2)';
   for (const m of sorted) {
     rows += `<tr class="${m.matches < 3 ? 'low-n' : ''}" title="${m.matches < 3 ? 'Small sample — ' : ''}${m.matches} matches; counts as ${fmtEV(m.adj_win_rate)} in Field EV">
-      <td style="color:var(--text)">${shortName(m.opponent)}<div class="mu-base-sub">${escHtml((m.opponent_base_group || ''))}</div></td>
+      <td style="color:var(--text)">${shortName(m.opponent)}${(r => r ? `<span class="pick-g-tag" title="Gauntlet deck #${r}">G${r}</span>` : '')(gauntletRank(m.opponent, m.opponent_base_key))}<div class="mu-base-sub">${escHtml((m.opponent_base_group || ''))}</div></td>
       <td style="color:var(--text3);font-size:12px">${escHtml((m.opponent_base_group || ''))}</td>
       <td style="color:${colFor(m.win_rate)};font-weight:600">${fmtEV(m.win_rate)}</td>
       <td style="color:var(--text3)">${fmtShare(m.opponent_share)}</td>

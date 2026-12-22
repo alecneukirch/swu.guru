@@ -1158,7 +1158,63 @@ def standing_decklist(standing_id: int, format: str = Query("standard")):
                  c.front_image_url, c.is_leader, c.is_base
         ORDER BY dc.is_sideboard, c.cost NULLS LAST, dc.card_name
     """, [standing_id])
-    return {**head, "cards": cards}
+    return {**head, "cards": cards, "deck_json": _standing_deck_json(t, [standing_id]).get(standing_id)}
+
+
+def _deckbuilder_id(set_code: str, cn: str) -> str:
+    """swudb / Karabast card id ("SOR_010") from set code + collector number.
+    Older sets (SOR/SHD/TWI) use 7-char numbers with 3-digit card numbers; the
+    rest (incl. IC27/IBH alpha prefixes) use 8+ chars with 4 digits."""
+    num_part = cn[-4:] if len(cn) >= 8 else cn[-3:]
+    return f"{set_code}_{int(num_part):03d}"
+
+
+def _standing_deck_json(t: dict, standing_ids: list[int]) -> dict[int, dict]:
+    """swudb-format JSON (importable into deckbuilders / Karabast) for stored
+    decklists, keyed by standing id. One query for all ids."""
+    if not standing_ids:
+        return {}
+    rows = db.fetchall(f"""
+        SELECT s.id AS sid, s.player_name, s.leader, s.base, e.name AS event_name,
+               dc.card_name, dc.is_sideboard, SUM(dc.quantity)::INT AS count,
+               c.set_code, c.collector_number,
+               COALESCE(c.is_leader, FALSE) AS is_leader, COALESCE(c.is_base, FALSE) AS is_base
+        FROM {t['standings']} s
+        JOIN {t['events']} e ON e.id = s.event_id
+        JOIN {t['decklist_cards']} dc ON dc.standing_id = s.id AND dc.quantity > 0
+        LEFT JOIN LATERAL (
+            SELECT set_code, collector_number, is_leader, is_base FROM cards
+            WHERE name || CASE WHEN subtitle IS NOT NULL AND subtitle != '' THEN ' | ' || subtitle ELSE '' END = dc.card_name
+              AND collector_number ~ '[0-9]'
+            ORDER BY (variant_type = 'Standard') DESC,
+                     CASE WHEN collector_number ~ '^[0-9]' THEN 0 ELSE 1 END,
+                     collector_number DESC
+            LIMIT 1
+        ) c ON TRUE
+        WHERE s.id = ANY(%s::int[])
+        GROUP BY s.id, s.player_name, s.leader, s.base, e.name, dc.card_name, dc.is_sideboard,
+                 c.set_code, c.collector_number, c.is_leader, c.is_base
+        ORDER BY s.id, dc.is_sideboard, dc.card_name
+    """, [list(standing_ids)])
+    out: dict[int, dict] = {}
+    for r in rows:
+        d = out.setdefault(r["sid"], {
+            "metadata": {"name": f"{r['leader'].split(',')[0]} - {r['base']} - {r['player_name']} @ {r['event_name']}",
+                         "author": r["player_name"] or "swu.guru"},
+            "leader": None, "base": None, "deck": [], "sideboard": []})
+        if not r["set_code"]:
+            continue
+        try:
+            cid = _deckbuilder_id(r["set_code"], r["collector_number"])
+        except ValueError:
+            continue
+        if r["is_leader"] and not r["is_sideboard"] and not d["leader"]:
+            d["leader"] = {"id": cid, "count": 1}
+        elif r["is_base"] and not r["is_sideboard"] and not d["base"]:
+            d["base"] = {"id": cid, "count": 1}
+        else:
+            d["sideboard" if r["is_sideboard"] else "deck"].append({"id": cid, "count": r["count"]})
+    return out
 
 
 _top_lists_cache: dict = {}
@@ -2378,6 +2434,54 @@ def matchup_matrix_by_base(
 #  META CALL  —  Field EV: best decks weighted by opponent meta share
 # =============================================================================
 
+def _gauntlet_lists(t: dict, scopes: list[StatScope], decks: list[dict], per_deck: int = 3) -> dict[str, list]:
+    """Representative decklists for gauntlet decks (leader + world-aware base key):
+    the best decklisted finishes, ranked by finish percentile (placement / event
+    size, so 3rd of 200 beats 1st of 30), then the latest. Scopes are tried in
+    order (field window first, then the whole meta) until a deck has lists.
+    Keyed "leader|||base_key"."""
+    out: dict[str, list] = {}
+    for sc in scopes:
+        want = [d for d in decks if f"{d['leader']}|||{d['base_key']}" not in out]
+        if not want:
+            break
+        leaders = list({d["leader"] for d in want})
+        keys = {f"{d['leader']}|||{d['base_key']}" for d in want}
+        rows = db.fetchall(f"""
+            SELECT * FROM (
+                SELECT s.id, s.player_name, s.placement, s.leader, s.base,
+                       s.match_wins, s.match_losses, s.match_draws,
+                       e.id AS event_id, e.name AS event_name, e.date, e.player_count,
+                       {_bk('s.world', 's.base')} AS base_key,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY s.leader, {_bk('s.world', 's.base')}
+                           ORDER BY s.placement::FLOAT / GREATEST(COALESCE(e.player_count, 0), s.placement, 1),
+                                    e.date DESC, s.placement) AS rn
+                FROM {t['standings']} s
+                JOIN {t['events']} e ON e.id = s.event_id
+                LEFT JOIN base_reference br ON br.name = s.base
+                WHERE s.has_decklist AND s.placement IS NOT NULL
+                  AND s.leader = ANY(%s::text[])
+                  {sc.sql}
+            ) x WHERE rn <= %s
+            ORDER BY leader, base_key, rn
+        """, [leaders] + sc.params + [per_deck * 4])
+        for r in rows:
+            k = f"{r['leader']}|||{r['base_key'] or r['base']}"
+            if k not in keys:
+                continue
+            lst = out.setdefault(k, [])
+            if len(lst) < per_deck:
+                r["date"] = r["date"].isoformat() if r["date"] else None
+                r.pop("rn", None); r.pop("base_key", None)
+                lst.append(r)
+    js = _standing_deck_json(t, [r["id"] for lst in out.values() for r in lst])
+    for lst in out.values():
+        for r in lst:
+            r["deck_json"] = js.get(r["id"])
+    return out
+
+
 @app.get("/api/meta-call")
 def meta_call(
     meta_id:       Optional[str] = Query(None),
@@ -2394,6 +2498,7 @@ def meta_call(
     field:         str            = Query("weekend", pattern="^(weekend|decay)$",
                                           description="Field / meta share source: 'weekend' = recent weekends, each completed one half the weight of the one after it; 'decay' = decay-weighted over the whole scope"),
     weekends:      int            = Query(3, ge=1, le=8, description="field=weekend: how many completed weekends (most recent = 100%, then 50%, 25%, …); a weekend in progress is added on top at 100%"),
+    gauntlet_n:    int            = Query(8, ge=0, le=20, description="Gauntlet: the N most-played decks in the field, each with its best recent decklists"),
 ):
     """
     Ranks leader + base-group combos by field EV: expected win rate against the
@@ -2411,7 +2516,7 @@ def meta_call(
     (Fri–Sun) its events count 100% too and the older ones only step down on
     Monday. Or the decayed scope (field='decay').
     """
-    _ck = (meta_id, min_decks, min_matches, min_opponents, qualify_top_n, top_n, format, days, decay, min_players, prior_matches, field, weekends)
+    _ck = (meta_id, min_decks, min_matches, min_opponents, qualify_top_n, top_n, format, days, decay, min_players, prior_matches, field, weekends, gauntlet_n)
     _ce = _meta_call_cache.get(_ck)
     if _ce and _time.time() < _ce["ts"] + _LEADERS_TTL:
         return _ce["data"]
@@ -2565,8 +2670,31 @@ def meta_call(
         })
 
     result.sort(key=lambda x: (-(x["field_ev"] or 0), -x["decks"]))
+
+    # Gauntlet: the most-played decks in the field (by meta share), each with
+    # its best recent decklists — what to test against this weekend.
+    gauntlet = []
+    if gauntlet_n:
+        g_decks = combos[:gauntlet_n]
+        lists = _gauntlet_lists(t, [fsc, sc] if fsc is not sc else [sc], g_decks)
+        ev_by_key = {f"{r['leader']}|||{r['base_key']}": r["field_ev"] for r in result}
+        for i, g in enumerate(g_decks):
+            k = f"{g['leader']}|||{g['base_key']}"
+            gauntlet.append({
+                "rank":          i + 1,
+                "leader":        g["leader"],
+                "base_group":    g["base_group"],
+                "base_key":      g["base_key"],
+                "base_aspect":   g["base_aspect"],
+                "leader_aspect": leader_aspect_map.get(_canonical_leader(g["leader"]), "none"),
+                "decks":         g["decks"],
+                "meta_share":    round(g["w_decks"] / total_w, 4),
+                "field_ev":      ev_by_key.get(k),
+                "lists":         lists.get(k, []),
+            })
+
     out = {"decks": result, "total_decks": total_decks, "prior_matches": prior_matches,
-           "field": field, "field_window": field_window}
+           "field": field, "field_window": field_window, "gauntlet": gauntlet}
     _meta_call_cache[_ck] = {"ts": _time.time(), "data": out}
     return out
 
@@ -4923,11 +5051,7 @@ def generate_deck(
     """, [suggested_base]) if suggested_base else None
 
     def make_id(row: dict) -> str:
-        cn = row['collector_number']
-        # Older sets (SOR/SHD/TWI) use 7-char format with 3-digit card numbers;
-        # all others (including IC27/IBH with alpha prefixes) use 8+ chars with 4-digit.
-        num_part = cn[-4:] if len(cn) >= 8 else cn[-3:]
-        return f"{row['set_code']}_{int(num_part):03d}"
+        return _deckbuilder_id(row['set_code'], row['collector_number'])
 
     # Build lookup: full_name → deckbuilder id
     # Prefer exact full_name match; fall back to base name match
