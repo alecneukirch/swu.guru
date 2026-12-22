@@ -62,7 +62,7 @@ Hidden/admin pages (not in nav): `decklists`, `leagueLAW`, `leagueHMW`, `confirm
 | Cards | `/api/cards`, `/api/cards/stats` — global cards page |
 | Top decklists | `/api/top-decklists` — best decklisted finishes for a leader (+ base group) and/or a card; leader page Decklists tab + card modal Advanced Stats; rows open the right-half viewer fed by `/api/standing/{id}/decklist` |
 | Events | `/api/events`, `/api/events/recent-top8`, `/api/events/{id}/leader-stats` |
-| Meta Call | `/api/meta-call` — field EV (expected win rate vs field, weighted by opponent meta share) |
+| Meta Call | `/api/meta-call` — field EV (expected win rate vs field, weighted by opponent meta share); `gauntlet` = top `gauntlet_n` (8) decks by field meta share, each with its best decklists by finish percentile (field window, then whole meta) and swudb `deck_json` |
 | Matrix | `/api/matrix` — full head-to-head matchup matrix |
 | Matchups | `/api/leader/{leader}/matchups`, `/api/leader/{leader}/matchup-cards` |
 | Players | `/api/players`, `/api/players/{id}` |
