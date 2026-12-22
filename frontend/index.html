@@ -1732,6 +1732,14 @@ select option { background: var(--surface2); }
   letter-spacing: 0.04em;
 }
 .ct-badge.sb { color: var(--blue); }
+.ct-pro {
+  font-size: 12px;
+  line-height: 1;
+  padding: 3px 6px;
+  background: rgba(58,110,200,0.9);
+  border-radius: 4px;
+  filter: drop-shadow(0 1px 3px rgba(0,0,0,0.6));
+}
 .ct-spice {
   font-size: 13px;
   line-height: 1;
@@ -3554,6 +3562,7 @@ select.sl-input { cursor: pointer; }
         <div class="cgh-row">
           <div class="sep cgh-sep" style="margin:0 4px"></div>
           <button class="btn" id="btn-spice" onclick="toggleSpice()">🌶 Spice</button>
+          <button class="btn" id="btn-pro" onclick="togglePro()" title="Cards 1600+ HRI pilots run clearly more often than lower-rated pilots">⭐ Pro picks</button>
         </div>
         <!-- Row 4: cost filters -->
         <div class="cgh-row cgh-row-costs">
@@ -4698,6 +4707,8 @@ function openLeader(name, base = null, baseAspect = null, baseGroup = null) {
   mirrorData   = [];
   spiceFilter  = false;
   document.getElementById('btn-spice')?.classList.remove('active');
+  proFilter    = false;
+  document.getElementById('btn-pro')?.classList.remove('active');
   leaderTab    = 'cards';
   setLeaderTab('cards');
   renderLeaderHero(name);
@@ -5375,6 +5386,17 @@ async function loadLeaderCards() {
 
 const isSpicy = r => !r.is_sideboard && r.inclusion_rate < 0.20 && r.conversion > 1.2 && r.deck_count >= 2;
 
+// Pro pick: 1600+ HRI pilots run it clearly more often than lower-rated pilots
+// (API flags it: >= 10pp gap, significant on the deck counts).
+const proBadge = r => !r.pro_pick ? '' :
+  `<div class="ct-pro" title="Pro pick — ${fmtPct(r.pro_rate)} of 1600+ HRI pilots run it vs ${fmtPct(r.rest_rate)} of lower-rated pilots (${r.pro_decks} of ${r.pro_total} 1600+ lists)">⭐</div>`;
+let proFilter = false;
+function togglePro() {
+  proFilter = !proFilter;
+  document.getElementById('btn-pro').classList.toggle('active', proFilter);
+  filterCards();
+}
+
 let spiceFilter = false;
 function toggleSpice() {
   spiceFilter = !spiceFilter;
@@ -5406,6 +5428,7 @@ function filterCards() {
   if (hEl) hEl.textContent = hidden ? `${hidden} hidden` : '';
   if (q) rows = rows.filter(r => r.card_name.toLowerCase().includes(q));
   if (spiceFilter) rows = rows.filter(isSpicy);
+  if (proFilter)   rows = rows.filter(r => r.pro_pick);
   renderCardTable(rows);
 }
 
@@ -5535,7 +5558,7 @@ function renderCardTable(rows) {
   <div class="ct-top">
     <div class="ct-badge"><span class="ct-badge-label">avg</span>${mdStr}x</div>
     <div class="ct-badge">${Math.round(r.deck_count)}<span class="ct-badge-label">decks</span></div>
-    ${isSpicy(r) ? '<div class="ct-spice" title="Spice — low inclusion, high conversion">🌶</div>' : ''}
+    ${isSpicy(r) ? '<div class="ct-spice" title="Spice — low inclusion, high conversion">🌶</div>' : ''}${proBadge(r)}
   </div>
   <div class="ct-bottom">
     <div class="ct-name-row">${costBadge}<div class="ct-name"${ctSub ? ` data-tooltip="${ctSub}"` : ''}>${ctName}</div></div>
@@ -5584,7 +5607,7 @@ function renderCardTable(rows) {
   <div class="ct-scrim"></div>
   <div class="ct-top">
     <div class="ct-badge"><span class="ct-badge-label">avg</span>${mdStr}x</div>
-    <div class="ct-badge">${Math.round(r.deck_count)}<span class="ct-badge-label">decks</span></div>
+    <div class="ct-badge">${Math.round(r.deck_count)}<span class="ct-badge-label">decks</span></div>${proBadge(r)}
   </div>
   <div class="ct-bottom">
     <div class="ct-name-row">${sbCostBadge}<div class="ct-name"${sbSub ? ` data-tooltip="${sbSub}"` : ''}>${sbName}</div></div>

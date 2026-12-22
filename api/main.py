@@ -880,6 +880,7 @@ def leader_stats(
 
 
 _leader_image_cache: dict = {}  # key: leader_name → row
+_PRO_RATING, _PRO_GAP, _PRO_Z, _PRO_MIN_DECKS = 1600, 0.10, 1.645, 5   # "pro pick" card label
 
 @app.get("/api/leader/{leader}/cards")
 def leader_cards(
@@ -1070,6 +1071,52 @@ def leader_cards(
             row['in_color_total'] = in_color
             raw = float(row['w_decks']) / w_in_color if w_in_color else None
             row['in_color_rate']  = round(min(1.0, raw), 4) if raw is not None else None
+
+    # Pro picks: cards 1600+ HRI pilots run clearly more often than lower-rated
+    # (rated) pilots of the same leader/base. Rates decay-weighted; flagged when
+    # the gap is >= _PRO_GAP and a one-sided two-proportion z-test on the raw
+    # deck counts clears _PRO_Z, with at least _PRO_MIN_DECKS 1600+ decks running it.
+    if rows and elo_bucket is None:
+        pro = db.fetchall(f"""
+            WITH rated AS (
+                SELECT DISTINCT ON (s.id) s.id, {w} AS wt, pi.hri_rating >= %s AS hi
+                FROM {t['standings']} s
+                JOIN {t['events']} e ON e.id = s.event_id
+                JOIN player_id_map pm ON pm.melee_player_id = s.melee_player_id AND pm.status != 'rejected'
+                JOIN player_identities pi ON pi.id = pm.identity_id
+                WHERE s.leader = %s AND s.placement IS NOT NULL AND pi.hri_rating IS NOT NULL
+                  AND EXISTS (SELECT 1 FROM {t['decklist_cards']} x WHERE x.standing_id = s.id)
+                  {sc.sql} {base_filter} {t8_filter}
+                ORDER BY s.id, pi.hri_rating DESC
+            ), tot AS (
+                SELECT COUNT(*) FILTER (WHERE hi) AS n_hi, COUNT(*) FILTER (WHERE NOT hi) AS n_lo,
+                       SUM(wt) FILTER (WHERE hi) AS w_hi, SUM(wt) FILTER (WHERE NOT hi) AS w_lo
+                FROM rated
+            )
+            SELECT dc.card_name, dc.is_sideboard,
+                   COUNT(*) FILTER (WHERE r.hi)::INT AS c_hi, COUNT(*) FILTER (WHERE NOT r.hi)::INT AS c_lo,
+                   COALESCE(SUM(r.wt) FILTER (WHERE r.hi), 0) / NULLIF(MAX(tot.w_hi), 0)     AS rate_hi,
+                   COALESCE(SUM(r.wt) FILTER (WHERE NOT r.hi), 0) / NULLIF(MAX(tot.w_lo), 0) AS rate_lo,
+                   MAX(tot.n_hi)::INT AS n_hi, MAX(tot.n_lo)::INT AS n_lo
+            FROM rated r
+            JOIN (SELECT DISTINCT standing_id, card_name, is_sideboard FROM {t['decklist_cards']} WHERE quantity > 0) dc
+              ON dc.standing_id = r.id
+            CROSS JOIN tot
+            GROUP BY dc.card_name, dc.is_sideboard
+        """, [_PRO_RATING, leader] + sc.params + base_params)
+        pmap = {(r['card_name'], r['is_sideboard']): r for r in pro}
+        for row in rows:
+            p = pmap.get((row['card_name'], row.get('is_sideboard', False)))
+            if not p or not p['n_hi'] or not p['n_lo'] or p['rate_hi'] is None or p['rate_lo'] is None:
+                continue
+            hi, lo = float(p['rate_hi']), float(p['rate_lo'])
+            n1, n2 = p['n_hi'], p['n_lo']
+            pool = (p['c_hi'] + p['c_lo']) / (n1 + n2)
+            se = (pool * (1 - pool) * (1 / n1 + 1 / n2)) ** 0.5
+            z = (p['c_hi'] / n1 - p['c_lo'] / n2) / se if se else 0.0
+            row['pro_rate'], row['rest_rate'] = round(hi, 4), round(lo, 4)
+            row['pro_decks'], row['pro_total'] = p['c_hi'], n1
+            row['pro_pick'] = (hi - lo >= _PRO_GAP and z >= _PRO_Z and p['c_hi'] >= _PRO_MIN_DECKS)
 
     for row in rows:
         row.pop('w_decks', None)
