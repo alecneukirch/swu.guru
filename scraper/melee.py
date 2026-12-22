@@ -931,6 +931,17 @@ def import_tournament(
             elif cards is None:      # fetch failed: retry next run
                 cards_pending += 1   # ([] = empty list on melee: nothing to wait for)
 
+    # upsert_standing/save_match just reset leaders to melee's bare name, and
+    # stored lists aren't re-saved, so re-apply variant tags (Lando Heroic etc.)
+    if tbls["decklist_cards"] == "decklist_cards":
+        from scraper.deck_insights import VARIANT_LEADERS
+        for r in db.fetchall(
+                f"""SELECT s.id, s.leader FROM {tbls['standings']} s
+                    WHERE s.event_id = %s AND s.leader = ANY(%s)
+                      AND EXISTS (SELECT 1 FROM decklist_cards dc WHERE dc.standing_id = s.id)""",
+                (ev_id, list(VARIANT_LEADERS))):
+            _tag_variant(r["id"], r["leader"])
+
     ev_date = meta.get("date") or page["meta"].get("date")
     try:
         age = (_date.today() - _date.fromisoformat(str(ev_date)[:10])).days
