@@ -3427,13 +3427,10 @@ select.sl-input { cursor: pointer; }
 <nav id="nav">
   <div class="nav-logo" role="button" tabindex="0" onclick="goHome();loadHome();" onkeydown="if(event.key==='Enter'||event.key===' '){goHome();loadHome();}" aria-label="Go to home" style="cursor:pointer">SWU<span>//</span>GURU</div>
   <button class="nav-btn active" id="nav-home"    onclick="showPage('home')">Leaders</button>
-  <button class="nav-btn"        id="nav-picks"   onclick="showPage('picks')">Meta Call</button>
+  <button class="nav-btn"        id="nav-meta"    onclick="showPage('meta')">Meta</button>
   <button class="nav-btn"        id="nav-deckcheck" onclick="showPage('deckcheck')">Deck Check</button>
   <button class="nav-btn"        id="nav-cards"   onclick="showPage('cards')">Cards</button>
-  <button class="nav-btn"        id="nav-matrix"  onclick="showPage('matrix')">Matrix</button>
   <button class="nav-btn"        id="nav-pqfinder" onclick="showPage('pqfinder')">Find PQs</button>
-  <button class="nav-btn"        id="nav-events"  onclick="showPage('events')">Events</button>
-  <button class="nav-btn"        id="nav-players" onclick="showPage('players')">Players</button>
   <select id="meta-select" class="nav-meta-select" aria-label="Meta period" onchange="setMeta(this.value)"></select>
   <div class="nav-status">
     <div class="status-dot" id="status-dot"></div>
@@ -3444,7 +3441,6 @@ select.sl-input { cursor: pointer; }
 <!-- BREADCRUMB -->
 <div id="breadcrumb">
   <span class="bc-link" id="bc-home" role="button" tabindex="0" onclick="goHome()" onkeydown="if(event.key==='Enter'||event.key===' ')goHome()">Leaders</span>
-  <span class="bc-link" id="bc-events-back" role="button" tabindex="0" style="display:none" onclick="showPage('events')" onkeydown="if(event.key==='Enter'||event.key===' ')showPage('events')">Events</span>
   <span class="bc-sep">›</span>
   <span class="bc-cur" id="bc-leader"></span>
   <span class="bc-cur" id="bc-event-name" style="display:none"></span>
@@ -3653,90 +3649,6 @@ select.sl-input { cursor: pointer; }
 
 </div>
 
-<!-- ══ EVENT PAGE ══ -->
-<div class="page" id="page-event">
-  <div class="page-header">
-    <div>
-      <div class="page-title" id="ep-title">—</div>
-      <div class="page-sub"  id="ep-sub">—</div>
-    </div>
-  </div>
-  <div class="controls">
-    <div class="sort-btn-wrap">
-      <span class="ctrl-label">Sort</span>
-      <button class="btn active" id="ep-sort-decks"  onclick="setEventSort('total_decks')">Decks</button>
-      <button class="btn"        id="ep-sort-t8rate"  onclick="setEventSort('t8_rate')">T8 Rate</button>
-      <button class="btn"        id="ep-sort-wins"    onclick="setEventSort('wins')">Wins</button>
-      <button class="btn"        id="ep-sort-mwr"     onclick="setEventSort('match_win_rate')">MWR</button>
-    </div>
-    <div class="sep"></div>
-    <input type="text" id="ep-search" placeholder="Search leader…" oninput="renderEventGrid()" style="width:160px">
-  </div>
-  <div id="event-leader-grid"></div>
-</div>
-
-<!-- ══ MATRIX PAGE ══ -->
-<div class="page" id="page-matrix">
-  <div class="page-header">
-    <div>
-      <div class="page-title">MATCHUP MATRIX</div>
-      <div class="page-sub" id="matrix-sub">Leader + base win rates</div>
-    </div>
-  </div>
-  <div class="controls">
-    <div class="sep"></div>
-  </div>
-  <div style="padding:0 24px 8px;display:flex;align-items:center;gap:24px">
-    <input type="text" id="mx-search" placeholder="Filter leaders…" oninput="filterMatrix()"
-      style="width:200px;padding:5px 12px;font-size:13px">
-    <label style="display:flex;align-items:center;gap:10px;font-size:13px;color:var(--text2)">
-      Min pilot ELO
-      <input type="range" id="mx-elo-slider" min="0" max="11" step="1" value="0"
-        style="width:140px;accent-color:var(--highlight)" oninput="onMatrixEloSlide(this.value)">
-      <span id="mx-elo-label" style="min-width:70px;font-weight:600;color:var(--highlight)">No filter</span>
-    </label>
-    <label style="display:flex;align-items:center;gap:10px;font-size:13px;color:var(--text2)">
-      Min opp. ELO
-      <input type="range" id="mx-opp-elo-slider" min="0" max="11" step="1" value="0"
-        style="width:140px;accent-color:var(--highlight)" oninput="onMatrixOppEloSlide(this.value)">
-      <span id="mx-opp-elo-label" style="min-width:70px;font-weight:600;color:var(--highlight)">No filter</span>
-    </label>
-  </div>
-  <div id="matrix-wrap" style="padding:0 24px 32px 0;overflow-x:auto;overflow-y:visible">
-    <div class="loading" style="padding:24px">loading…</div>
-  </div>
-</div>
-
-<!-- ══ EVENTS PAGE ══ -->
-<div class="page" id="page-events">
-  <div class="page-header">
-    <div>
-      <div class="page-title">EVENTS</div>
-      <div class="page-sub" id="events-sub">loading…</div>
-    </div>
-  </div>
-  <div class="controls">
-    <input type="text" id="ev-search" placeholder="Search events…" oninput="filterEvents()" style="width:200px">
-  </div>
-  <div class="table-wrap">
-    <table class="ev-table">
-      <thead>
-        <tr>
-          <th>Event</th>
-          <th>Date</th>
-          <th>Location</th>
-          <th>Players</th>
-          <th>Set</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody id="ev-tbody">
-        <tr><td colspan="6" class="loading">loading…</td></tr>
-      </tbody>
-    </table>
-  </div>
-</div>
-
 <!-- ══ PQ FINDER PAGE ══ -->
 <div class="page" id="page-pqfinder">
   <div class="page-header">
@@ -3785,25 +3697,6 @@ select.sl-input { cursor: pointer; }
 <!-- ══ COUNTER PAGE ══ -->
 <!-- ══ COUNTER PAGE ══ -->
 
-<!-- ══ PLAYERS PAGE ══ -->
-<div class="page" id="page-players">
-  <div class="page-header">
-    <div>
-      <div class="page-title">PLAYERS</div>
-      <div class="page-sub" id="players-sub">loading…</div>
-    </div>
-  </div>
-  <div class="controls">
-    <input type="text" id="pl-search" placeholder="Search player…"
-      oninput="searchPlayers()" style="width:180px">
-    <div class="sep"></div>
-    <button class="btn" id="pl-review-btn" onclick="openMergeReview()">Review Merges</button>
-  </div>
-  <div class="table-wrap" id="players-wrap">
-    <div class="loading" style="padding:24px">loading…</div>
-  </div>
-</div>
-
 <!-- Merge review modal -->
 <div id="merge-review-backdrop" onclick="closeMergeReview()"
   style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:200;backdrop-filter:blur(4px)"></div>
@@ -3823,27 +3716,11 @@ select.sl-input { cursor: pointer; }
   </div>
 </div>
 
-<!-- Player detail panel -->
-<div id="player-detail-backdrop" onclick="closePlayerDetail()"></div>
-<div id="player-detail-panel" role="dialog" aria-modal="true" aria-labelledby="pd-name">
-  <div class="pd-header">
-    <div>
-      <div class="pd-name" id="pd-name">—</div>
-      <div class="pd-id"  id="pd-id">—</div>
-    </div>
-    <button class="modal-close" onclick="closePlayerDetail()" aria-label="Close">✕</button>
-  </div>
-  <div class="pd-stats" id="pd-stats"></div>
-  <div class="pd-events" id="pd-events">
-    <div class="loading" style="padding:24px">loading…</div>
-  </div>
-</div>
-
 <!-- ══ PICKS PAGE ══ -->
-<div class="page" id="page-picks">
+<div class="page" id="page-meta">
   <div class="page-header">
     <div>
-      <div class="page-title">META CALL</div>
+      <div class="page-title">META</div>
       <div class="page-sub" id="picks-sub"></div>
       <div class="page-sub page-explainer"><b>Field EV</b> = expected match win rate against this field: each matchup's win rate (all events this meta, recent results weighted more), weighted by how often you'd face that deck — <b>meta share comes from the last four weekends</b> at 100%, 75%, 50% and 25%, latest first (33+ player events). During a weekend, its events so far count 100% as well; the older weekends step down on Monday. Thin data is pulled toward 50% — each matchup counts as if it had 10 extra even matches, and decks never faced count as 50% — so a few lucky results can't top the list.</div>
     </div>
@@ -4339,7 +4216,6 @@ let leaderData     = [];
 let _eloFilterBucket = null;
 let cardSort       = 'in_color_rate';
 let cardSortDir    = -1;
-let eventsData     = [];
 let modalCard      = '';
 let modalTab       = 'overview';
 let modalTopLists  = null;   // {key, data} for the open card's Top Decklists
@@ -4393,8 +4269,7 @@ async function loadMetas() {
 function setMeta(metaId) {
   currentMeta = metaId || null;
   const activePage = document.querySelector('.page.active')?.id;
-  if (activePage === 'page-matrix') loadMatrix();
-  else if (activePage === 'page-deckcheck') { _dcLast = null; initDeckCheck(); }
+  if (activePage === 'page-deckcheck') { _dcLast = null; initDeckCheck(); }
   else { goHome(); loadHome(); }
 }
 
@@ -4652,12 +4527,9 @@ function showPage(name) {
   if (name === 'home') history.replaceState(null, '', location.pathname);
   else location.hash = name;
   if (name === 'home')      loadHome();
-  if (name === 'events')    loadEvents();
   if (name === 'pqfinder') initPQFinder();
-  if (name === 'matrix')    loadMatrix();
   if (name === 'decklists') loadDecklists();
-  if (name === 'players')   loadPlayers();
-  if (name === 'picks')     loadPicks();
+  if (name === 'meta')      loadPicks();
   if (name === 'deckcheck') initDeckCheck();
   if (name === 'cards')     loadCardsPage();
   if (name === 'leagueLAW') loadLeague();
@@ -4686,7 +4558,6 @@ function openLeader(name, base = null, baseAspect = null, baseGroup = null) {
   document.getElementById('nav-home').classList.add('active');
   document.getElementById('mob-home')?.classList.add('active');
   document.getElementById('bc-home').style.display = '';
-  document.getElementById('bc-events-back').style.display = 'none';
   document.getElementById('bc-leader').style.display = '';
   document.getElementById('bc-event-name').style.display = 'none';
   document.getElementById('bc-leader').textContent = shortName(name);
@@ -4740,13 +4611,9 @@ function routeFromHash() {
     doRoute();
     return true;
   }
-  if (params.event) {
-    const ev = eventsData.find(e => String(e.id) === String(params.event));
-    // Name/date/players filled from eventsData if loaded, otherwise _loadEventLeaderStats fills them in
-    openEvent(params.event, ev?.name || '', ev?.date || '', ev?.player_count || '');
-    return true;
-  }
-  const page = hash.replace(/^#/, '');
+  let page = hash.replace(/^#/, '');
+  if (page === 'picks') { history.replaceState(null, '', '#meta'); page = 'meta'; }   // old links
+  if (page === 'merges') { openMergeReview(); return false; }                        // admin: player merge review
   const el = document.getElementById('page-' + page);
   if (el) { showPage(page); return true; }
   return false;
@@ -4760,12 +4627,8 @@ function applyFormat(fmt) {
 function setFormat(fmt) {
   applyFormat(fmt);
   const activePage = document.querySelector('.page.active')?.id;
-  if (activePage === 'page-matrix') {
-    loadMatrix();
-  } else {
-    goHome();
-    loadHome();
-  }
+  goHome();
+  loadHome();
 }
 
 
@@ -6340,67 +6203,6 @@ function toggleEloFilter(bucket) {
   loadLeaderCards();
 }
 
-// ══ EVENTS ══════════════════════════════════════════════════════════════════
-async function loadEvents() {
-  eventsData = [];
-  try {
-    const d = await api('/api/events?limit=500&format=' + currentFormat + metaParam());
-    eventsData = d.events || [];
-    document.getElementById('events-sub').textContent = `${eventsData.length} events`;
-    filterEvents();
-  } catch(e) {
-    document.getElementById('ev-tbody').innerHTML = `<tr><td colspan="6" class="empty-state">// ${e.message}</td></tr>`;
-  }
-}
-
-function filterEvents() {
-  const q     = document.getElementById('ev-search').value.toLowerCase();
-  const today = new Date().toISOString().slice(0, 10);
-  let rows    = eventsData;
-  if (q)   rows = rows.filter(e => e.name?.toLowerCase().includes(q));
-  document.getElementById('events-sub').textContent = `${rows.length} events`;
-  renderEvents(rows);
-}
-
-function renderEvents(rows) {
-  const tbody = document.getElementById('ev-tbody');
-  if (!rows.length) { tbody.innerHTML = '<tr><td colspan="6" class="empty-state">// no events</td></tr>'; return; }
-  const today = new Date().toISOString().slice(0, 10);
-  let html = '';
-  let shownUpcomingHeader = false;
-  let shownPastHeader = false;
-  for (const e of rows) {
-    const upcoming = e.date && e.date > today;
-    if (upcoming && !shownUpcomingHeader) {
-      html += `<tr class="ev-section-header"><td colspan="6">UPCOMING</td></tr>`;
-      shownUpcomingHeader = true;
-    }
-    if (!upcoming && !shownPastHeader) {
-      html += `<tr class="ev-section-header ev-past-header"><td colspan="6">PAST</td></tr>`;
-      shownPastHeader = true;
-    }
-    const link = e.melee_url
-      ? `<a href="${e.melee_url}" target="_blank" class="btn" style="font-size:10px;padding:3px 8px" onclick="event.stopPropagation()">${upcoming ? 'INFO↗' : 'MELEE↗'}</a>`
-      : '';
-    const cls = [upcoming ? 'ev-upcoming' : '', !upcoming ? 'ev-clickable' : ''].filter(Boolean).join(' ');
-    html += `<tr class="${cls}" data-ev-id="${e.id}" data-ev-name="${(e.name||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;')}" data-ev-date="${e.date||''}" data-ev-players="${e.player_count||''}">
-  <td>${e.name || '—'}</td>
-  <td>${e.date || '—'}</td>
-  <td>${[e.city,e.country].filter(Boolean).join(', ') || '—'}</td>
-  <td class="mono">${e.player_count ?? '—'}</td>
-  <td>${e.set_code || '—'}</td>
-  <td>${link}</td>
-</tr>`;
-  }
-  tbody.innerHTML = html;
-
-  tbody.onclick = e => {
-    const row = e.target.closest('tr.ev-clickable');
-    if (!row) return;
-    openEvent(row.dataset.evId, row.dataset.evName, row.dataset.evDate, row.dataset.evPlayers);
-  };
-}
-
 
 function haversineKm(lat1, lon1, lat2, lon2) {
   const R = 6371;
@@ -6669,227 +6471,6 @@ function initPQFinder() {
   pqStatus('Enter a city, address or zip code, or press ⊕ to use your location.');
   pqLoadEvents().catch(() => {});  // prefetch while they type
   if (!_pq.geoAsked) { _pq.geoAsked = true; pqUseGeolocation(true); }
-}
-
-// ── Event detail page ────────────────────────────────────────────────────────
-let currentEventId    = null;
-let eventLeaderData   = [];
-let eventSort         = 'total_decks';
-let _eventPlayerCount = 0;
-
-function openEvent(evId, evName, evDate, evPlayers) {
-  currentEventId  = evId;
-  eventLeaderData = [];
-  history.pushState(null, '', '#event=' + evId);
-  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
-  document.querySelectorAll('.mob-nav-btn').forEach(b => b.classList.remove('active'));
-  document.getElementById('page-event').classList.add('active');
-  document.getElementById('nav-events').classList.add('active');
-  document.getElementById('mob-events')?.classList.add('active');
-  // Breadcrumb
-  document.getElementById('bc-home').style.display = 'none';
-  document.getElementById('bc-events-back').style.display = '';
-  document.getElementById('bc-leader').style.display = 'none';
-  document.getElementById('bc-event-name').style.display = '';
-  document.getElementById('bc-event-name').textContent = evName || '';
-  document.getElementById('bc-base-sep').style.display = 'none';
-  document.getElementById('breadcrumb').classList.add('visible');
-  // Header
-  document.getElementById('ep-title').textContent = evName || '';
-  const sub = [evDate, evPlayers ? evPlayers + ' players' : null].filter(Boolean).join(' · ');
-  document.getElementById('ep-sub').textContent = sub || '';
-  document.getElementById('event-leader-grid').innerHTML = '<div class="loading" style="padding:40px 24px">loading…</div>';
-  // Reset sort UI
-  eventSort = 'total_decks';
-  ['decks','t8rate','wins','mwr'].forEach(k => document.getElementById('ep-sort-'+k)?.classList.remove('active'));
-  document.getElementById('ep-sort-decks')?.classList.add('active');
-  if (document.getElementById('ep-search')) document.getElementById('ep-search').value = '';
-  _loadEventLeaderStats(evId);
-}
-
-function setEventSort(field) {
-  eventSort = field;
-  const map = { total_decks:'decks', t8_rate:'t8rate', wins:'wins', match_win_rate:'mwr' };
-  Object.entries(map).forEach(([f, k]) => document.getElementById('ep-sort-'+k)?.classList.toggle('active', f === field));
-  renderEventGrid();
-}
-
-async function _loadEventLeaderStats(evId) {
-  try {
-    const resp = await api(`/api/events/${evId}/leader-stats?format=${currentFormat}`);
-    if (currentEventId !== evId) return;
-    const playerCount = resp.player_count || 0;
-    _eventPlayerCount = playerCount;
-    const raw = resp.combos || [];
-    // Fill in header if we opened from a direct link without event metadata
-    if (resp.event_name) {
-      const titleEl = document.getElementById('ep-title');
-      const subEl   = document.getElementById('ep-sub');
-      const bcEl    = document.getElementById('bc-event-name');
-      if (titleEl && !titleEl.textContent) titleEl.textContent = resp.event_name;
-      if (bcEl   && !bcEl.textContent)   bcEl.textContent   = resp.event_name;
-      if (subEl  && !subEl.textContent) {
-        const sub = [resp.event_date, playerCount ? playerCount + ' players' : null].filter(Boolean).join(' · ');
-        subEl.textContent = sub;
-      }
-    }
-    const isLarge = playerCount > 128;
-    const totalDecks = raw.reduce((s, r) => s + r.total_decks, 0);
-    eventLeaderData = raw.map(r => ({
-      ...r,
-      t8_rate:        r.total_decks > 0 ? r.top8_count / r.total_decks : 0,
-      meta_share:     totalDecks > 0    ? r.total_decks / totalDecks   : 0,
-      match_win_rate: r.match_games > 0 ? r.match_wins  / r.match_games : 0,
-      base_key:       r.base || '',
-      bases:          [r.base || ''],
-      t8_display:          isLarge ? r.day2_count : r.top8_count,
-      t8_conv_count:       isLarge ? r.day2_count : r.top8_count,
-      t8_label:            isLarge ? 'Day2' : 'T8',
-      literal_top8_count:  r.literal_top8_count || 0,
-    }));
-    renderEventGrid();
-  } catch(err) {
-    document.getElementById('event-leader-grid').innerHTML =
-      `<div class="empty-state" style="padding:40px 24px">// ${err.message}</div>`;
-  }
-}
-
-function renderEventGrid() {
-  const grid = document.getElementById('event-leader-grid');
-  if (!grid) return;
-  const search = (document.getElementById('ep-search')?.value || '').toLowerCase();
-  let rows = [...eventLeaderData];
-  if (search) rows = rows.filter(r => r.leader?.toLowerCase().includes(search) || r.base_group?.toLowerCase().includes(search));
-  if (!rows.length) { grid.innerHTML = '<div class="empty-state" style="padding:40px">// no data</div>'; return; }
-
-  // Event-wide baseline using the appropriate threshold (T8 or Day2)
-  const evTotalDecks = rows.reduce((s, r) => s + r.total_decks,    0);
-  const evTotalT8s   = rows.reduce((s, r) => s + r.t8_conv_count,  0);
-  const baseT8Rate   = evTotalDecks > 0 ? evTotalT8s / evTotalDecks : 0.08;
-
-  rows.forEach(r => {
-    r._conv = (baseT8Rate && r.total_decks)
-      ? Math.round((r.t8_conv_count / r.total_decks / baseT8Rate) * 1000) / 1000
-      : 0;
-  });
-  // Split rogue combos: < 1% of field (floor of 2 decks) excluded from tiers
-  const rogueMin  = Math.max(2, Math.round(evTotalDecks * 0.01));
-  const mainRows  = !search ? rows.filter(r => r.total_decks >= rogueMin) : rows;
-  const rogueRows = !search ? rows.filter(r => r.total_decks <  rogueMin) : [];
-
-  mainRows.sort((a, b) => (b[eventSort] ?? 0) - (a[eventSort] ?? 0));
-  rogueRows.sort((a, b) => (b[eventSort] ?? 0) - (a[eventSort] ?? 0));
-
-  const maxD = Math.max(...rows.map(r => r.total_decks), 1);
-
-  // Recalculate baseline from main rows only so rogue outliers don't skew tiers
-  const mainTotalDecks = mainRows.reduce((s, r) => s + r.total_decks,   0);
-  const mainTotalT8s   = mainRows.reduce((s, r) => s + r.t8_conv_count, 0);
-  const mainBaseT8Rate = mainTotalDecks > 0 ? mainTotalT8s / mainTotalDecks : baseT8Rate;
-  mainRows.forEach(r => {
-    r._conv = (mainBaseT8Rate && r.total_decks)
-      ? Math.round((r.t8_conv_count / r.total_decks / mainBaseT8Rate) * 1000) / 1000
-      : 0;
-  });
-
-  const isSmallEvent = _eventPlayerCount > 0 && _eventPlayerCount <= 128;
-  const TIER_ORDER_SMALL = ['S','A','B','C','D'];
-  const TIER_ORDER_LARGE = ['S','A','B','C','D','F'];
-  const TIER_ORDER   = isSmallEvent ? TIER_ORDER_SMALL : TIER_ORDER_LARGE;
-  const TIER_LABEL   = { S:'S Tier', A:'A Tier', B:'B Tier', C:'C Tier', D:'D Tier', F:'F Tier' };
-  const TIER_TOOLTIP_SMALL = { S:'Top 20% MWR', A:'Top 40% MWR', B:'Top 60% MWR', C:'Top 80% MWR', D:'Bottom 20% MWR' };
-  const TIER_TOOLTIP_LARGE = { S:'≥ 1.3× expected', A:'≥ 1.1× expected', B:'≥ 0.9× expected', C:'≥ 0.7× expected', D:'≥ 0.5× expected', F:'< 0.5× expected' };
-  const TIER_TOOLTIP = isSmallEvent ? TIER_TOOLTIP_SMALL : TIER_TOOLTIP_LARGE;
-  const TIER_CLS     = { S:'tier-s', A:'tier-a', B:'tier-b', C:'tier-c', D:'tier-d', F:'tier-f' };
-  const byTier = Object.fromEntries(TIER_ORDER.map(t => [t, []]));
-
-  if (isSmallEvent) {
-    // MWR quintile grouping: sort by MWR descending, split into 5 equal groups
-    const byMwr = [...mainRows].sort((a, b) => (b.match_win_rate ?? 0) - (a.match_win_rate ?? 0));
-    const n = byMwr.length;
-    byMwr.forEach((r, idx) => {
-      const tier = TIER_ORDER_SMALL[Math.min(4, Math.floor(idx * 5 / n))];
-      r._tier = tier;
-      byTier[tier].push(r);
-    });
-    TIER_ORDER_SMALL.forEach(t => byTier[t].sort((a, b) => (b[eventSort] ?? 0) - (a[eventSort] ?? 0)));
-  } else {
-    mainRows.forEach(r => { const g = tierGrade(r._conv).grade; byTier[g in byTier ? g : 'C'].push(r); });
-  }
-
-  let html = '';
-  let imgIdx = 0;
-  const allRows = [];
-
-  TIER_ORDER.forEach(t => {
-    const group = byTier[t];
-    if (!group.length) return;
-    const tierCls = TIER_CLS[t] || 'tier-c';
-    const tooltip = TIER_TOOLTIP[t] || '';
-    html += `<div class="tier-section-header ${tierCls}"><span class="tsh-grade" data-tooltip="${tooltip}">${t}</span><span class="tsh-label">${TIER_LABEL[t]}</span></div><div class="tier-section-grid">`;
-    group.forEach(r => {
-      const i = imgIdx++;
-      html += mkCard(r, i, r._conv, maxD, 'ep', true);
-      allRows.push({ r, i });
-    });
-    html += `</div>`;
-  });
-
-  const rogueHits   = rogueRows.filter(r => (r.t8_display ?? 0) > 0);
-  const rogueMisses = rogueRows.filter(r => (r.t8_display ?? 0) === 0);
-
-  if (rogueHits.length) {
-    const t8Label = rogueHits[0]?.t8_label || 'T8';
-    html += `<div class="rogue-section-header"><span class="rogue-label">Rogue</span><span class="rogue-sub">&lt; 1% of field · had ${t8Label} result</span><span class="tsh-count">${rogueHits.length}</span></div>`;
-    html += `<div class="tier-section-grid rogue-grid">`;
-    rogueHits.forEach(r => {
-      const i = imgIdx++;
-      html += mkCard(r, i, r._conv, maxD, 'ep', true);
-      allRows.push({ r, i });
-    });
-    html += `</div>`;
-  }
-
-  if (rogueMisses.length) {
-    html += `<div class="rogue-section-header"><span class="rogue-label">No Result</span><span class="rogue-sub">&lt; 1% of field · no ${rogueRows[0]?.t8_label || 'T8'} result</span><span class="tsh-count">${rogueMisses.length}</span></div>`;
-    html += `<div class="tier-section-grid rogue-grid">`;
-    rogueMisses.forEach(r => {
-      const i = imgIdx++;
-      html += mkCard(r, i, r._conv, maxD, 'ep', true);
-      allRows.push({ r, i });
-    });
-    html += `</div>`;
-  }
-
-  grid.innerHTML = html;
-  grid.classList.add('tier-grouped');
-
-  grid.onclick = e => {
-    const card = e.target.closest('.leader-card[data-leader]');
-    if (card) openLeader(card.dataset.leader, card.dataset.bases || null, card.dataset.baseAspect || null, card.dataset.baseGroup || null);
-  };
-
-  allRows.forEach(({ r, i }) => {
-    fetchLeaderCard(r.leader).then(d => {
-      const wrap = document.getElementById('ep-wrap-' + i);
-      if (!wrap) return;
-      const url = d?.back_art_url || d?.front_art_url;
-      if (url) { wrap.style.backgroundImage = `url(${url})`; wrap.classList.add('loaded'); }
-      const leaderAsps = d.all_aspects || [];
-      const baseAsp    = r.aspect && r.aspect !== 'none' ? [r.aspect] : [];
-      const rankEl     = document.getElementById('ep-rank-' + i);
-      if (rankEl && leaderAsps.length) {
-        const allAsps = [...leaderAsps, ...baseAsp];
-        rankEl.innerHTML = `<span style="display:inline-flex;gap:3px;align-items:center">${aspectIcons(allAsps, 20)}</span>`;
-        const primaryAsp = aspectFromArray(leaderAsps);
-        const cardEl = wrap?.closest('.leader-card');
-        if (cardEl && primaryAsp !== 'Unknown') {
-          cardEl.className = cardEl.className.replace(/asp-\S+/, 'asp-' + primaryAsp);
-        }
-      }
-    }).catch(() => {});
-  });
 }
 
 // ══ CARD MODAL ═══════════════════════════════════════════════════════════════
@@ -7227,15 +6808,6 @@ function renderMatrixCard(leaderBase, cells, best, minBest = 5) {
 </div>`;
 }
 
-// ── Matchup Matrix ───────────────────────────────────────────────────────────
-let _matrixData = null;
-
-let matrixRows  = 20;
-let matrixCols  = 20;
-let matrixMinElo = 0;
-let matrixOppMinElo = 0;
-let _matrixEloTimer = null;
-
 // Cost filter state
 const _activeCosts = new Set();
 
@@ -7300,215 +6872,6 @@ function toggleTypeSection(secId) {
   if (divider) divider.dataset.tooltip = isCollapsed ? 'Click to expand' : 'Click to collapse';
 }
 
-function filterMatrix() {
-  const q = (document.getElementById('mx-search')?.value || '').toLowerCase();
-  const rows = document.querySelectorAll('.mx-table tbody tr');
-  rows.forEach(row => {
-    const hdr = row.querySelector('.mx-row-hdr');
-    const text = hdr?.textContent.toLowerCase() || '';
-    row.style.display = (!q || text.includes(q)) ? '' : 'none';
-  });
-}
-
-function onMatrixEloSlide(pos) {
-  const p = parseInt(pos, 10);
-  matrixMinElo = p === 0 ? 0 : 1500 + (p - 1) * 50;
-  const lbl = document.getElementById('mx-elo-label');
-  if (lbl) lbl.textContent = matrixMinElo > 0 ? `≥ ${matrixMinElo}` : 'No filter';
-  clearTimeout(_matrixEloTimer);
-  _matrixEloTimer = setTimeout(() => loadMatrix().then(() => filterMatrix()), 400);
-}
-function onMatrixOppEloSlide(pos) {
-  const p = parseInt(pos, 10);
-  matrixOppMinElo = p === 0 ? 0 : 1500 + (p - 1) * 50;
-  const lbl = document.getElementById('mx-opp-elo-label');
-  if (lbl) lbl.textContent = matrixOppMinElo > 0 ? `≥ ${matrixOppMinElo}` : 'No filter';
-  clearTimeout(_matrixEloTimer);
-  _matrixEloTimer = setTimeout(() => loadMatrix().then(() => filterMatrix()), 400);
-}
-
-function showMoreMatrixRows() {
-  matrixRows += 10;
-  loadMatrix().then(() => filterMatrix());
-}
-function showMoreMatrixCols() {
-  matrixCols += 10;
-  loadMatrix().then(() => filterMatrix());
-}
-
-async function loadMatrix() {
-  const wrap = document.getElementById('matrix-wrap');
-  if (!wrap) return;
-  wrap.innerHTML = '<div class="loading" style="padding:24px">loading…</div>';
-
-  // top_n uses max of rows/cols so we always have enough combos for both axes
-  const topN = Math.max(matrixRows, matrixCols);
-
-  let url = `/api/matrix?min_matches=1&top_n=${topN}&format=${currentFormat}` + metaParam() + playersParam();
-  if (matrixMinElo > 0)    url += `&min_elo=${matrixMinElo}`;
-  if (matrixOppMinElo > 0) url += `&opp_min_elo=${matrixOppMinElo}`;
-
-  try {
-    const d = await api(url);
-    _matrixData = d;
-
-    // Filter rogue combos (standard only)
-    const rogueComboSet = currentFormat === 'standard'
-      ? new Set(homeComboData
-          .filter(r => (r.meta_share ?? 0) < 0.01 && (r.wins ?? 0) <= 1)
-          .map(r => r.leader + '|||' + (r.base_group || '')))
-      : new Set();
-
-    const allCombos  = (d.combos  || []).filter(c => !rogueComboSet.has(c.leader + '|||' + (c.base_group || '')));
-    const allMatrix  = d.matrix  || [];
-    const allOverall = d.overall || [];
-
-    if (!allCombos.length) {
-      wrap.innerHTML = '<div class="empty-state" style="padding:24px">// no data yet — scrape more events first</div>';
-      return;
-    }
-
-    // Slice rows and cols independently
-    const rowCombos = allCombos.slice(0, matrixRows);
-    const colCombos = allCombos.slice(0, matrixCols);
-    const combos = rowCombos; // alias for overall/row rendering
-
-    // Rebuild matrix slice: rows x cols (not necessarily square)
-    const matrix  = rowCombos.map((_, ri) => colCombos.map((_, ci) => allMatrix[ri]?.[ci] ?? null));
-    const overall = allOverall.slice(0, matrixRows);
-
-    document.getElementById('matrix-sub').textContent =
-      `${rowCombos.length} rows · ${colCombos.length} cols · sorted by deck count`;
-
-    // Overall WR column + per-opponent cells
-    // Col headers: Overall + numbered opponents
-    const esc = s => (s || '').replace(/"/g, '&quot;');
-    const colHdrs = [
-      `<th class="mx-col-hdr mx-col-overall" style="color:var(--text2);border-right:2px solid var(--border2);padding-left:14px">Overall</th>`,
-      ...colCombos.map((c, i) =>
-        `<th class="mx-col-hdr" data-ci="${i}" title="${esc(c.leader)} / ${esc((c.base_group || ''))} (${c.decks} decks)">
-          <div class="mx-col-inner">
-            <div class="mx-col-asp" id="mx-col-asp-${i}"></div>
-            <span class="mx-col-name">${shortName(c.leader)}</span>
-            <span class="mx-col-base">${(c.base_group || '')}</span>
-          </div>
-         </th>`
-      )
-    ].join('');
-
-    const rows = combos.map((rowC, ri) => {
-      // Overall WR cell
-      const ov = overall[ri];
-      let ovCell;
-      if (!ov || ov.wr == null) {
-        ovCell = `<td class="mx-cell mx-empty" style="border-right:1px solid var(--border2)">—</td>`;
-      } else {
-        const op  = Math.round(ov.wr * 100);
-        const cls = op >= 55 ? 'mx-good' : op >= 45 ? 'mx-mid' : 'mx-bad';
-        ovCell = `<td class="mx-cell ${cls}" style="font-size:15px;font-weight:800;border-right:1px solid var(--border2)"
-          title="Overall: ${op}% across ${ov.matches} matches">${op}%</td>`;
-      }
-
-      // Per-opponent cells
-      const cells = matrix[ri].map((cell, ci) => {
-        if (rowCombos[ri] === colCombos[ci]) return `<td class="mx-cell mx-diag" data-ri="${ri}" data-ci="${ci}">·</td>`;
-        if (!cell) return `<td class="mx-cell mx-empty" data-ri="${ri}" data-ci="${ci}" title="no data">—</td>`;
-        const pct = Math.round(cell.wr * 100);
-        const cls = pct >= 55 ? 'mx-good' : pct >= 45 ? 'mx-mid' : 'mx-bad';
-        const colC = colCombos[ci];
-        return `<td class="mx-cell ${cls}" data-ri="${ri}" data-ci="${ci}"
-          data-row-leader="${esc(rowC.leader)}" data-row-bases="${esc((rowC.bases||[]).join('|'))}" data-row-base-group="${esc(rowC.base_group)}"
-          data-col-leader="${esc(colC.leader)}" data-col-key="${esc(colC.base_key || '')}"
-          title="${esc(rowC.leader)}/${esc((rowC.base_group || ''))} vs ${esc(colC.leader)}/${esc((colC.base_group || ''))}: ${pct}% (${cell.matches}m)"
-        >${pct}%</td>`;
-      }).join('');
-
-      return `<tr>
-  <td class="mx-row-hdr">
-    <div class="mx-row-hdr-inner">
-      <span class="mx-row-leader-name"><span id="mx-asp-${ri}" class="wt-aspect"></span>${shortName(rowC.leader)}</span>
-      <span class="mx-row-base-name">${(rowC.base_group || '')} · ${rowC.decks}d</span>
-    </div>
-  </td>
-  ${ovCell}${cells}
-</tr>`;
-    }).join('');
-
-    // "Show more →" as last column header
-    const moreColHdr = `<th class="mx-col-hdr" onclick="showMoreMatrixCols()" style="cursor:pointer;color:var(--text3);min-width:60px;white-space:nowrap">more →</th>`;
-
-    // "Show more ↓" as last tbody row
-    const colSpan = colCombos.length + 2; // corner + overall + combos
-    const moreRow = `<tr><td colspan="${colSpan}" onclick="showMoreMatrixRows()"
-      style="text-align:center;padding:10px 0;cursor:pointer;font-family:var(--mono);font-size:13px;color:var(--text3);border-top:1px solid var(--border)">
-      ↓ show more rows
-    </td></tr>`;
-
-    wrap.innerHTML = `<table class="mx-table">
-  <thead>
-    <tr>
-      <th class="mx-corner"></th>
-      ${colHdrs}
-      ${moreColHdr}
-    </tr>
-  </thead>
-  <tbody>${rows}${moreRow}</tbody>
-</table>
-<div style="margin-top:14px;font-family:var(--mono);font-size:12px;color:var(--text3)">
-  Row = your deck · Col = opponent · Sorted by deck count · Overall = weighted win rate across all matched opponents
-</div>`;
-
-    // Row/column cross-highlight + click-to-navigate
-    const table = wrap.querySelector('.mx-table');
-    let _mxHlCell = null;
-    const mxClearHl = () => {
-      table.querySelectorAll('.mx-row-hl').forEach(el => el.classList.remove('mx-row-hl'));
-      table.querySelectorAll('.mx-col-hl').forEach(el => el.classList.remove('mx-col-hl'));
-      _mxHlCell = null;
-    };
-    table.addEventListener('mouseover', e => {
-      const cell = e.target.closest('.mx-cell[data-ri]');
-      if (cell === _mxHlCell) return;
-      mxClearHl();
-      if (!cell) return;
-      _mxHlCell = cell;
-      const ci = cell.dataset.ci;
-      cell.closest('tr').classList.add('mx-row-hl');
-      table.querySelectorAll(`.mx-cell[data-ci="${ci}"]`).forEach(c => c.classList.add('mx-col-hl'));
-      table.querySelector(`.mx-col-hdr[data-ci="${ci}"]`)?.classList.add('mx-col-hl');
-    });
-    table.addEventListener('mouseleave', mxClearHl);
-    table.addEventListener('click', e => {
-      const cell = e.target.closest('.mx-cell[data-row-leader]');
-      if (!cell) return;
-      openLeader(cell.dataset.rowLeader, cell.dataset.rowBases || null, null, cell.dataset.rowBaseGroup || null);
-      pendingMatchupOpponent = {leader: cell.dataset.colLeader, key: cell.dataset.colKey || null};
-      setLeaderTab('matchups');
-    });
-
-    // Load aspect icons for row headers
-    rowCombos.forEach((c, i) => {
-      fetchLeaderCard(c.leader).then(img => {
-        if (!img?.all_aspects?.length) return;
-        const rowEl = document.getElementById('mx-asp-' + i);
-        if (rowEl) rowEl.innerHTML = aspectIcons(img.all_aspects, 13);
-      });
-    });
-    // Load aspect icons for col headers
-    colCombos.forEach((c, i) => {
-      fetchLeaderCard(c.leader).then(img => {
-        if (!img?.all_aspects?.length) return;
-        const colEl = document.getElementById('mx-col-asp-' + i);
-        if (colEl) colEl.innerHTML = aspectIcons(img.all_aspects, 14);
-      });
-    });
-
-  } catch(e) {
-    wrap.innerHTML = `<div class="empty-state" style="padding:24px">// ${e.message}</div>`;
-  }
-}
-
-
 const _tt = document.createElement('div');
 _tt.id = 'swu-tooltip';
 document.body.appendChild(_tt);
@@ -7537,159 +6900,6 @@ document.addEventListener('mousemove', e => {
 });
 
 
-
-// ══ PLAYERS PAGE ════════════════════════════════════════════════════════════
-
-let _playersData  = [];
-let _plSort       = 'wins';
-let _plSortDir    = -1;
-let _plSearchTimer = null;
-
-async function loadPlayers() {
-  const wrap = document.getElementById('players-wrap');
-  if (!wrap) return;
-  wrap.innerHTML = '<div class="loading" style="padding:24px">loading…</div>';
-  const search = document.getElementById('pl-search')?.value || '';
-  let url = `/api/players?limit=200`;
-  if (search)      url += `&search=${encodeURIComponent(search)}`;
-  try {
-    const res = await api(url);
-    _playersData = res.players || [];
-    document.getElementById('players-sub').textContent =
-      `${res.total.toLocaleString()} players`;
-    renderPlayersTable(_playersData);
-  } catch(e) {
-    wrap.innerHTML = `<div class="empty-state" style="padding:24px">// ${e.message}</div>`;
-  }
-}
-
-function searchPlayers() {
-  clearTimeout(_plSearchTimer);
-  _plSearchTimer = setTimeout(loadPlayers, 300);
-}
-
-function sortPlayers(col) {
-  if (_plSort === col) _plSortDir *= -1;
-  else { _plSort = col; _plSortDir = -1; }
-  renderPlayersTable(_playersData);
-}
-
-function renderPlayersTable(rows) {
-  const wrap = document.getElementById('players-wrap');
-  if (!rows.length) {
-    wrap.innerHTML = '<div class="empty-state" style="padding:24px">// no players found</div>';
-    return;
-  }
-
-  const sorted = [...rows].sort((a, b) => {
-    let av = a[_plSort], bv = b[_plSort];
-    if (_plSort === 'last_played') return _plSortDir * ((bv||'') < (av||'') ? -1 : 1);
-    if (_plSort === 'player_name') return _plSortDir * (av||'').localeCompare(bv||'');
-    return _plSortDir * ((av||0) - (bv||0));
-  });
-
-  const arrow = d => d > 0 ? '↑' : '↓';
-  const th = (col, label, align='') => {
-    const active = _plSort === col ? ' active' : '';
-    const arr = _plSort === col ? `<span class="sort-arrow">${arrow(_plSortDir)}</span>` : '';
-    return `<th class="${active}" style="${align?'text-align:'+align:''}" onclick="sortPlayers('${col}')">${label}${arr}</th>`;
-  };
-
-  const rowsHtml = sorted.map((r, i) => {
-    const deck = r.last_deck || '—';
-    const parts = deck.split(' / ');
-    const deckShort = parts[0] ? shortName(parts[0]) + (parts[1] ? ' / ' + parts[1] : '') : '—';
-    const hriCell = r.hri_rating
-      ? `<a class="hri-link" href="https://hri.gg/players/${encodeURIComponent(r.hri_username||r.player_name)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${r.hri_rating}<span class="hri-rd"> ±${r.hri_rd||'?'}</span></a>`
-      : `<span style="color:var(--text3)">—</span>`;
-    return `<tr onclick="openPlayerDetail(${jsArg(r.identity_id || '')}, ${jsArg(r.player_name || '')})">
-  <td style="font-family:var(--mono);font-size:13px;color:var(--text3);width:40px">${i+1}</td>
-  <td class="pt-name">${r.player_name || '—'}</td>
-  <td class="pt-num">${r.events_played}</td>
-  <td class="pt-num">${r.top8s}</td>
-  <td class="pt-wins">${r.wins}</td>
-  <td class="pt-hri">${hriCell}</td>
-  <td class="pt-deck">${deckShort}</td>
-  <td class="pt-date">${r.last_played || '—'}</td>
-</tr>`;
-  }).join('');
-
-  wrap.innerHTML = `<table class="players-table">
-  <thead><tr>
-    <th style="width:40px">#</th>
-    ${th('player_name','Player')}
-    ${th('events_played','Events','right')}
-    ${th('top8s','Top 8s','right')}
-    ${th('wins','Wins','right')}
-    ${th('hri_rating','HRI Rating','right')}
-    ${th('last_deck','Last Deck')}
-    ${th('last_played','Last Played')}
-  </tr></thead>
-  <tbody>${rowsHtml}</tbody>
-</table>`;
-}
-
-async function openPlayerDetail(playerId, playerName) {
-  const panel    = document.getElementById('player-detail-panel');
-  const backdrop = document.getElementById('player-detail-backdrop');
-  document.getElementById('pd-name').textContent  = playerName;
-  document.getElementById('pd-id').textContent    = playerId;
-  document.getElementById('pd-stats').innerHTML   = '<div class="loading">loading…</div>';
-  document.getElementById('pd-events').innerHTML  = '<div class="loading" style="padding:24px">loading…</div>';
-  panel.classList.add('open');
-  backdrop.classList.add('open');
-  document.body.style.overflow = 'hidden';
-
-  try {
-    let url = `/api/players/${encodeURIComponent(playerId)}`;
-    const rows = await api(url);
-
-    const events  = rows.length;
-    const top8s   = rows.filter(r => r.placement <= r.top8_threshold).length;
-    const wins    = rows.filter(r => r.placement === 1).length;
-    const leaders = [...new Set(rows.filter(r=>r.leader).map(r=>r.leader))];
-
-    document.getElementById('pd-stats').innerHTML = `
-      <div class="pd-stat"><div class="pd-stat-val">${events}</div><div class="pd-stat-label">Events</div></div>
-      <div class="pd-stat"><div class="pd-stat-val">${top8s}</div><div class="pd-stat-label">Top 8s</div></div>
-      <div class="pd-stat"><div class="pd-stat-val">${wins}</div><div class="pd-stat-label">Wins</div></div>
-      <div class="pd-stat"><div class="pd-stat-val">${leaders.length}</div><div class="pd-stat-label">Leaders</div></div>`;
-
-    document.getElementById('pd-events').innerHTML = rows.map(r => {
-      const pCls   = r.placement === 1 ? 'p1' : r.placement <= 3 ? 'p2' : '';
-      const isTop8 = r.placement <= r.top8_threshold;
-      const record = (r.match_wins != null) ? `${r.match_wins}–${r.match_losses ?? 0}` : '';
-      const safe   = (r.leader||'').replace(/"/g,'&quot;');
-      const deckLink = r.decklist_url
-        ? `<a class="pd-deck-link" href="${r.decklist_url}" target="_blank" onclick="event.stopPropagation()">DECK ↗</a>`
-        : '';
-      return `<div class="pd-event-row" data-leader="${safe}" role="button" tabindex="0" aria-label="Open ${r.leader||'leader'} detail" onclick="if(this.dataset.leader){openLeader(this.dataset.leader)}" onkeydown="if((event.key==='Enter'||event.key===' ')&&this.dataset.leader)openLeader(this.dataset.leader)">
-  <div class="pd-place ${pCls}">${r.placement}</div>
-  <div class="pd-event-info">
-    <div class="pd-event-name">${r.event_name}</div>
-    <div class="pd-event-date">${r.event_date} · ${r.player_count}p</div>
-    <div class="pd-deck-name">${shortName(r.leader||'—')}</div>
-    <div class="pd-base-name">${r.base||''}</div>
-  </div>
-  <div class="pd-event-right">
-    ${isTop8 ? '<span class="pd-top8-badge">TOP 8</span>' : ''}
-    ${record ? `<span class="pd-record">${record}</span>` : ''}
-    ${deckLink}
-  </div>
-</div>`;
-    }).join('');
-
-  } catch(e) {
-    document.getElementById('pd-events').innerHTML =
-      `<div class="empty-state" style="padding:24px">// ${e.message}</div>`;
-  }
-}
-
-function closePlayerDetail() {
-  document.getElementById('player-detail-panel').classList.remove('open');
-  document.getElementById('player-detail-backdrop').classList.remove('open');
-  document.body.style.overflow = '';
-}
 
 // ══ MERGE REVIEW ═════════════════════════════════════════════════════════════
 
@@ -9500,7 +8710,7 @@ function toggleGauntlet() {
   renderGauntlet();
 }
 
-// Gauntlet card → select that deck in the Meta Call list (if it's ranked there)
+// Gauntlet card → select that deck in the Meta list (if it's ranked there)
 function pickGauntletDeck(key) {
   if (!_picksData.some(d => `${d.leader}|||${d.base_key}` === key)) return;
   _picksSelectedKey = key;
@@ -9552,7 +8762,7 @@ function renderGauntlet() {
       `<button class="g-alt" onclick="openDeckView(${l.id})" title="${escHtml(l.player_name || '')} · ${escHtml(l.event_name || '')} · ${fmtD(l.date)}">${ord(l.placement)}${l.player_count ? '/' + l.player_count : ''}</button>`).join('');
     const ranked = _picksData.some(d => `${d.leader}|||${d.base_key}` === key);
     return `<div class="g-card${isSelf ? ' self' : ''}${edge}">
-      <div class="g-top" ${ranked ? `onclick="pickGauntletDeck(${jsArg(key)})" title="Show in the Meta Call list"` : ''}>
+      <div class="g-top" ${ranked ? `onclick="pickGauntletDeck(${jsArg(key)})" title="Show in the Meta list"` : ''}>
         <div class="g-thumb" id="g-thumb-${g.rank}"></div>
         <div style="min-width:0">
           <div class="g-name"><span class="g-rank">#${g.rank}</span>${escHtml(shortName(g.leader))}</div>
@@ -10497,13 +9707,10 @@ function _correctSideOf(cardId) {
 <!-- Mobile bottom nav (hidden on desktop via CSS) -->
 <nav id="mobile-nav">
   <button class="mob-nav-btn active" id="mob-home"    onclick="showPage('home')">Leaders</button>
-  <button class="mob-nav-btn"        id="mob-picks"   onclick="showPage('picks')">Meta</button>
+  <button class="mob-nav-btn"        id="mob-meta"    onclick="showPage('meta')">Meta</button>
   <button class="mob-nav-btn"        id="mob-deckcheck" onclick="showPage('deckcheck')">Check</button>
   <button class="mob-nav-btn"        id="mob-cards"   onclick="showPage('cards')">Cards</button>
-  <button class="mob-nav-btn"        id="mob-matrix"   onclick="showPage('matrix')">Matrix</button>
   <button class="mob-nav-btn"        id="mob-pqfinder" onclick="showPage('pqfinder')">Find PQs</button>
-  <button class="mob-nav-btn"        id="mob-events"   onclick="showPage('events')">Events</button>
-  <button class="mob-nav-btn"        id="mob-players"  onclick="showPage('players')">Players</button>
 </nav>
 
 </body>
