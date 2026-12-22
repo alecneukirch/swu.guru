@@ -2967,9 +2967,10 @@ select option { background: var(--surface2); }
 #dv-sub { font-family: var(--mono); font-size: 11px; color: var(--text3); margin-top: 4px; line-height: 1.6; }
 #dv-sub a { color: var(--highlight); }
 #dv-body { overflow-y: auto; padding: 14px 20px 28px; flex: 1; }
-.dv-heroes { display: flex; gap: 10px; margin-bottom: 14px; }
-.dv-hero { flex: 1; aspect-ratio: 7 / 5; max-height: 170px; border-radius: 8px; background: var(--surface) center / cover no-repeat; border: 1px solid var(--border2); position: relative; overflow: hidden; }
-.dv-hero span { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 8px 6px; font-size: 12px; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.85)); }
+.dv-heroes { display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.dv-hero { height: 150px; width: auto; max-width: calc(50% - 6px); object-fit: contain; border-radius: 8px; }
+.dv-hero-missing { height: 150px; aspect-ratio: 7 / 5; border-radius: 8px; border: 1px solid var(--border2); background: var(--surface);
+  display: flex; align-items: flex-end; padding: 8px; font-size: 12px; color: var(--text2); }
 .dv-cols { columns: 2 250px; column-gap: 22px; }
 .dv-sec { break-inside: avoid; margin-bottom: 14px; }
 .dv-sec-title { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--text3); border-bottom: 1px solid var(--border); padding-bottom: 4px; margin-bottom: 4px; }
@@ -5667,7 +5668,12 @@ function renderDeckView(d) {
   const cards  = d.cards || [];
   const leader = cards.find(c => c.is_leader && !c.is_sideboard);
   const base   = cards.find(c => c.is_base && !c.is_sideboard);
-  const hero = (c, fallback) => `<div class="dv-hero" style="${c?.front_image_url && safeUrl(c.front_image_url) ? `background-image:url('${safeUrl(c.front_image_url)}')` : ''}"><span>${escHtml(c ? c.card_name : (fallback || ''))}</span></div>`;
+  const hero = (c, fallback) => {
+    const name = escHtml(c ? c.card_name : (fallback || ''));
+    return safeUrl(c?.front_image_url)
+      ? `<img class="dv-hero" src="${safeUrl(c.front_image_url)}" alt="${name}" title="${name}">`
+      : `<div class="dv-hero-missing">${name}</div>`;
+  };
   const main = cards.filter(c => !c.is_sideboard && !c.is_leader && !c.is_base);
   const side = cards.filter(c => c.is_sideboard && !c.is_leader && !c.is_base);
   if (!main.length && !side.length) {
