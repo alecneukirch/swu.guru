@@ -2496,9 +2496,9 @@ def meta_call(
     min_players:   int            = Query(0, description="Only events with more than this many players"),
     prior_matches: float          = Query(10.0, ge=0, le=100, description="Shrinkage: pseudo-matches at 50%% added to every matchup"),
     field:         str            = Query("weekend", pattern="^(weekend|decay)$",
-                                          description="Field / meta share source: 'weekend' = recent weekends, each completed one half the weight of the one after it; 'decay' = decay-weighted over the whole scope"),
-    weekends:      int            = Query(3, ge=1, le=8, description="field=weekend: how many completed weekends (most recent = 100%, then 50%, 25%, …); a weekend in progress is added on top at 100%"),
-    gauntlet_n:    int            = Query(8, ge=0, le=20, description="Gauntlet: the N most-played decks in the field, each with its best recent decklists"),
+                                          description="Field / meta share source: 'weekend' = recent weekends, weighted linearly down from the latest (4 → 100/75/50/25%); 'decay' = decay-weighted over the whole scope"),
+    weekends:      int            = Query(4, ge=1, le=8, description="field=weekend: how many completed weekends, weighted 1 − i/weekends (4 → 100%, 75%, 50%, 25%); a weekend in progress is added on top at 100%"),
+    gauntlet_n:    int            = Query(12, ge=0, le=20, description="Gauntlet: the N most-played decks in the field, each with its best recent decklists"),
 ):
     """
     Ranks leader + base-group combos by field EV: expected win rate against the
@@ -2526,8 +2526,8 @@ def meta_call(
     sc = stat_scope(meta_id, days, decay=decay, min_players=min_players)   # win rates
 
     # Field: who you'd face and how often. Default = the last `weekends` completed
-    # weekends (Fri–Sun) that have events in scope; each weighs half as much as
-    # the one after it (100%, 50%, 25%…). On Fri–Sun the weekend in progress is
+    # weekends (Fri–Sun) that have events in scope, weighted linearly down from
+    # the latest: 1 − i/weekends (100%, 75%, 50%, 25% for 4). On Fri–Sun the weekend in progress is
     # added at 100%; the decay steps down a weekend on Monday.
     field_window = None
     fsc = sc
@@ -2549,7 +2549,7 @@ def meta_call(
                 break
             end = row["d"]
             start = end - _dt.timedelta(days=(end.weekday() - 4) % 7)   # Friday on/before
-            wkends.append((start, end, 0.5 ** i))
+            wkends.append((start, end, round(1 - i / weekends, 4)))
             before = start - _dt.timedelta(days=1)
         if wkends:
             ranges = " OR ".join(["e.date BETWEEN %s AND %s"] * len(wkends))

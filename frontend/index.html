@@ -2029,29 +2029,48 @@ select option { background: var(--surface2); }
 
 .picks-wrap-inner {
   display: flex;
-  gap: 0;
+  gap: 24px;
   align-items: flex-start;
 }
 .picks-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  flex: 0 0 auto;
-  width: 520px;
+  flex: 1 1 0;
+  min-width: 300px;
 }
 .picks-detail-panel {
-  flex: 1 1 auto;
-  min-width: 0;
-  max-width: 760px;
-  align-self: flex-start;
   border: 1px solid var(--border2);
   border-radius: 8px;
-  margin-left: 24px;
   padding: 14px 18px;
+  overflow-x: auto;
+}
+/* Desktop: list | matchup detail | gauntlet = 1/4 · 1/4 · 1/2 */
+.picks-detail-panel.side {
+  flex: 1 1 0;
+  min-width: 300px;
   position: sticky;
   top: 64px;
   max-height: calc(100vh - 80px);
   overflow-y: auto;
+}
+.picks-detail-panel.side .pick-mu-table th:nth-child(2),
+.picks-detail-panel.side .pick-mu-table td:nth-child(2) { display: none; }
+.picks-detail-panel.side .mu-base-sub { display: block; }
+.picks-detail-panel.side .pick-mu-table td, .picks-detail-panel.side .pick-mu-table th { padding-left: 5px; padding-right: 5px; }
+.gauntlet-col { flex: 2 1 0; min-width: 0; }
+@media (max-width: 1700px) {
+  .picks-detail-panel.side { padding: 12px 10px; }
+  .picks-detail-panel.side .pick-mu-table { font-size: 12px; }
+  .picks-detail-panel.side .pick-mu-table td:first-child { white-space: normal; }
+  .picks-detail-panel.side .pick-mu-table td, .picks-detail-panel.side .pick-mu-table th { padding-left: 3px; padding-right: 3px; }
+  .picks-detail-panel.side .pick-mu-table th { font-size: 10px; letter-spacing: 0; }
+}
+@media (max-width: 1100px) {
+  .picks-wrap-inner { flex-direction: column; }
+  .picks-list, .gauntlet-col { flex: none; width: 100%; }
+  .gauntlet-col { order: -1; }
+  .gauntlet-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
 }
 .mu-base-sub { display: none; font-size: 11px; color: var(--text3); white-space: normal; }
 .pick-conf { font-family: var(--mono); font-size: 11px; color: var(--text3); margin-top: 6px; }
@@ -2159,7 +2178,7 @@ select option { background: var(--surface2); }
 .gauntlet-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .gauntlet-title { font-family: var(--mono); font-size: 13px; font-weight: 700; letter-spacing: .08em; color: var(--text); }
 .gauntlet-sub { font-family: var(--mono); font-size: 11px; color: var(--text3); flex: 1; min-width: 200px; }
-.gauntlet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.gauntlet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
 .g-card { position: relative; display: flex; flex-direction: column; gap: 8px; background: var(--surface); border: 1px solid var(--border2); border-radius: 10px; padding: 10px 12px; overflow: hidden; }
 .g-card.self { border-color: var(--highlight); background: color-mix(in srgb, var(--highlight) 6%, var(--surface)); }
 .g-card.fav  { border-left: 3px solid var(--green); }
@@ -2225,7 +2244,7 @@ select option { background: var(--surface2); }
 @media (max-width: 700px) {
   .picks-wrap-inner { flex-direction: column; }
   .picks-list { width: 100%; }
-  .picks-detail-panel { margin-left: 0; margin-top: 0; width: 100%; box-sizing: border-box; position: static; max-height: none; padding: 12px; }
+  .picks-detail-panel { padding: 12px; }
   .pick-mu-table td:nth-child(4), .pick-mu-table th:nth-child(4) { display: none; }
   .pick-mu-table td:nth-child(2), .pick-mu-table th:nth-child(2) { display: none; }
   .pick-mu-table { white-space: normal; font-size: 12px; }
@@ -3826,7 +3845,7 @@ select.sl-input { cursor: pointer; }
     <div>
       <div class="page-title">META CALL</div>
       <div class="page-sub" id="picks-sub"></div>
-      <div class="page-sub page-explainer"><b>Field EV</b> = expected match win rate against this field: each matchup's win rate (all events this meta, recent results weighted more), weighted by how often you'd face that deck — <b>meta share comes from the last three weekends</b> at 100%, 50% and 25%, latest first (33+ player events). During a weekend, its events so far count 100% as well; the older weekends step down on Monday. Thin data is pulled toward 50% — each matchup counts as if it had 10 extra even matches, and decks never faced count as 50% — so a few lucky results can't top the list.</div>
+      <div class="page-sub page-explainer"><b>Field EV</b> = expected match win rate against this field: each matchup's win rate (all events this meta, recent results weighted more), weighted by how often you'd face that deck — <b>meta share comes from the last four weekends</b> at 100%, 75%, 50% and 25%, latest first (33+ player events). During a weekend, its events so far count 100% as well; the older weekends step down on Monday. Thin data is pulled toward 50% — each matchup counts as if it had 10 extra even matches, and decks never faced count as 50% — so a few lucky results can't top the list.</div>
     </div>
   </div>
   <div id="picks-wrap" style="padding:0 24px 32px">
@@ -9372,7 +9391,7 @@ async function loadPicks() {
   const wrap = document.getElementById('picks-wrap');
   if (!wrap) return;
   wrap.innerHTML = '<div class="loading" style="padding:24px">loading…</div>';
-  let url = `/api/meta-call?min_decks=1&min_matches=1&min_opponents=1&qualify_top_n=15&top_n=30&min_players=32&format=${currentFormat}` + metaParam();  // 33+ player events only
+  let url = `/api/meta-call?min_decks=1&min_matches=1&min_opponents=1&qualify_top_n=15&top_n=30&gauntlet_n=12&min_players=32&format=${currentFormat}` + metaParam();  // 33+ player events only
   try {
     const d = await api(url);
     _picksData = d.decks || [];
@@ -9404,11 +9423,13 @@ function renderPicks() {
   const fmtShare = v => (v * 100).toFixed(1) + '%';
   const evClass  = v => v == null ? 'neu' : v >= 0.515 ? 'pos' : v <= 0.485 ? 'neg' : 'neu';
 
-  // Phones: show the detail right under the tapped deck instead of after all 30
-  const inlineDetail = window.matchMedia('(max-width: 768px)').matches;
+  // Desktop: the matchup detail sits beside the list (list | detail | gauntlet);
+  // narrower screens open it right under the selected deck
+  const inlineDetail = window.matchMedia('(max-width: 1100px)').matches;
+  const phone = window.matchMedia('(max-width: 768px)').matches;
 
   // Auto-select first if nothing selected (desktop only; on phones it would push the list down)
-  if (!_picksSelectedKey && _picksData.length && !inlineDetail) {
+  if (!_picksSelectedKey && _picksData.length && !phone) {
     _picksSelectedKey = `${_picksData[0].leader}|||${_picksData[0].base_key}`;
   }
 
@@ -9463,7 +9484,8 @@ function renderPicks() {
   });
   listHtml += '</div>';
 
-  wrap.innerHTML = `<div id="gauntlet-sec"></div><div class="picks-wrap-inner">${listHtml}${inlineDetail ? '' : '<div class="picks-detail-panel" id="picks-detail-panel"></div>'}</div>`;
+  const sidePanel = inlineDetail ? '' : '<div class="picks-detail-panel side" id="picks-detail-panel"></div>';
+  wrap.innerHTML = `<div class="picks-wrap-inner">${listHtml}${sidePanel}<div id="gauntlet-sec" class="gauntlet-col"></div></div>`;
   renderGauntlet();
   renderPickDetail();
 }
