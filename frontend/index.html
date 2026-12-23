@@ -728,6 +728,56 @@ select option { background: var(--surface2); }
   box-shadow: 0 4px 20px rgba(0,0,0,0.7);
   display: none;
 }
+/* ── Touch tooltip mode: floating "?" → tap anything with a tooltip ── */
+#tip-fab {
+  display: none;
+  position: fixed;
+  right: 14px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  width: 42px; height: 42px;
+  border-radius: 50%;
+  border: 1px solid var(--border2);
+  background: rgba(13,13,20,0.92);
+  color: var(--text2);
+  font: 700 20px/1 var(--body);
+  align-items: center; justify-content: center;
+  z-index: 1300;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.6);
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: none) and (pointer: coarse) { #tip-fab { display: flex; } }
+@media (max-width: 700px) { #tip-fab { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); } }
+body.tip-mode #tip-fab { background: var(--highlight); color: #000; border-color: var(--highlight); }
+body.tip-mode [data-tooltip], body.tip-mode [title] {
+  outline: 1px dashed var(--highlight);
+  outline-offset: 2px;
+}
+#tip-sheet {
+  display: none;
+  position: fixed;
+  left: 10px; right: 10px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  max-width: 520px;
+  margin: 0 auto;
+  background: rgba(13,13,20,0.98);
+  border: 1px solid var(--border2);
+  border-radius: 10px;
+  padding: 14px 44px 14px 16px;
+  font-family: var(--body);
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text2);
+  z-index: 1301;
+  box-shadow: 0 8px 30px rgba(0,0,0,0.8);
+}
+@media (max-width: 700px) { #tip-sheet { bottom: calc(122px + env(safe-area-inset-bottom, 0px)); } }
+#tip-sheet.open { display: block; }
+#tip-sheet .tip-sheet-label { font-size: 12px; font-weight: 700; color: var(--text3); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
+#tip-sheet .tip-sheet-close {
+  position: absolute; top: 6px; right: 6px;
+  width: 34px; height: 34px;
+  background: none; border: 0; color: var(--text3); font-size: 22px; line-height: 1;
+}
 
 /* ── Leader grid ──────────────────────────────────────────── */
 #leader-grid {
@@ -6887,6 +6937,49 @@ document.addEventListener('mouseout', e => {
   if (!e.target.closest('[data-tooltip]') && !e.target.dataset?.tooltip) return;
   _tt.style.display = 'none';
 });
+// Touch devices: floating "?" toggles tip mode. While on, a tap on anything
+// with a tooltip (data-tooltip or title) shows its text in a sheet instead of
+// doing its usual action.
+const _tipFab = document.createElement('button');
+_tipFab.id = 'tip-fab';
+_tipFab.type = 'button';
+_tipFab.textContent = '?';
+_tipFab.setAttribute('aria-label', 'Explain stats: tap an outlined item to see what it means');
+const _tipSheet = document.createElement('div');
+_tipSheet.id = 'tip-sheet';
+_tipSheet.setAttribute('role', 'dialog');
+_tipSheet.setAttribute('aria-live', 'polite');
+document.body.append(_tipFab, _tipSheet);
+
+function _tipShow(text, label) {
+  _tipSheet.innerHTML = (label ? `<div class="tip-sheet-label">${escHtml(label)}</div>` : '')
+    + `<div>${escHtml(text)}</div><button type="button" class="tip-sheet-close" aria-label="Close">×</button>`;
+  _tipSheet.classList.add('open');
+}
+function _tipMode(on) {
+  document.body.classList.toggle('tip-mode', on);
+  _tipFab.textContent = on ? '×' : '?';
+  if (on) _tipShow('Tap any outlined item to see what it means. Tap × when you\'re done.');
+  else _tipSheet.classList.remove('open');
+}
+_tipFab.addEventListener('click', () => _tipMode(!document.body.classList.contains('tip-mode')));
+window.addEventListener('hashchange', () => _tipMode(false));
+
+document.addEventListener('click', e => {
+  if (!document.body.classList.contains('tip-mode')) return;
+  if (e.target.closest('#tip-fab')) return;
+  if (e.target.closest('.tip-sheet-close')) { _tipMode(false); return; }
+  if (e.target.closest('#tip-sheet')) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const el = e.target.closest('[data-tooltip], [title]');
+  const text = el && (el.dataset.tooltip || el.getAttribute('title'));
+  if (!text) { _tipSheet.classList.remove('open'); return; }
+  let label = (el.innerText || '').replace(/\s+/g, ' ').trim();
+  if (label.length > 40 || label === text) label = '';
+  _tipShow(text, label);
+}, true);
+
 document.addEventListener('mousemove', e => {
   if (_tt.style.display === 'none') return;
   const TW = _tt.offsetWidth, TH = _tt.offsetHeight;
