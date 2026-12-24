@@ -42,9 +42,12 @@ app = FastAPI(title="SWU Cards", version="1.0.0")
 # This means a query for "JTL-post-ban" only includes events that took place
 # between 2025-04-11 and 2025-07-11, not all JTL events.
 
-# Exponential time-decay for "Full" (unfiltered) stats.
-# Half-life of 30 days: events from 30d ago count ~50%, 60d ~25%, 120d ~6%.
-_DECAY_LAMBDA = 0.693147 / 30.0  # ln(2) / 30
+# Step time-decay by event week: the latest two weeks that had events (the
+# weekend in progress counts once it has events) at 100%, then 75%, 50%, 25%,
+# older ones ~0 (a tiny weight, not 0, so leaders seen only in old events don't
+# divide by zero). Weeks without events are skipped.
+_DECAY_STEPS = (1.0, 1.0, 0.75, 0.5, 0.25)
+_DECAY_OLD   = 1e-6
 
 PQ_TIERS = ('Planetary Qualifier', 'Sector Qualifier', 'Regional Championship', 'Galactic Championship')
 
@@ -55,11 +58,11 @@ class StatScope(NamedTuple):
     sql    — "AND …" fragment on the events alias: not in the future, inside the
              meta/day window (if any), and the event tier filter (PQ+ default).
     params — bind params for sql.
-    w      — SQL weight expression per row (exponential decay, 30-day half-life)
-             or "1.0" when decay is off.
+    w      — SQL weight expression per row (step decay by event week, see
+             _DECAY_STEPS) or "1.0" when decay is off.
 
-    Age counts only days in weeks (Mon–Sun) that had an event, so a holiday break
-    doesn't age the data. Decay is anchored at the window's end: min(today, meta end_date − 1 day), so a
+    Weeks (Mon–Sun) without events are skipped, so a holiday break doesn't age
+    the data. Decay is anchored at the window's end: min(today, meta end_date − 1 day), so a
     closed meta keeps sensible weights (its last weekend ≈ 1.0) rather than
     shrinking toward zero. Convention: displayed counts (decks, matches) stay raw;
     rates and shares (meta share, T8 rate, conversion, win rate, inclusion) use w.
@@ -102,11 +105,10 @@ def stat_scope(meta_id: Optional[str] = None, days: Optional[int] = None,
     if decay:
         anchor_d = anchor or _dt.date.today()
         weeks, dates = _event_calendar()
-        cases = " ".join(f"WHEN DATE '{d.isoformat()}' THEN {_event_age(d, anchor_d, weeks)}"
+        cases = " ".join(f"WHEN DATE '{d.isoformat()}' THEN {_event_weight(d, anchor_d, weeks)}"
                          for d in dates if d <= anchor_d)
-        cal_age = f"GREATEST((DATE '{anchor_d.isoformat()}' - {alias}.date)::FLOAT, 0)"
-        age = f"(CASE {alias}.date {cases} ELSE {cal_age} END)" if cases else cal_age
-        w = f"EXP(-{_DECAY_LAMBDA:.6f} * {age})"
+        # ELSE: an event newer than the cached calendar → current week, full weight.
+        w = f"(CASE {alias}.date {cases} ELSE 1.0 END)::FLOAT" if cases else "1.0::FLOAT"
     else:
         w = "1.0::FLOAT"
     return StatScope("AND " + " AND ".join(parts), params, w)
@@ -123,17 +125,13 @@ def _event_calendar() -> tuple[frozenset, tuple]:
                           weeks=frozenset(d - _dt.timedelta(days=d.weekday()) for d in dates))
     return _EVENT_CAL["weeks"], _EVENT_CAL["dates"]
 
-def _event_age(d, anchor, weeks: frozenset) -> int:
-    """Decay age in days: days in [d, anchor) that fall in a Mon–Sun week with any
-    event. Empty weeks (holidays, off-season) don't age the data."""
+def _event_weight(d, anchor, weeks: frozenset) -> float:
+    """Decay weight for an event on date d: rank its week among the weeks up to
+    the anchor that had events (0 = latest) and look it up in _DECAY_STEPS."""
     import datetime as _dt
-    age, m = 0, d - _dt.timedelta(days=d.weekday())
-    while m <= anchor:
-        if m in weeks:
-            lo, hi = max(m, d), min(m + _dt.timedelta(days=7), anchor)
-            age += max((hi - lo).days, 0)
-        m += _dt.timedelta(days=7)
-    return age
+    wk = lambda x: x - _dt.timedelta(days=x.weekday())
+    rank = sum(1 for m in weeks if wk(d) < m <= wk(anchor))
+    return _DECAY_STEPS[rank] if rank < len(_DECAY_STEPS) else _DECAY_OLD
 
 def tier_filter_sql(event_level: Optional[str] = None) -> tuple[str, list]:
     """SQL fragment + params to filter events by tier.
