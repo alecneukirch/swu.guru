@@ -42,8 +42,8 @@ app = FastAPI(title="SWU Cards", version="1.0.0")
 # This means a query for "JTL-post-ban" only includes events that took place
 # between 2025-04-11 and 2025-07-11, not all JTL events.
 
-# Step time-decay by event week: the latest two weeks that had events (the
-# weekend in progress counts once it has events) at 100%, then 75%, 50%, 25%,
+# Step time-decay by event week: the last two weekends that had events at 100%
+# (plus the weekend in progress, until Monday), then 75%, 50%, 25%,
 # older ones ~0 (a tiny weight, not 0, so leaders seen only in old events don't
 # divide by zero). Weeks without events are skipped.
 _DECAY_STEPS = (1.0, 1.0, 0.75, 0.5, 0.25)
@@ -126,11 +126,13 @@ def _event_calendar() -> tuple[frozenset, tuple]:
     return _EVENT_CAL["weeks"], _EVENT_CAL["dates"]
 
 def _event_weight(d, anchor, weeks: frozenset) -> float:
-    """Decay weight for an event on date d: rank its week among the weeks up to
-    the anchor that had events (0 = latest) and look it up in _DECAY_STEPS."""
+    """Decay weight for an event on date d: rank = past weeks (before the anchor's
+    week) that had events and are newer than d's week, looked up in _DECAY_STEPS.
+    The anchor's own week doesn't count, so on Fri–Sun the weekend in progress and
+    the previous two are all 100%; the steps shift on Monday."""
     import datetime as _dt
     wk = lambda x: x - _dt.timedelta(days=x.weekday())
-    rank = sum(1 for m in weeks if wk(d) < m <= wk(anchor))
+    rank = sum(1 for m in weeks if wk(d) < m < wk(anchor))
     return _DECAY_STEPS[rank] if rank < len(_DECAY_STEPS) else _DECAY_OLD
 
 def tier_filter_sql(event_level: Optional[str] = None) -> tuple[str, list]:
