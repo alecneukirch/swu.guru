@@ -58,7 +58,8 @@ class StatScope(NamedTuple):
     w      — SQL weight expression per row (exponential decay, 30-day half-life)
              or "1.0" when decay is off.
 
-    Decay is anchored at the window's end: min(today, meta end_date − 1 day), so a
+    Age counts only days in weeks (Mon–Sun) that had an event, so a holiday break
+    doesn't age the data. Decay is anchored at the window's end: min(today, meta end_date − 1 day), so a
     closed meta keeps sensible weights (its last weekend ≈ 1.0) rather than
     shrinking toward zero. Convention: displayed counts (decks, matches) stay raw;
     rates and shares (meta share, T8 rate, conversion, win rate, inclusion) use w.
@@ -99,12 +100,40 @@ def stat_scope(meta_id: Optional[str] = None, days: Optional[int] = None,
         parts.append(f"({alias}.player_count IS NULL OR {alias}.player_count > %s)")
         params.append(int(min_players))
     if decay:
-        anchor_sql = f"DATE '{anchor.isoformat()}'" if anchor else "CURRENT_DATE"
-        w = (f"EXP(-{_DECAY_LAMBDA:.6f} * "
-             f"GREATEST(({anchor_sql} - {alias}.date)::FLOAT, 0))")
+        anchor_d = anchor or _dt.date.today()
+        weeks, dates = _event_calendar()
+        cases = " ".join(f"WHEN DATE '{d.isoformat()}' THEN {_event_age(d, anchor_d, weeks)}"
+                         for d in dates if d <= anchor_d)
+        cal_age = f"GREATEST((DATE '{anchor_d.isoformat()}' - {alias}.date)::FLOAT, 0)"
+        age = f"(CASE {alias}.date {cases} ELSE {cal_age} END)" if cases else cal_age
+        w = f"EXP(-{_DECAY_LAMBDA:.6f} * {age})"
     else:
         w = "1.0::FLOAT"
     return StatScope("AND " + " AND ".join(parts), params, w)
+
+_EVENT_CAL: dict = {"t": 0.0, "weeks": frozenset(), "dates": ()}
+
+def _event_calendar() -> tuple[frozenset, tuple]:
+    """(Mondays of weeks that had any event, distinct event dates), cached 5 min."""
+    import datetime as _dt, time as _time
+    if _time.time() - _EVENT_CAL["t"] > _LEADERS_TTL:
+        rows = db.fetchall("SELECT DISTINCT date FROM events WHERE date <= CURRENT_DATE ORDER BY date")
+        dates = tuple(r["date"] for r in rows)
+        _EVENT_CAL.update(t=_time.time(), dates=dates,
+                          weeks=frozenset(d - _dt.timedelta(days=d.weekday()) for d in dates))
+    return _EVENT_CAL["weeks"], _EVENT_CAL["dates"]
+
+def _event_age(d, anchor, weeks: frozenset) -> int:
+    """Decay age in days: days in [d, anchor) that fall in a Mon–Sun week with any
+    event. Empty weeks (holidays, off-season) don't age the data."""
+    import datetime as _dt
+    age, m = 0, d - _dt.timedelta(days=d.weekday())
+    while m <= anchor:
+        if m in weeks:
+            lo, hi = max(m, d), min(m + _dt.timedelta(days=7), anchor)
+            age += max((hi - lo).days, 0)
+        m += _dt.timedelta(days=7)
+    return age
 
 def tier_filter_sql(event_level: Optional[str] = None) -> tuple[str, list]:
     """SQL fragment + params to filter events by tier.
