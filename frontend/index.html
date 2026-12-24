@@ -4935,8 +4935,6 @@ function renderLeaderGrid() {
     byTier[g in byTier ? g : 'C'].push(r);
   });
 
-  byTier['F'].sort((a, b) => (b._conv ?? 0) - (a._conv ?? 0));
-
   let html = '';
   let imgIdx = 0;
   const allRows = [];
